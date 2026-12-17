@@ -1,0 +1,47 @@
+name: Import pinned Nokia LEO source
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'port/leo.patch'
+permissions:
+  contents: write
+concurrency:
+  group: leo-source-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify import prerequisites
+        run: |
+          test -f port/leo.patch
+          test ! -f rebuild-image.sh
+      - name: Retrieve exact upstream revision
+        run: |
+          set -eu
+          git init "$RUNNER_TEMP/bananarchy-upstream"
+          git -C "$RUNNER_TEMP/bananarchy-upstream" fetch --depth=1 https://code.luxferre.top/luxferre/bananarchy.git 0196610d82da2353ed048d295fff54c61f81c502
+          test "$(git -C "$RUNNER_TEMP/bananarchy-upstream" rev-parse FETCH_HEAD)" = 0196610d82da2353ed048d295fff54c61f81c502
+          git -C "$RUNNER_TEMP/bananarchy-upstream" archive FETCH_HEAD | tar -xf - -C "$RUNNER_TEMP/bananarchy-upstream"
+      - name: Apply LEO patch and import files
+        run: |
+          set -eu
+          cp README.md "$RUNNER_TEMP/leo-readme.md"
+          cp port/leo.patch "$RUNNER_TEMP/leo.patch"
+          cd "$RUNNER_TEMP/bananarchy-upstream"
+          cp README.md README.upstream.md
+          git apply --check "$RUNNER_TEMP/leo.patch"
+          git apply "$RUNNER_TEMP/leo.patch"
+          cp "$RUNNER_TEMP/leo-readme.md" README.md
+          rsync -a --exclude=.git --exclude=/.github/workflows/ "$RUNNER_TEMP/bananarchy-upstream/" "$GITHUB_WORKSPACE/"
+          cd "$GITHUB_WORKSPACE"
+          for f in ./*.sh scripts/*.sh; do sh -n "$f"; done
+          python3 scripts/test-leo-target.py
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Import pinned Bananarchy source and restrict target to Nokia LEO'
+          git push origin HEAD:main
