@@ -258,7 +258,122 @@ class qualcomm_sahara():
             return False
         return False
 
+    def _serial_exact(self, length, timeout_ms=5000):
+        data=bytearray()
+        deadline=time.monotonic()+timeout_ms/1000
+        while len(data)<length:
+            remaining=int((deadline-time.monotonic())*1000)
+            if remaining<=0:
+                if data:
+                    raise ValueError("Truncated Sahara frame: %d/%d bytes" % (len(data),length))
+                raise TimeoutError("No Sahara bytes received")
+            try:
+                chunk=self.cdc.read(length-len(data),timeout=remaining)
+            except TimeoutError:
+                if data:
+                    raise ValueError("Truncated Sahara frame: %d/%d bytes" % (len(data),length))
+                raise
+            if chunk:
+                data.extend(chunk)
+        return bytes(data)
+
+    def _serial_frame(self, timeout_ms=5000):
+        header=self._serial_exact(8,timeout_ms)
+        if header.startswith(b"<?xml") or header.startswith(b"<data"):
+            return None, header
+        command,length=struct.unpack("<II",header)
+        expected={1:48,3:20,4:16,6:12,8:8,11:8,14:16,18:32}
+        if command not in expected or length!=expected[command]:
+            raise ValueError("Unexpected Sahara header: "+header.hex(" "))
+        body=self._serial_exact(length-8,timeout_ms)
+        return command,header+body
+
+    def _connect_serial(self):
+        self._serial_pending=None
+        self._serial_hello_sent=False
+        try:
+            command,packet=self._serial_frame(5000)
+        except TimeoutError:
+            # QDLoader may consume the one-shot HELLO before the COM open.
+            # As in QDL, respond with the baseline protocol version; require
+            # an actual valid image request before transferring any loader.
+            print("[!] No initial Sahara HELLO on COM. Trying image-mode HELLO response once.")
+            if not self.cmd_hello(self.mode.SAHARA_MODE_IMAGE_TX_PENDING):
+                print("[!] Unable to send Sahara HELLO response.")
+                return "Unknown"
+            self._serial_hello_sent=True
+            try:
+                command,packet=self._serial_frame(8000)
+            except (TimeoutError,ValueError,OSError) as exc:
+                print("[!] Sahara recovery failed: "+str(exc))
+                return "Unknown"
+            if command in (self.cmd.SAHARA_READ_DATA,self.cmd.SAHARA_64BIT_MEMORY_READ_DATA):
+                self._serial_pending=(command,packet)
+                print("[+] Sahara image request received after missing-HELLO recovery.")
+                return "Sahara"
+            if command==self.cmd.SAHARA_END_TRANSFER:
+                print("[!] Sahara returned end-of-image status 0x%08x" % struct.unpack_from("<I",packet,12)[0])
+            else:
+                print("[!] Unexpected response after Sahara recovery: "+str(command))
+            return "Unknown"
+        except (ValueError,OSError) as exc:
+            print("[!] Invalid initial Sahara COM response: "+str(exc))
+            return "Unknown"
+        if command is None:
+            print("[+] Initial Firehose XML received over COM.")
+            return "Firehose"
+        if command!=self.cmd.SAHARA_HELLO_REQ:
+            print("[!] Expected Sahara HELLO; received command 0x%x" % command)
+            return "Unknown"
+        version,minimum,max_cmd,mode=struct.unpack_from("<IIII",packet,8)
+        print("[+] Sahara HELLO: version=%d minimum=%d max_cmd=%d mode=%d" % (version,minimum,max_cmd,mode))
+        if not (minimum<=self.SAHARA_VERSION<=version) or mode!=self.mode.SAHARA_MODE_IMAGE_TX_PENDING:
+            print("[!] Unsupported Sahara HELLO version or mode.")
+            return "Unknown"
+        return "Sahara"
+
+    def upload_serial_loader(self):
+        """Direct image transfer, avoiding an unnecessary command-mode round trip."""
+        try:
+            if not self._serial_hello_sent and not self.cmd_hello(self.mode.SAHARA_MODE_IMAGE_TX_PENDING):
+                return False
+            pending=self._serial_pending
+            self._serial_pending=None
+            sent=0
+            for _ in range(65536):
+                if pending is not None:
+                    command,packet=pending
+                    pending=None
+                else:
+                    command,packet=self._serial_frame(15000)
+                if command in (self.cmd.SAHARA_READ_DATA,self.cmd.SAHARA_64BIT_MEMORY_READ_DATA):
+                    self.bit64=(command==self.cmd.SAHARA_64BIT_MEMORY_READ_DATA)
+                    _,offset,length=struct.unpack_from("<QQQ" if self.bit64 else "<III",packet,8)
+                    if not length or offset+length>len(self.programmer) or sent+length>len(self.programmer)*8:
+                        raise ValueError("Sahara requested loader data outside allowed bounds")
+                    self.cdc.write(self.programmer[offset:offset+length])
+                    sent+=length
+                elif command==self.cmd.SAHARA_END_TRANSFER:
+                    status=struct.unpack_from("<I",packet,12)[0]
+                    if status!=0 or not sent:
+                        print("[!] Sahara image transfer rejected: status 0x%x" % status)
+                        return False
+                    self.cdc.write(struct.pack("<II",self.cmd.SAHARA_DONE_REQ,8))
+                    command,packet=self._serial_frame(10000)
+                    if command!=self.cmd.SAHARA_DONE_RSP:
+                        raise ValueError("Missing Sahara DONE response")
+                    print("[+] Sahara DONE acknowledged; loader bytes sent: %d" % sent)
+                    return True
+                else:
+                    raise ValueError("Unexpected Sahara transfer command: "+str(command))
+            raise ValueError("Sahara packet limit reached")
+        except (TimeoutError,ValueError,OSError) as exc:
+            print("[!] Sahara COM loader transfer failed: "+str(exc))
+            return False
+
     def connect(self):
+        if getattr(self.cdc,"is_serial",False):
+            return self._connect_serial()
         try:
             v = self.cdc.read(timeout=2000)
             if b"<?xml" in v:
@@ -421,6 +536,8 @@ class qualcomm_sahara():
         return False
 
     def upload_firehoseloader(self):
+        if getattr(self.cdc,'is_serial',False):
+            return self.upload_serial_loader()
         self.cmd_modeswitch(self.mode.SAHARA_MODE_COMMAND)
         if self.connect()==False:
             return False
