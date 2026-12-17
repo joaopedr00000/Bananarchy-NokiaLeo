@@ -25,12 +25,23 @@ ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) el
 def edl_devices():
     import usb.core
     kwargs = {}
+    ports = []
     if sys.platform == "win32":
+        from serial.tools import list_ports
+        ports = [p for p in list_ports.comports() if p.vid == 0x05c6 and p.pid == 0x9008]
         import libusb_package
         backend = libusb_package.get_libusb1_backend()
-        if backend is None: raise RuntimeError("Bundled libusb backend unavailable")
+        if backend is None:
+            if ports: return ports
+            raise RuntimeError("Bundled libusb backend unavailable")
         kwargs["backend"] = backend
-    return list(usb.core.find(find_all=True, idVendor=0x05c6, idProduct=0x9008, **kwargs))
+    try:
+        devices = list(usb.core.find(find_all=True, idVendor=0x05c6, idProduct=0x9008, **kwargs))
+    except (usb.core.USBError, NotImplementedError):
+        if ports: return ports
+        raise
+    if len(devices)>1: return devices
+    return ports or devices
 
 def verify_bundle(root):
     root = Path(root).resolve()
@@ -257,6 +268,9 @@ class Installer:
             devices=edl_devices()
             self.events.put(("log",f"EDL 05c6:9008 devices: {len(devices)}. USB ID does NOT identify the phone model."))
             if len(devices)!=1: raise RuntimeError("Connect exactly one Qualcomm EDL device.")
+            port=getattr(devices[0],"device",None)
+            if port: self.events.put(("log","Qualcomm QDLoader COM transport available: "+port))
+            else: self.events.put(("log","USB transport detected. Driver must support WinUSB; enumeration alone is not an open test."))
         self.run("EDL detection",task)
 
     def command(self, root, backup, flags):
