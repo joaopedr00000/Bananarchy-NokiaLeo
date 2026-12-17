@@ -436,6 +436,42 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 	return render ? (orig_x + (int)orig_w) : x;
 }
 
+/* Full shaped text with a row-local clip, for the selected menu marquee. */
+int
+drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h,
+                unsigned int pad, const char *text, int offset)
+{
+  char buf[1024];
+  if (!drw || !drw->scheme || !drw->fonts || !drw->fonts->layout || !w || !h)
+    return x + (int)w;
+  size_t len = drw_sanitize_utf8(buf, sizeof(buf), text, strlen(text));
+  XSetForeground(drw->dpy, drw->gc, drw->scheme[ColBg].pixel);
+  XFillRectangle(drw->dpy, drw->drawable, drw->gc, x, y, w, h);
+  XftDraw *d = XftDrawCreate(drw->dpy, drw->drawable,
+                            DefaultVisual(drw->dpy, drw->screen),
+                            DefaultColormap(drw->dpy, drw->screen));
+  if (!d) return x + (int)w;
+  XRectangle clip = { (short)x, (short)y, (unsigned short)w, (unsigned short)h };
+  XftDrawSetClipRectangles(d, 0, 0, &clip, 1);
+  PangoLayout *layout = drw->fonts->layout;
+  pango_layout_set_width(layout, -1);
+  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+  pango_layout_set_single_paragraph_mode(layout, TRUE);
+  pango_layout_set_auto_dir(layout, TRUE);
+  pango_layout_set_text(layout, buf, (int)len);
+  int tw, th;
+  pango_layout_get_pixel_size(layout, &tw, &th);
+  int top = y + ((int)h > th ? ((int)h - th) / 2 : 0);
+  int left = x + (int)pad - offset;
+  if (drw->rtl || neoui_text_is_rtl(buf))
+    left = x + (int)w - (int)pad - tw + offset;
+  pango_xft_render_layout(d, &drw->scheme[ColFg], layout,
+                          left * PANGO_SCALE, top * PANGO_SCALE);
+  pango_layout_set_single_paragraph_mode(layout, FALSE);
+  XftDrawDestroy(d);
+  return x + (int)w;
+}
+
 static size_t
 drw_utf8_step_fwd(const char *s, size_t len, size_t pos)
 {
