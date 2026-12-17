@@ -6,6 +6,7 @@ on:
       - '.github/workflows/build-leo.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: build-leo-${{ github.ref }}
   cancel-in-progress: false
