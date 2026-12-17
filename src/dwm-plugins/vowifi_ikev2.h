@@ -1325,7 +1325,14 @@ private:
     /* Configure assigned IPv4/IPv6 and policy routing table 205 non-fatally. */
     char cmd[512];
     std::string targetPcscf = !pcscfIp.empty() ? pcscfIp : pcscfIp6;
-    if (!tunIp.empty()) {
+    // The assigned addresses come from the network. Never interpolate
+    // unvalidated strings into shell commands.
+    struct in_addr addr4{};
+    struct in6_addr addr6{};
+    if (!tunIp.empty() && inet_pton(AF_INET, tunIp.c_str(), &addr4) == 1 &&
+        (pcscfIp.empty() || inet_pton(AF_INET, pcscfIp.c_str(), &addr4) == 1) &&
+        (targetPcscf.empty() || inet_pton(AF_INET, targetPcscf.c_str(), &addr4) == 1 ||
+         inet_pton(AF_INET6, targetPcscf.c_str(), &addr6) == 1)) {
       std::snprintf(cmd, sizeof(cmd),
                     "ip link set dev tun_ims up mtu 1380 >/dev/null 2>&1; "
                     "ip addr replace %s/32 dev tun_ims >/dev/null 2>&1; "
@@ -1335,16 +1342,20 @@ private:
                     "[ -n '%s' ] && ip rule add to %s table 205 pref 204 >/dev/null 2>&1 || true",
                     tunIp.c_str(), targetPcscf.c_str(), tunIp.c_str(),
                     pcscfIp.c_str(), pcscfIp.c_str());
-      (void)std::system(cmd);
+      if (std::system(cmd) != 0) {
+        std::fprintf(stderr, "VoWiFi: IPv4 TUN routing setup failed\n");
+      }
     }
-    if (!tunIp6.empty()) {
+    if (!tunIp6.empty() && inet_pton(AF_INET6, tunIp6.c_str(), &addr6) == 1) {
       std::snprintf(cmd, sizeof(cmd),
                     "ip link set dev tun_ims up mtu 1380 >/dev/null 2>&1; "
                     "ip -6 addr replace %s/64 dev tun_ims >/dev/null 2>&1; "
                     "ip -6 route replace default dev tun_ims table 205 >/dev/null 2>&1; "
                     "ip -6 rule add from %s/128 table 205 pref 205 >/dev/null 2>&1 || true",
                     tunIp6.c_str(), tunIp6.c_str());
-      (void)std::system(cmd);
+      if (std::system(cmd) != 0) {
+        std::fprintf(stderr, "VoWiFi: IPv6 TUN routing setup failed\n");
+      }
     }
   }
 };
