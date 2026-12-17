@@ -26,12 +26,12 @@ chosen() {
   else printf '%s\n' "$v"; fi
 }
 apply() {
-  v="$1"
-  [ "$v" != auto ] || v=schedutil
-  available "$v" || return 1
+  target="$1"
+  [ "$target" != auto ] || target=schedutil
+  available "$target" || return 1
   for p in "$BASE"/policy*; do
     [ -e "$p/scaling_governor" ] || continue
-    printf '%s\n' "$v" > "$p/scaling_governor" || return 1
+    printf '%s\n' "$target" > "$p/scaling_governor" || return 1
   done
 }
 case "${1:-}" in
