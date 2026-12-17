@@ -59,6 +59,17 @@ jobs:
           if ($sig.Status -ne 'Valid') { throw "Zadig signature validation failed: $($sig.Status)" }
           Invoke-WebRequest 'https://github.com/pbatard/libwdi/archive/refs/tags/v1.5.1.zip' -OutFile "$dir/libwdi-v1.5.1-source.zip"
           @('Zadig 2.9 / libwdi v1.5.1 by Pete Batard and contributors.', 'GPL / LGPL licensing: matching source archive included.', 'Select only USB VID 05C6 PID 9008, then WinUSB. Administrator approval may be required.') | Set-Content "$dir/README.txt"
+      - name: Include pinned ADB platform tools for offline KaiOS diagnostics
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'platform-tools_r35.0.2-win.zip'
+          Invoke-WebRequest 'https://dl.google.com/android/repository/platform-tools_r35.0.2-win.zip' -OutFile $zip
+          $expected = '2975a3eac0b19182748d64195375ad056986561d994fffbdc64332a516300bb9'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'ADB tools hash mismatch' }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/leo-adb"
+          Copy-Item -Recurse "$env:RUNNER_TEMP/leo-adb/platform-tools" 'dist/Bananarchy-LEO/'
+          & 'dist/Bananarchy-LEO/platform-tools/adb.exe' version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Download validated experimental images from Linux job
         if: inputs.with_images == true
         uses: actions/download-artifact@v4
