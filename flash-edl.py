@@ -770,6 +770,7 @@ def parse_args():
     action="store_true",
     help="Back up GPT and stock partitions to --backup-dir and exit without modifying eMMC",
   )
+  parser.add_argument("--require-backup", help="Verify full backup manifest and match connected GPT before flashing")
   parser.add_argument(
     "--full-backup", action="store_true",
     help="Read the entire eMMC user area (including system and userdata); no writes",
@@ -1058,6 +1059,29 @@ def main():
       capacity = part.sectors * fh.cfg.SECTOR_SIZE_IN_BYTES
       if size <= 0 or size > capacity:
         sys.exit(f"[!] Preflight failed: {name} image {size} bytes; capacity {capacity} bytes. No partition writes attempted.")
+
+  if args.require_backup and not args.only_backup and not args.only_unlock:
+    try:
+      with open(args.require_backup, encoding="utf-8") as handle:
+        meta = json.load(handle)
+      image = os.path.join(os.path.dirname(os.path.abspath(args.require_backup)), "emmc-userarea.img")
+      if (meta["scope"] != "emmc-userarea" or meta["target"] != device
+          or meta["disk_guid"] != guid_gpt.header["disk_guid"].hex()
+          or meta["bytes"] != (guid_gpt.header["backup_lba"] + 1) * fh.cfg.SECTOR_SIZE_IN_BYTES
+          or os.path.getsize(image) != meta["bytes"]):
+        raise ValueError("Backup does not match connected eMMC")
+      digest = hashlib.sha256()
+      with open(image, "rb") as handle:
+        if handle.read(len(gpt_raw)) != bytes(gpt_raw):
+          raise ValueError("Backup GPT differs from connected device")
+        handle.seek(0)
+        for block in iter(lambda: handle.read(4 * 1024**2), b""):
+          digest.update(block)
+      if digest.hexdigest() != meta["sha256"]:
+        raise ValueError("Backup hash mismatch")
+      print("[+] Full backup validated against connected GPT.")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+      sys.exit(f"[!] Backup verification failed: {exc}; no writes performed.")
 
   if args.dump_diagnostics:
     dump_diagnostics(fh, args.lun, guid_gpt.partentries, backup_dir)
