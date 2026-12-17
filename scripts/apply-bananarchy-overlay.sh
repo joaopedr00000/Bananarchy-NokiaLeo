@@ -457,6 +457,18 @@ mkdir -p "$TARGET_ROOTFS/boot/dtbs"
 cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/"*.dtb "$TARGET_ROOTFS/boot/dtbs/"
 rm -f "$TARGET_ROOTFS/boot"/qcom-*.dtb
 cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/$DTB_FILE" "$TARGET_ROOTFS/boot/$DTB_FILE"
+# LEO-specific conservative Wi-Fi compatibility: use active power policy
+# during association; retain authentication and existing saved credentials.
+if [ "$DEVICE" = "nokia-leo" ]; then
+  mkdir -p "$TARGET_ROOTFS/etc/NetworkManager/conf.d"
+  cat > "$TARGET_ROOTFS/etc/NetworkManager/conf.d/99-leo-wifi.conf" <<'EOF'
+[connection]
+wifi.powersave=2
+
+[logging]
+level=WARN
+EOF
+fi
 
 echo "[3/4] Installing prebuilt Xlibre, Sxmo X11 (dwm/dmenu/st), fcitx5-t9, and Bantam AI agent..."
 if [ -d "$BASE_DIR/prebuilt/xlibre/usr" ]; then
