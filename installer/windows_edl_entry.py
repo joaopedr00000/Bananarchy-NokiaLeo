@@ -1,5 +1,18 @@
 """Entry point for the offline Windows EDL helper."""
-import functools
+import argparse
+import binascii
+import codecs
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import time
+import xml.etree.ElementTree
+import usb.util
 import runpy
 import sys
 from pathlib import Path
@@ -7,6 +20,8 @@ import usb.core
 import libusb_package
 
 def main():
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True, write_through=True)
     backend = libusb_package.get_libusb1_backend()
     if backend is None:
         raise RuntimeError("Bundled libusb is unavailable")
