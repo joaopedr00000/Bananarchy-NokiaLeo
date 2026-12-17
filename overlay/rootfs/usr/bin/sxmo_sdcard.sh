@@ -35,20 +35,16 @@ is_mounted() {
 }
 
 find_sd_disk() {
-  if [ -b /dev/mmcblk1 ]; then
-    printf "/dev/mmcblk1\n"
-    return 0
-  fi
   for sysblk in /sys/block/mmcblk*; do
     [ -e "$sysblk" ] || continue
     bname="$(basename "$sysblk")"
-    [ "$bname" = "mmcblk0" ] && continue
     case "$bname" in
       *boot*|*rpmb*) continue ;;
     esac
     link="$(readlink -f "$sysblk" 2>/dev/null || true)"
     case "$link" in
-      *7864900.sdhci*|*7864000.sdhci*|*mmc1*)
+      *7864900.sdhci*|*7864000.sdhci*)
+        [ "$(cat "$sysblk/device/type" 2>/dev/null)" = "SD" ] || continue
         if [ -b "/dev/$bname" ]; then
           printf "/dev/%s\n" "$bname"
           return 0
@@ -61,26 +57,14 @@ find_sd_disk() {
 
 find_sd_part() {
   req_dev="${1:-}"
+  disk="$(find_sd_disk || true)"
+  [ -n "$disk" ] || return 1
   if [ -n "$req_dev" ]; then
+    case "$req_dev" in /dev/*) ;; *) req_dev="/dev/$req_dev" ;; esac
     case "$req_dev" in
-      /dev/*) ;;
-      *) req_dev="/dev/$req_dev" ;;
-    esac
-    case "$req_dev" in
-      /dev/mmcblk[1-9]|/dev/mmcblk[1-9][0-9])
-        for p in "${req_dev}p1" "${req_dev}p2" "${req_dev}p3" "${req_dev}p4" "$req_dev"; do
-          if [ -b "$p" ]; then
-            if [ "$p" = "$req_dev" ] && [ -b "${req_dev}p1" ]; then
-              continue
-            fi
-            printf "%s\n" "$p"
-            return 0
-          fi
-        done
-        ;;
-      *)
-        [ -b "$req_dev" ] && { printf "%s\n" "$req_dev"; return 0; }
-        ;;
+      "$disk") ;;
+      "${disk}"p[0-9]*) [ -b "$req_dev" ] && { printf '%s\n' "$req_dev"; return 0; }; return 1 ;;
+      *) return 1 ;;
     esac
   fi
   disk="$(find_sd_disk || true)"
@@ -118,7 +102,7 @@ probe_controller() {
     printf "auto" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
     i=0
     disk=""
-    while [ "$i" -lt 20 ]; do
+    while [ "$i" -lt 80 ]; do
       disk="$(find_sd_disk || true)"
       if [ -n "$disk" ]; then
         if command -v udevadm >/dev/null 2>&1; then
@@ -230,6 +214,7 @@ do_mount() {
     fi
 
     rm -f "$STATE_FILE" 2>/dev/null || true
+    logger -t sxmo-sdcard "Mount failed: $part filesystem=${fstype:-unknown}" 2>/dev/null || true
     printf "Failed to mount %s\n" "$part" >&2
     exit 1
   )
