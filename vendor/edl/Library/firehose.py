@@ -173,7 +173,7 @@ class qualcomm_firehose:
             pos=0
             prog=0
             if Display:
-                print_progress(prog, 100, prefix='Progress:', suffix='Complete', bar_length=50)
+                print_progress(0, self.cfg.SECTOR_SIZE_IN_BYTES * num_partition_sectors, prefix='Progress:', suffix='Complete', bar_length=50)
             if (rsp[0]) == True:
                 bytesToWrite = self.cfg.SECTOR_SIZE_IN_BYTES * num_partition_sectors
                 total=self.cfg.SECTOR_SIZE_IN_BYTES * num_partition_sectors
@@ -186,16 +186,20 @@ class qualcomm_firehose:
                         wdata+=b"\x00"*(filllen-wlen)
                         wlen=len(wdata)
                     self.cdc.write(wdata,self.cfg.MaxPayloadSizeToTargetInBytes)
+                    if not wlen:
+                        raise IOError('Unexpected end of source image')
+                    bytesToWrite -= wlen
+                    pos+=wlen
                     prog = int(float(pos) / float(total) * float(100))
                     if (prog > old):
                         if Display:
                             print_progress(prog, 100, prefix='Progress:', suffix='Complete', bar_length=50)
                         old = prog
-                    bytesToWrite -= wlen
-                    pos+=wlen
                     #time.sleep(0.05)
                 if Display and prog!=100:
-                    print_progress(100, 100, prefix='Progress:', suffix='Complete', bar_length=50)
+                    print_progress(total, total, prefix='Progress:', suffix='Complete', bar_length=50)
+                if Display and os.environ.get('LEO_GUI_PROGRESS') == '1':
+                    print('LEO_STAGE Waiting for Firehose write confirmation', flush=True)
                 self.cdc.write(b'',self.cfg.MaxPayloadSizeToTargetInBytes)
                 time.sleep(0.2)
                 info, rsp = self.wait_response()
@@ -323,7 +327,7 @@ class qualcomm_firehose:
         old = 0
         prog = 0
         if Display:
-            print_progress(prog, 100, prefix='Progress:', suffix='Complete', bar_length=50)
+            print_progress(dataread, total, prefix='Progress:', suffix='Complete', bar_length=50)
         if initial_raw and bytes_to_read > 0:
             chunk = initial_raw[:bytes_to_read]
             on_chunk(chunk)
@@ -350,7 +354,9 @@ class qualcomm_firehose:
                     print_progress(prog, 100, prefix='Progress:', suffix='Complete', bar_length=50)
                 old = prog
         if Display and prog != 100:
-            print_progress(100, 100, prefix='Progress:', suffix='Complete', bar_length=50)
+            print_progress(total, total, prefix='Progress:', suffix='Complete', bar_length=50)
+        if Display and os.environ.get('LEO_GUI_PROGRESS') == '1':
+            print('LEO_STAGE Waiting for Firehose read confirmation', flush=True)
         time.sleep(0.2)
         info, rsp = self.wait_response()
         if rsp.get("value") == "ACK":
