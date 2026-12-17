@@ -147,6 +147,11 @@ fi
 echo "[1/4] Installing Bananarchy rootfs overlay (artwork, branding, Sxmo 240x320, UCM, udev)..."
 rm -f "$TARGET_ROOTFS/usr/bin/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam" "$TARGET_ROOTFS/etc/doas.d/wheel.conf"
 cp -af "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"
+# LEO helper scripts are trusted root-owned executable entrypoints.
+for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh; do
+  chown 0:0 "$TARGET_ROOTFS/usr/bin/$helper"
+  chmod 0755 "$TARGET_ROOTFS/usr/bin/$helper"
+done
 rm -f "$TARGET_ROOTFS/usr/bin/bananarchy-lid.py" \
       "$TARGET_ROOTFS/usr/bin/bananarchy-cover-idle.py" \
       "$TARGET_ROOTFS/usr/bin/bananarchy-volume-keys.py" \
