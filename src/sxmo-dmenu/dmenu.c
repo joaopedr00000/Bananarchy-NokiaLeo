@@ -826,6 +826,32 @@ drawhighlights(struct item *item, int x, int y, int maxw)
   }
 }
 
+static char marquee_label[1024];
+static struct item *marquee_item;
+static long long marquee_start, marquee_last_draw;
+static int marquee_active;
+static int
+marquee_offset(struct item *item, int overflow)
+{
+  long long now = dmenu_now_ms();
+  if (marquee_item != item || strcmp(marquee_label, item->text) != 0) {
+    marquee_item = item;
+    snprintf(marquee_label, sizeof(marquee_label), "%s", item->text);
+    marquee_start = now;
+  }
+  marquee_active = 1;
+  long long travel = (long long)overflow * 1000 / 35;
+  if (travel < 1) travel = 1;
+  long long t = (now - marquee_start) % (2 * travel + 1800);
+  if (t < 900) return 0;
+  t -= 900;
+  if (t < travel) return (int)(t * overflow / travel);
+  t -= travel;
+  if (t < 900) return overflow;
+  t -= 900;
+  return MAX(0, overflow - (int)(t * overflow / travel));
+}
+
 static int
 drawitem(struct item *item, int x, int y, int w)
 {
@@ -836,6 +862,9 @@ drawitem(struct item *item, int x, int y, int w)
   else
     drw_setscheme(drw, scheme[SchemeNorm]);
 
+  int overflow = (int)TEXTW(item->text) - w;
+  if (item == sel && lines > 0 && w > 0 && overflow > 0 && strlen(item->text) < sizeof(marquee_label))
+    return drw_text_scroll(drw, x, y, w, item_bh, lrpad / 2, item->text, marquee_offset(item, overflow));
   int r = drw_text(drw, x, y, w, (lines > 0 ? item_bh : bh), lrpad / 2, item->text, 0);
   drawhighlights(item, x, y, w);
   return r;
@@ -873,6 +902,8 @@ drawmenu(void)
   struct item *item;
   int x = 0, y = 0, fh = drw->fonts->h, w;
   int curlen, rcurlen;
+  marquee_active = 0;
+  marquee_last_draw = dmenu_now_ms();
 
   drw_setscheme(drw, scheme[SchemeNorm]);
   drw_rect(drw, 0, 0, mw, mh, 1, 1);
@@ -943,6 +974,7 @@ drawmenu(void)
   drw_setscheme(drw, scheme[SchemeOut]);
   drw_text(drw, mw - TEXTW(numbers), 0, TEXTW(numbers), bh, lrpad / 2, numbers, 0);
   drw_map(drw, win, 0, 0, mw, mh);
+  if (!marquee_active) { marquee_item = NULL; marquee_label[0] = 0; }
 }
 
 static void
@@ -4881,6 +4913,10 @@ run_standalone(void)
       if (timeout_ms < 0 || rem < timeout_ms)
         timeout_ms = rem;
     }
+    if (marquee_active) {
+      if (dmenu_now_ms() - marquee_last_draw >= 80) drawmenu();
+      if (timeout_ms < 0 || timeout_ms > 80) timeout_ms = 80;
+    }
     struct pollfd pfd = { xfd, POLLIN, 0 };
     poll(&pfd, 1, timeout_ms);
   }
@@ -4911,6 +4947,10 @@ run_daemon_loop(int fifo_fd, int sock_fd)
       }
     }
 
+    if (menu_active && marquee_active) {
+      if (dmenu_now_ms() - marquee_last_draw >= 80) drawmenu();
+      if (timeout_ms < 0 || timeout_ms > 80) timeout_ms = 80;
+    }
     struct pollfd pfds[3];
     pfds[0].fd = xfd;
     pfds[0].events = POLLIN;
