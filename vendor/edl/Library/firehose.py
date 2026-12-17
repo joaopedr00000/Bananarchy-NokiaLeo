@@ -185,15 +185,15 @@ class qualcomm_firehose:
                         filllen=(wlen//self.cfg.SECTOR_SIZE_IN_BYTES*self.cfg.SECTOR_SIZE_IN_BYTES)+self.cfg.SECTOR_SIZE_IN_BYTES
                         wdata+=b"\x00"*(filllen-wlen)
                         wlen=len(wdata)
-                    self.cdc.write(wdata,self.cfg.MaxPayloadSizeToTargetInBytes)
                     if not wlen:
                         raise IOError('Unexpected end of source image')
+                    self.cdc.write(wdata,self.cfg.MaxPayloadSizeToTargetInBytes)
                     bytesToWrite -= wlen
                     pos+=wlen
                     prog = int(float(pos) / float(total) * float(100))
                     if (prog > old):
                         if Display:
-                            print_progress(prog, 100, prefix='Progress:', suffix='Complete', bar_length=50)
+                            print_progress(pos, total, prefix='Progress:', suffix='Complete', bar_length=50)
                         old = prog
                     #time.sleep(0.05)
                 if Display and prog!=100:
