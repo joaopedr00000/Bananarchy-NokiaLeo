@@ -152,6 +152,8 @@ for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh le
   chown 0:0 "$TARGET_ROOTFS/usr/bin/$helper"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$helper"
 done
+chown 0:0 "$TARGET_ROOTFS/etc/local.d/11-leo-cpu-governor.start"
+chmod 0755 "$TARGET_ROOTFS/etc/local.d/11-leo-cpu-governor.start"
 rm -f "$TARGET_ROOTFS/usr/bin/bananarchy-lid.py" \
       "$TARGET_ROOTFS/usr/bin/bananarchy-cover-idle.py" \
       "$TARGET_ROOTFS/usr/bin/bananarchy-volume-keys.py" \
