@@ -897,6 +897,120 @@ recalculatenumbers(void)
   }
 }
 
+/* LEO quick panel: six tiles and two +/- control rows.  The original
+ * item/action table remains authoritative, including toggle refresh. */
+static int
+leo_quick_panel(void)
+{
+  return menu_mode == MODE_BUILTIN && strcmp(current_builtin_menu, "quick") == 0
+      && items_count == 11 && mw >= 180 && mh >= 180 && !text[0];
+}
+
+static const int leo_quick_order[] = {4, 5, 6, 7, 8, 9, 1, 0, 3, 2, 10};
+
+static int
+leo_quick_position(void)
+{
+  for (int i = 0; i < 11; ++i)
+    if (sel == &items[leo_quick_order[i]]) return i;
+  return 0;
+}
+
+static void
+leo_quick_center(int x, int y, int w, int h, const char *str)
+{
+  int pad = MAX(0, (w - (int)drw_fontset_getwidth(drw, str)) / 2);
+  drw_text(drw, x, y, w, h, pad, str, 0);
+}
+
+static void
+leo_quick_bounds(int i, int *x, int *y, int *w, int *h)
+{
+  int gap = 6, margin = 8, header = MAX(24, bh);
+  int controls = MAX(22, bh);
+  int tile_h = MAX(32, (mh - header - 3 * controls - 4 * gap) / 2);
+  int tile_w = (mw - 2 * margin - 2 * gap) / 3;
+  int lower = header + 2 * tile_h + 3 * gap;
+  if (i < 6) {
+    *x = margin + (i % 3) * (tile_w + gap);
+    *y = header + gap + (i / 3) * (tile_h + gap);
+    *w = tile_w; *h = tile_h;
+  } else if (i < 10) {
+    *w = MAX(26, mw / 7);
+    *x = mw - margin - (2 - ((i - 6) % 2)) * (*w + gap) + gap;
+    *y = lower + ((i - 6) / 2) * (controls + 2);
+    *h = controls;
+  } else {
+    *x = margin; *y = lower + 2 * (controls + 2);
+    *w = mw - 2 * margin; *h = MAX(1, MIN(controls, mh - *y));
+  }
+}
+
+static void
+leo_quick_draw(void)
+{
+  const int pt = strncmp(neoui_i18n_locale(), "pt", 2) == 0;
+  const char *icons[] = {ICON_NET, ICON_BTH, ICON_MAP, ICON_FLL, ICON_PLN, ICON_CFG};
+  const char *names[] = {"Wi-Fi", "Bluetooth", "GPS",
+                        pt ? "Lanterna" : "Torch", pt ? "Avião" : "Airplane",
+                        pt ? "Config." : "Settings"};
+  drw_setscheme(drw, scheme[SchemeNorm]);
+  drw_rect(drw, 0, 0, mw, mh, 1, 1);
+  drw_text(drw, 8, 0, mw - 16, MAX(24, bh), 0, prompt ? prompt : "", 0);
+  for (int i = 0; i < 11; ++i) {
+    int x, y, w, h;
+    leo_quick_bounds(i, &x, &y, &w, &h);
+    struct item *it = &items[leo_quick_order[i]];
+    int selected = it == sel;
+    int enabled = i < 6 && strstr(it->text, ICON_TON) != NULL;
+    drw_setscheme(drw, scheme[selected || enabled ? SchemeSel : SchemeOut]);
+    drw_rect(drw, x, y, w, h, 1, 1);
+    if (i < 6) {
+      int ih = h / 2;
+      leo_quick_center(x + 2, y + 2, w - 4, ih - 2, icons[i]);
+      leo_quick_center(x + 2, y + ih, w - 4, h - ih - 2, names[i]);
+    } else {
+      const char *label = i == 10 ? (pt ? "Fechar" : "Close") : (i % 2 ? "+" : "-");
+      leo_quick_center(x + 2, y + 1, w - 4, h - 2, label);
+      if (i == 6 || i == 8) {
+        drw_setscheme(drw, scheme[SchemeNorm]);
+        drw_text(drw, 8, y, MAX(1, x - 14), h, 0,
+                 i == 6 ? (pt ? "Brilho" : "Brightness") : "Volume", 0);
+      }
+    }
+    if (selected) {
+      drw_setscheme(drw, scheme[SchemeSel]);
+      drw_rect(drw, x, y, w - 1, h - 1, 0, 0);
+    }
+  }
+  drw_map(drw, win, 0, 0, mw, mh);
+}
+
+static int
+leo_quick_move(KeySym key)
+{
+  int p = leo_quick_position();
+  switch (key) {
+    case XK_Left: if (p > 0) --p; break;
+    case XK_Right: if (p < 10) ++p; break;
+    case XK_Up:
+      if (p >= 3 && p < 6) p -= 3;
+      else if (p == 6 || p == 7) p = p == 6 ? 4 : 5;
+      else if (p == 8 || p == 9) p -= 2;
+      else if (p == 10) p = 8;
+      break;
+    case XK_Down:
+      if (p < 3) p += 3;
+      else if (p < 6) p = p == 5 ? 7 : 6;
+      else if (p < 8) p += 2;
+      else p = 10;
+      break;
+    default: return 0;
+  }
+  sel = &items[leo_quick_order[p]];
+  return 1;
+}
+
 static void
 drawmenu(void)
 {
@@ -905,6 +1019,7 @@ drawmenu(void)
   int curlen, rcurlen;
   marquee_active = 0;
   marquee_last_draw = dmenu_now_ms();
+  if (leo_quick_panel()) { leo_quick_draw(); return; }
 
   drw_setscheme(drw, scheme[SchemeNorm]);
   drw_rect(drw, 0, 0, mw, mh, 1, 1);
@@ -2135,7 +2250,7 @@ keypress(XKeyEvent *ev)
 
   int t9_was_active = 0;
 
-  if (!engage_ime && !dmenu_has_external_keyboard()) {
+  if (!leo_quick_panel() && !engage_ime && !dmenu_has_external_keyboard()) {
     int t9k = map_t9_key(ev);
     if (t9k >= 0) {
       handle_t9_keypress(t9k);
@@ -2171,6 +2286,9 @@ keypress(XKeyEvent *ev)
   case XLookupBoth:
     break;
   }
+
+  if (leo_quick_panel() && leo_quick_move(ksym)) { drawmenu(); return; }
+  if (leo_quick_panel() && len > 0 && ksym != XK_Return && ksym != XK_KP_Enter && ksym != XK_Escape && ksym != XK_F10 && ksym != XK_BackSpace) return;
 
   if (ev->state & ControlMask) {
     switch(ksym) {
@@ -2435,6 +2553,7 @@ motionnotify(XEvent *e)
     return;
   if (ev->state & ~Button1Mask)
     return;
+  if (leo_quick_panel()) return;
 
   if (lines > 0) {
     y = bh;
@@ -2488,6 +2607,21 @@ buttonpress(XEvent *e)
 
   if (ev->button == Button3) {
     cancel_session();
+    return;
+  }
+
+  if (leo_quick_panel()) {
+    if (ev->button == Button1) {
+      for (int i = 0; i < 11; ++i) {
+        int tx, ty, tw, th;
+        leo_quick_bounds(i, &tx, &ty, &tw, &th);
+        if (ev->x >= tx && ev->x < tx + tw && ev->y >= ty && ev->y < ty + th) {
+          sel = &items[leo_quick_order[i]];
+          activate_selection(ev->state);
+          return;
+        }
+      }
+    }
     return;
   }
 
