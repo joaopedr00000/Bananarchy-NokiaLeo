@@ -15,6 +15,7 @@ from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup
 from adb_backup import backup_adb
 from progress import decode_progress, format_progress
 from fastboot_diagnostics import inspect_fastboot
+from lk2nd_tools import Lk2nd
 
 FILES = (
     "images/bananarchy-nokia-leo.img",
@@ -90,8 +91,8 @@ class Installer:
     def __init__(self, window):
         self.window = window
         self.window.title("Bananarchy • Nokia LEO Installer")
-        self.window.geometry("960x780")
-        self.window.minsize(850, 650)
+        self.window.geometry("1000x880")
+        self.window.minsize(900, 720)
         self.bundle = tk.StringVar(value=str(ROOT))
         self.destination = tk.StringVar(value=str(Path.home() / "LEO-backups"))
         self.confirm = tk.BooleanVar()
@@ -142,6 +143,18 @@ class Installer:
         self.prepare_btn.pack(side="left", padx=(0,6))
         self.fastboot_btn = ttk.Button(backup_row, text="Check stock Fastboot", command=self.check_fastboot)
         self.fastboot_btn.pack(side="left")
+        lkrow = ttk.LabelFrame(frame, text="lk2nd / Fastboot", padding=8)
+        lkrow.pack(fill="x", pady=(5,4))
+        self.lk_detect_btn = ttk.Button(lkrow, text="Detect Fastboot", command=self.lk_detect)
+        self.lk_log_btn = ttk.Button(lkrow, text="Save lk2nd log", command=self.lk_log)
+        self.lk_boot_btn = ttk.Button(lkrow, text="Boot Linux (RAM)", command=self.lk_boot)
+        self.lk_flash_btn = ttk.Button(lkrow, text="Flash via Fastboot", command=self.lk_flash)
+        for button in (self.lk_detect_btn,self.lk_log_btn,self.lk_boot_btn,self.lk_flash_btn):
+            button.pack(side="left",padx=(0,6))
+        self.lk_userdata = tk.BooleanVar(value=False)
+        self.lk_userdata_box = ttk.Checkbutton(lkrow, text="Also flash userdata", variable=self.lk_userdata)
+        self.lk_userdata_box.pack(side="left",padx=(4,0))
+        self.inputs.append(self.lk_userdata_box)
         if sys.platform == "win32":
             self.driver_btn = ttk.Button(frame, text="Install included USB driver (WinUSB)", command=self.driver)
             self.driver_btn.pack(anchor="w", pady=4)
@@ -180,7 +193,7 @@ class Installer:
             item.configure(state="disabled" if self.busy else "normal")
         if hasattr(self,"driver_btn"):
             self.driver_btn.configure(state="disabled" if self.busy else "normal")
-        for button in (self.adb_btn,self.check_btn,self.reboot_edl_btn,self.detect_btn):
+        for button in (self.adb_btn,self.check_btn,self.reboot_edl_btn,self.detect_btn,self.lk_detect_btn,self.lk_log_btn,self.lk_boot_btn,self.lk_flash_btn):
             button.configure(state="disabled" if self.busy else "normal")
         self.adb_backup_btn.configure(state="normal" if not self.busy and self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt") else "disabled")
         preflight=bool(self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt"))
@@ -440,6 +453,74 @@ class Installer:
                 self.events.put(("log","Stock Fastboot reports unlocked on matching LEO. Re-enter EDL without writing anything else."))
             return updated
         self.run("Stock Fastboot verification",task)
+
+    def lk_session(self):
+        def log(line):
+            if line.startswith("Fastboot: "):
+                self.events.put(("stage",line))
+            self.events.put(("log",line))
+        client=Lk2nd(ROOT,log)
+        client.detect()
+        return client
+
+    def lk_detect(self):
+        if self.busy: return
+        def task():
+            self.lk_session()
+            self.events.put(("log","Fastboot enumeration completed. Review getvar output for lk2nd identity and partition sizes."))
+        self.run("Detect Fastboot",task)
+
+    def lk_log(self):
+        if self.busy: return
+        dest=Path(self.destination.get()).expanduser().resolve()
+        def task():
+            import tempfile
+            dest.mkdir(parents=True,exist_ok=True)
+            folder=Path(tempfile.mkdtemp(prefix="leo-lk2nd-",dir=dest))
+            path=self.lk_session().collect_log(folder)
+            self.events.put(("log","lk2nd log saved: "+str(path)))
+        self.run("Save lk2nd log",task)
+
+    def lk_boot(self):
+        if self.busy: return
+        if not self.confirm.get():
+            messagebox.showwarning("Confirm model","Confirm that the connected phone is the Nokia 6300 4G (LEO).")
+            return
+        if not messagebox.askyesno("Temporary RAM boot","Load the existing Linux boot image via lk2nd Fastboot without flashing a partition. Linux itself may access userdata after boot. Continue?"):
+            return
+        root=Path(self.bundle.get()).resolve()
+        report=self.adb_report
+        def task():
+            self.events.put(("stage","Verifying image checksums"))
+            verify_bundle(root,lambda done,total:self.events.put(("progress",done,total)))
+            client=self.lk_session()
+            client.check_target(report)
+            client.boot_ram(root/FILES[1])
+        self.run("Boot Linux in RAM",task)
+
+    def lk_flash(self):
+        if self.busy: return
+        if not self.confirm.get():
+            messagebox.showwarning("Confirm model","Confirm that the connected phone is the Nokia 6300 4G (LEO).")
+            return
+        include_data=self.lk_userdata.get()
+        message=("Flash the Linux kernel into the lk2nd virtual boot partition. "
+                 "The reserved lk2nd prefix must be confirmed by Fastboot before any write. ")
+        if include_data:
+            message+="This also overwrites userdata and destroys its current contents. Keep your backups. "
+        else:
+            message+="Existing userdata is preserved. "
+        if not messagebox.askyesno("Experimental Fastboot flash",message+"No automatic reboot or bootloader unlock. Recovery remains experimental. Continue?"):
+            return
+        root=Path(self.bundle.get()).resolve()
+        report=self.adb_report
+        def task():
+            self.events.put(("stage","Verifying image checksums"))
+            verify_bundle(root,lambda done,total:self.events.put(("progress",done,total)))
+            client=self.lk_session()
+            client.check_target(report)
+            client.flash(root/FILES[1],root/FILES[0] if include_data else None)
+        self.run("Fastboot flash",task)
 
     def start_flash(self):
         if self.flash_blockers(): return
