@@ -3312,6 +3312,8 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     }
   } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
     reset_session_defaults(1, neoui_tr("System"));
+    LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "sxmo_terminal.sh htop", 0);
+    LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; printf \\n; read -r _'", 0);
     LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
     if (!duress) {
       LEO_MENU(ICON_SHD, neoui_tr("Blackbox"), "@plugin:blackbox", 0);
