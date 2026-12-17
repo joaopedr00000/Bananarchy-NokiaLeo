@@ -1696,7 +1696,9 @@
 			pinctrl-0 = <0x3e 0x3f 0x40>;
 			pinctrl-1 = <0x41 0x42 0x43>;
 			bus-width = <0x04>;
-			non-removable;
+			broken-cd;
+			no-1-8-v;
+			max-frequency = <25000000>;
 			status = "okay";
 			vmmc-supply = <0x44>;
 			vqmmc-supply = <0x45>;
