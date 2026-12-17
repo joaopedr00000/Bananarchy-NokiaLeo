@@ -1,0 +1,8 @@
+#!/bin/sh
+# Restore the saved foreground selection at boot, after stock power setup.
+[ -r /etc/bananarchy/cpu-governor ] || exit 0
+[ -x /usr/bin/leo-cpu-governor.sh ] || exit 0
+g="$(/usr/bin/leo-cpu-governor.sh foreground)" || exit 0
+for p in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+  [ -w "$p" ] && { printf '%s\n' "$g" > "$p"; } 2>/dev/null || true
+done
