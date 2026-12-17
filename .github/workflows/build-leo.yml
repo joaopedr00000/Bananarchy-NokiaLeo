@@ -18,6 +18,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check LEO UI and shell syntax before installing dependencies
+        run: |
+          set -euo pipefail
+          python3 scripts/test-leo-ui.py
+          sh -n scripts/apply-bananarchy-overlay.sh
+          python3 -m py_compile scripts/import-luxferre-b8e5f117.py scripts/build-pt-br.py
       - name: Prepare Linux build host
         run: |
           sudo apt-get update
