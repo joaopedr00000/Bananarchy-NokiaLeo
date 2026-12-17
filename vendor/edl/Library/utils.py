@@ -1,4 +1,5 @@
 import sys
+import os
 import struct
 try:
     from capstone import *
@@ -262,6 +263,10 @@ def print_progress(iteration, total, prefix='', suffix='', decimals=1, bar_lengt
         decimals    - Optional  : positive number of decimals in percent complete (Int)
         bar_length  - Optional  : character length of bar (Int)
     """
+    if os.environ.get("LEO_GUI_PROGRESS") == "1":
+        if total > 0:
+            print(f"LEO_PROGRESS {iteration} {total}", flush=True)
+        return
     str_format = "{0:." + str(decimals) + "f}"
     percents = str_format.format(100 * (iteration / float(total)))
     filled_length = int(round(bar_length * iteration / float(total)))
