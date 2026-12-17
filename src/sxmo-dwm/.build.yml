@@ -1,0 +1,16 @@
+image: alpine/edge
+packages:
+  - editorconfig-checker
+  - libxft-dev
+  - libx11-dev
+  - libxinerama-dev
+  - pango-dev
+sources:
+  - https://git.sr.ht/~mil/sxmo-dwm
+tasks:
+  - editorconfig-check: |
+      cd sxmo-dwm
+      ec
+  - make: |
+      cd sxmo-dwm
+      make

@@ -1,0 +1,8 @@
+[Unit]
+Description=lightweight notification daemon for x11 compositors
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1s
+ExecStart=/usr/bin/dunst -config /tmp/dunstrc

@@ -1,0 +1,101 @@
+# Bananarchy armv7 rootfs package set.
+# Single source of truth for scripts/bootstrap-rootfs.sh and rebuild-image.sh.
+# One package per line; lines starting with '#' and blank lines are ignored.
+# Keep this list synchronized with the packages used by the overlay and plugins.
+# Pure X11: no Wayland-purpose packages. sudo is the C implementation; the
+# Rust sudo-rs variant and its postmarketos-base-sudo-rs companion are excluded.
+# No on-device compiler or Janet runtime is shipped; native code is
+# cross-compiled with scripts/build-*.sh, and Yabasic FFI (neoui.yab /
+# neonet.yab) is the on-device SDK path. curl, bc, ed, rlwrap, mandoc, nano,
+# less, and frotz are the pinned core tools and must not be removed.
+# scripts/rootfs-prune-packages.txt lists packages purged from existing rootfs
+# trees (Wayland-only components and retired packages).
+adwaita-icon-theme
+alpine-base
+alsa-utils
+bash
+bc
+bluez-btmgmt
+brightnessctl
+coreutils
+curl
+doas
+ed
+evtest
+fcitx5
+fcitx5-gtk3
+font-droid
+font-droid-nonlatin
+font-fira-code
+font-noto
+font-noto-emoji
+frotz
+git
+glib
+gsettings-desktop-schemas
+gst-libav
+gst-plugins-bad
+gst-plugins-good
+harfbuzz
+hostapd
+htop
+i2c-tools
+imv
+imv-x11
+ip6tables
+iproute2
+iptables
+iw
+lang
+less
+libwpe
+libxcvt
+libxft
+libxinerama
+libxtst
+linux-postmarketos-qcom-msm8916
+mandoc
+mesa-utils
+modemmanager
+msm-firmware-loader
+msm-firmware-loader-openrc
+msm-firmware-loader-wcnss
+nano
+openssh
+openssh-server-pam
+openvpn
+postmarketos-base
+postmarketos-base-nofde
+postmarketos-base-ui
+postmarketos-base-ui-audio-backend-pipewire
+postmarketos-base-ui-wifi-wpa_supplicant
+postmarketos-ui-sxmo-de-dwm
+postmarketos-ui-sxmo-de-dwm-openrc
+qmi-utils
+rlwrap
+scrot
+setxkbmap
+sfeed
+soc-qcom-msm8909
+soc-qcom-msm8909-modem
+soc-qcom-msm8909-modem-openrc
+soc-qcom-msm8916
+soc-qcom-msm8916-rproc
+soc-qcom-msm8916-rproc-openrc
+soc-qcom-msm8916-ucm
+sudo
+tcl
+tor
+util-linux-misc
+v4l-utils
+w3m
+webkit2gtk-4.1
+wireguard-tools
+wireguard-tools-wg
+wireguard-tools-wg-quick
+xf86-input-libinput
+xf86-video-fbdev
+yabasic
+yabasic-doc
+zram-init
+zram-init-openrc

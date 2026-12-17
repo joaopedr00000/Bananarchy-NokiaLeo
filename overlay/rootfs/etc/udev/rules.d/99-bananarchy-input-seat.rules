@@ -1,0 +1,5 @@
+# Input event nodes must carry the seat tag so elogind can hand them to the
+# non-root X server through TakeDevice. Without it Xorg enumerates zero
+# physical devices and the keypad appears completely dead. udev must be
+# running in the sysinit runlevel for any rule to take effect.
+SUBSYSTEM=="input", KERNEL=="event*", TAG+="seat", GROUP="input", MODE="0660"

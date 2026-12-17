@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: Dracula
+
+theme.name: Dracula
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #282a36
+theme.bgBar: #282a36
+theme.bgHeader: #21222c
+theme.bgFooter: #1c1d26
+theme.bgOverlay: #191a21
+theme.bgAltEven: #2e303e
+theme.bgAltOdd: #343746
+theme.bgInput: #21222c
+theme.bgInputFocus: #3f476b
+theme.bgButton: #313442
+theme.bgSearch: #44475a
+theme.bgBubbleIn: #283b36
+theme.bgBubbleOut: #343952
+theme.bgToast: #2f354d
+
+theme.fgMain: #f8f8f2
+theme.fgBright: #ffffff
+theme.fgMuted: #6272a4
+
+theme.selBg: #6272a4
+theme.selFg: #f8f8f2
+theme.accent: #bd93f9
+theme.accentAlt: #ff79c6
+theme.highlight: #f1fa8c
+theme.border: #44475a
+theme.divider: #6272a4
+
+theme.success: #50fa7b
+theme.info: #8be9fd
+theme.warning: #ffb86c
+theme.danger: #ff5555
+theme.dangerBg: #8f2828
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #21222c
+dmenu.foreground: #ffffff
+dmenu.selbackground: #6272a4
+dmenu.selforeground: #f8f8f2
+dmenu.outbackground: #44475a
+dmenu.outforeground: #ffffff
+dmenu.highlight: #f1fa8c
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #282a36
+dwm.foreground: #f8f8f2
+dwm.border: #44475a
+dwm.selbackground: #6272a4
+dwm.selforeground: #f8f8f2
+dwm.selborder: #6272a4
+dwm.normbgcolor: #282a36
+dwm.normbordercolor: #44475a
+dwm.normfgcolor: #f8f8f2
+dwm.selbgcolor: #6272a4
+dwm.selbordercolor: #6272a4
+dwm.selfgcolor: #f8f8f2
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #21222c
+st.foreground: #f8f8f2
+st.cursorColor: #bd93f9
+
+svkbd.font: Fira Code:pixelsize=12

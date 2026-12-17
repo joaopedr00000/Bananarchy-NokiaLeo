@@ -1,0 +1,36 @@
+# XRPN Program
+# Title: Quadratic Roots
+# Description: Stack Z=a Y=b X=c -> X=r1 Y=r2
+LBL 0
+STO 02
+RDN
+STO 01
+RDN
+STO 00
+RCL 01
+SQ
+4
+RCL 00
+*
+RCL 02
+*
+-
+SQRT
+STO 03
+RCL 01
+CHS
+RCL 03
+-
+2
+RCL 00
+*
+/
+RCL 01
+CHS
+RCL 03
++
+2
+RCL 00
+*
+/
+RTN

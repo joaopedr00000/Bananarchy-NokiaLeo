@@ -1,0 +1,1153 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Bananarchy Linux — Engineering Menu Hardware & Radio Controller
+# Implements Qualcomm MSM8905/MSM8909 and Nokia NVRAM operations ported from Wallace Toolbox:
+# - Outgoing & tethering TTL override (nftables + iptables + sysctl)
+# - IMEI 1 & IMEI 2 editor (tunning nvm/num/550 & nvm/context1/550 + modemst1/2 EFS reset)
+# - Wi-Fi MAC editor (tunning nvm/num/4678 + live wlan0 & NetworkManager persistence)
+# - Bluetooth MAC editor (tunning nvm/num/447 + persist .bt_nv.bin + live BlueZ/QCA Rome HCI)
+# - Qualcomm CPU/GPU overclock & performance governor script
+# - Qualcomm USB Diagnostics (05c6:9091 DIAG + AT + NCM) port toggle & RPMSG bridge
+set -u
+
+if [ -e "/tmp/bananarchy_duress_mode" ]; then
+  echo "Error: Engineering Menu is unavailable." >&2
+  exit 1
+fi
+if [ -e "/tmp/bananarchy_screen_locked" ] && [ "${1:-}" != "apply-boot" ]; then
+  echo "Error: Engineering Menu is unavailable." >&2
+  exit 1
+fi
+
+# Escalate to root via doas or bananarchy-engmenu-exec if invoked as normal user
+if [ "$(id -u)" -ne 0 ]; then
+  if command -v doas >/dev/null 2>&1; then
+    exec doas -n /usr/bin/bananarchy-engmenu-ctl "$@"
+  elif [ -x /usr/bin/bananarchy-engmenu-exec ]; then
+    ESCAPED=""
+    for arg in "$@"; do
+      ESCAPED="$ESCAPED '$(printf "%s" "$arg" | sed "s/'/'\\\\''/g")'"
+    done
+    exec /usr/bin/bananarchy-engmenu-exec --exec "/usr/bin/bananarchy-engmenu-ctl $ESCAPED"
+  fi
+  echo "Error: root privileges required." >&2
+  exit 1
+fi
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+STATE_DIR="/var/lib/bananarchy"
+CONF_DIR="/etc/bananarchy"
+mkdir -p "$STATE_DIR" "$CONF_DIR"
+
+# Locate eMMC partition block device by GPT PARTNAME
+find_part() {
+  pname="$1"
+  if [ -b "/dev/disk/by-partlabel/$pname" ]; then
+    printf "/dev/disk/by-partlabel/%s\n" "$pname"
+    return 0
+  fi
+  if [ -b "/dev/block/bootdevice/by-name/$pname" ]; then
+    printf "/dev/block/bootdevice/by-name/%s\n" "$pname"
+    return 0
+  fi
+  for uev in /sys/block/mmcblk*/mmcblk*p*/uevent /sys/class/block/mmcblk*p*/uevent; do
+    [ -f "$uev" ] || continue
+    if grep -q "^PARTNAME=${pname}$" "$uev" 2>/dev/null; then
+      devname="$(sed -n 's/^DEVNAME=//p' "$uev" | head -n 1)"
+      if [ -n "$devname" ] && [ -b "/dev/$devname" ]; then
+        printf "/dev/%s\n" "$devname"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+# Validate 15-digit IMEI using Luhn algorithm (Wallace calcIMEIChecksum)
+validate_imei() {
+  imei_str="${1:-}"
+  case "$imei_str" in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+    *) return 1 ;;
+  esac
+  awk -v val="$imei_str" '
+    BEGIN {
+      sum = 0
+      for (i = 1; i <= 14; i++) {
+        d = substr(val, i, 1) + 0
+        if (i % 2 == 0) {
+          d *= 2
+          if (d > 9) d -= 9
+        }
+        sum += d
+      }
+      chk = (10 - (sum % 10)) % 10
+      if (chk == (substr(val, 15, 1) + 0)) exit 0
+      exit 1
+    }
+  '
+}
+
+# Normalize 6-byte MAC address to lowercase colon-separated xx:xx:xx:xx:xx:xx
+normalize_mac() {
+  raw_hex="$(printf "%s" "${1:-}" | tr '[:upper:]' '[:lower:]' | tr -cd '0-9a-f')"
+  if [ "${#raw_hex}" -ne 12 ]; then
+    return 1
+  fi
+  printf "%s\n" "$raw_hex" | sed 's/\(..\)/\1:/g; s/:$//'
+}
+
+# Detect phone model and NVRAM layout:
+# - nokia-argon (Nokia 8110 4G), nokia-beatles (Nokia 2720 Flip), nokia-coconut (Nokia 800 Tough):
+#     uses "tunning" ustar partition (Wallace Toolbox / lycan-tun.py: nvm/num/550, nvm/context1/550, nvm/num/4678, nvm/num/447)
+# - nokia-sparkler (Nokia 8000 4G), nokia-leo (Nokia 6300 4G), and other Qualcomm devices without tunning:
+#     uses "rf_nv" binary partition (Project Lycan lycan-rfnv.py: IEMI sig at 0x80, shifted sig at 0x100, IMEI1 at 0x88, CRC1 at 0x94, IMEI2 at 0x108, CRC2 at 0x114)
+DEVICE_CODENAME="nokia-argon"
+DEVICE_NAME="Nokia 8110 4G"
+NV_METHOD="tunning"
+
+detect_device_model() {
+  if [ -f /etc/deviceinfo ]; then
+    # shellcheck disable=SC1091
+    . /etc/deviceinfo 2>/dev/null || true
+    [ -n "${deviceinfo_codename:-}" ] && DEVICE_CODENAME="$deviceinfo_codename"
+    [ -n "${deviceinfo_name:-}" ] && DEVICE_NAME="$deviceinfo_name"
+  fi
+  if [ -r /proc/device-tree/compatible ]; then
+    dt_compat="$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null || true)"
+    case "$dt_compat" in
+      *nokia,sparkler*)
+        DEVICE_CODENAME="nokia-sparkler"
+        DEVICE_NAME="Nokia 8000 4G"
+        ;;
+      *nokia,leo*)
+        DEVICE_CODENAME="nokia-leo"
+        DEVICE_NAME="Nokia 6300 4G"
+        ;;
+      *nokia,beatles*)
+        DEVICE_CODENAME="nokia-beatles"
+        DEVICE_NAME="Nokia 2720 Flip"
+        ;;
+      *nokia,coconut*|*nokia,tough*)
+        DEVICE_CODENAME="nokia-coconut"
+        DEVICE_NAME="Nokia 800 Tough"
+        ;;
+      *nokia,argon*)
+        DEVICE_CODENAME="nokia-argon"
+        DEVICE_NAME="Nokia 8110 4G"
+        ;;
+    esac
+  fi
+  case "$DEVICE_CODENAME" in
+    nokia-sparkler|sparkler|nokia-leo|leo)
+      NV_METHOD="rfnv"
+      ;;
+    nokia-argon|argon|nokia-beatles|beatles|nokia-tough|nokia-coconut|tough|coconut)
+      if [ -n "$(find_part tunning || true)" ]; then
+        NV_METHOD="tunning"
+      elif [ -n "$(find_part rf_nv || find_part rfnv || true)" ]; then
+        NV_METHOD="rfnv"
+      else
+        NV_METHOD="tunning"
+      fi
+      ;;
+    *)
+      if [ -n "$(find_part tunning || true)" ]; then
+        NV_METHOD="tunning"
+      else
+        NV_METHOD="rfnv"
+      fi
+      ;;
+  esac
+}
+
+detect_device_model
+
+# Read NV items from either tunning tar partition (lycan-tun.py) or rf_nv partition (lycan-rfnv.py)
+read_nv_info() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$NV_METHOD" = "tunning" ]; then
+    tun_part="$(find_part tunning || true)"
+    [ -z "$tun_part" ] && return 0
+    python3 - "$tun_part" << 'PY' 2>/dev/null || true
+import sys, tarfile
+
+def nibble_invert(bytestr):
+  return bytes(((b >> 4) | ((b & 15) << 4)) for b in bytestr)
+
+def decode_imei(bytestr):
+  if not bytestr or len(bytestr) < 9:
+    return ""
+  s = nibble_invert(bytestr[:9]).hex()[3:]
+  return s if len(s) == 15 and s.isdigit() else ""
+
+def decode_mac(data):
+  if not data or len(data) < 6:
+    return ""
+  return ":".join(f"{b:02x}" for b in data[:6])
+
+try:
+  with tarfile.open(sys.argv[1], "r:*") as tf:
+    for member in tf.getmembers():
+      norm = member.name.lstrip("./")
+      if norm == "nvm/num/550":
+        f = tf.extractfile(member)
+        if f:
+          v = decode_imei(f.read())
+          if v: print(f"TUN_IMEI1={v}")
+      elif norm == "nvm/context1/550":
+        f = tf.extractfile(member)
+        if f:
+          v = decode_imei(f.read())
+          if v: print(f"TUN_IMEI2={v}")
+      elif norm == "nvm/num/4678":
+        f = tf.extractfile(member)
+        if f:
+          v = decode_mac(f.read())
+          if v: print(f"TUN_WIFI_MAC={v}")
+      elif norm == "nvm/num/447":
+        f = tf.extractfile(member)
+        if f:
+          v = decode_mac(f.read())
+          if v: print(f"TUN_BT_MAC={v}")
+except Exception:
+  pass
+PY
+  else
+    rfnv_part="$(find_part rf_nv || find_part rfnv || true)"
+    [ -z "$rfnv_part" ] && return 0
+    python3 - "$rfnv_part" << 'PY' 2>/dev/null || true
+import sys
+
+SIGVAL = b"IEMI"
+SIGPOS = 0x80
+SIGVAL2 = b"\x92\x8a\x9a\x92"
+SIGPOS2 = SIGPOS + 0x80
+IMEI1POS = SIGPOS + 8
+IMEI2POS = SIGPOS2 + 8
+
+def nibble_invert(bytestr):
+  return bytes(((b >> 4) | ((b & 15) << 4)) for b in bytestr)
+
+def decode_imei(bytestr):
+  if not bytestr or len(bytestr) < 9:
+    return ""
+  s = nibble_invert(bytestr[:9]).hex()[3:]
+  return s if len(s) == 15 and s.isdigit() else ""
+
+try:
+  with open(sys.argv[1], "rb") as fh:
+    fh.seek(SIGPOS)
+    val1 = fh.read(4)
+    fh.seek(SIGPOS2)
+    val2 = fh.read(4)
+    if val1 == SIGVAL and val2 == SIGVAL2:
+      fh.seek(IMEI1POS)
+      v1 = decode_imei(fh.read(9))
+      fh.seek(IMEI2POS)
+      v2 = decode_imei(fh.read(9))
+      if v1: print(f"TUN_IMEI1={v1}")
+      if v2: print(f"TUN_IMEI2={v2}")
+except Exception:
+  pass
+PY
+  fi
+}
+
+# Ensure factory backup of tunning or rf_nv partition exists before first write
+backup_nv_once() {
+  nv_part="$1"
+  bak_name="$2"
+  if [ -n "$nv_part" ] && [ -b "$nv_part" ] && [ ! -s "$STATE_DIR/$bak_name" ]; then
+    dd if="$nv_part" of="$STATE_DIR/$bak_name" bs=4096 2>/dev/null || true
+  fi
+}
+
+# Wipe modemst1 & modemst2 EFS partitions so MPSS rebuilds EFS from tunning/fsg
+wipe_modem_efs() {
+  efs1="$(find_part modemst1 || true)"
+  efs2="$(find_part modemst2 || true)"
+  if [ -n "$efs1" ] && [ -b "$efs1" ]; then
+    dd if=/dev/zero of="$efs1" bs=4096 2>/dev/null || true
+  fi
+  if [ -n "$efs2" ] && [ -b "$efs2" ]; then
+    dd if=/dev/zero of="$efs2" bs=4096 2>/dev/null || true
+  fi
+  sync
+}
+
+# Apply Bluetooth MAC address live to hci0 via BlueZ MGMT (0x002E) + QCA Rome vendor HCI (0xFC0B)
+apply_bt_mac_live() {
+  target_mac="$1"
+  if ! command -v python3 >/dev/null 2>&1; then
+    return 0
+  fi
+  python3 - "$target_mac" << 'PY' 2>/dev/null || true
+import socket, struct, sys
+
+mac_str = sys.argv[1].strip()
+mac_bytes = bytes(int(x, 16) for x in mac_str.split(":"))
+if len(mac_bytes) != 6:
+  sys.exit(0)
+bdaddr_le = mac_bytes[::-1]
+
+AF_BLUETOOTH = 31
+BTPROTO_HCI = 1
+HCI_CHANNEL_RAW = 0
+HCI_CHANNEL_CONTROL = 3
+
+# 1. Try BlueZ MGMT_OP_SET_PUBLIC_ADDRESS (0x002E) on HCI_CHANNEL_CONTROL
+try:
+  ms = socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
+  ms.bind((0xFFFF, HCI_CHANNEL_CONTROL))
+  ms.settimeout(0.5)
+  # Power off hci0 (MGMT_OP_SET_POWERED = 0x0005, index = 0, len = 1, val = 0)
+  ms.send(struct.pack("<HHH B", 0x0005, 0, 1, 0))
+  try: ms.recv(256)
+  except Exception: pass
+  # Set public address (MGMT_OP_SET_PUBLIC_ADDRESS = 0x002E, index = 0, len = 6, bdaddr_le)
+  ms.send(struct.pack("<HHH 6s", 0x002E, 0, 6, bdaddr_le))
+  try: ms.recv(256)
+  except Exception: pass
+  # Power on hci0
+  ms.send(struct.pack("<HHH B", 0x0005, 0, 1, 1))
+  try: ms.recv(256)
+  except Exception: pass
+  ms.close()
+except Exception:
+  pass
+
+# 2. Send QCA Rome / WCNSS vendor HCI command EDL_WRITE_BD_ADDR (OGF=0x3F, OCF=0x000B -> 0xFC0B)
+try:
+  hs = socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
+  hs.bind((0, HCI_CHANNEL_RAW))
+  hs.settimeout(0.5)
+  # HCI Command packet (0x01), opcode 0xFC0B, plen 6, bdaddr_le
+  hs.send(struct.pack("<BHB 6s", 0x01, 0xFC0B, 6, bdaddr_le))
+  try: hs.recv(256)
+  except Exception: pass
+  hs.close()
+except Exception:
+  pass
+PY
+}
+
+# Start or stop RPMSG DIAG + AT USB serial bridge
+stop_diag_bridge() {
+  if [ -f "/tmp/bananarchy_diag_bridge.pid" ]; then
+    kill "$(cat /tmp/bananarchy_diag_bridge.pid 2>/dev/null)" 2>/dev/null || true
+    rm -f /tmp/bananarchy_diag_bridge.pid
+  fi
+  pkill -f "bananarchy_diag_bridge_worker" 2>/dev/null || true
+}
+
+apply_ext_logging() {
+  lmode="${1:-off}"
+  mkdir -p /home/user/.local/state/superd/logs /tmp/superd_state/superd/logs 2>/dev/null || true
+  if [ "$lmode" = "on" ]; then
+    echo "1" > "$CONF_DIR/ext_logging"
+    echo "1" > /tmp/bananarchy_ext_logging
+    chmod 0644 "$CONF_DIR/ext_logging" /tmp/bananarchy_ext_logging 2>/dev/null || true
+    echo "4 4 1 7" > /proc/sys/kernel/printk 2>/dev/null || true
+    nmcli general logging level WARN domains ALL >/dev/null 2>&1 || true
+    mmcli -G INFO >/dev/null 2>&1 || true
+    rm -f /tmp/superd.log /tmp/superd_state/superd.log /tmp/superd_state/superd/logs/*.log 2>/dev/null || true
+    : > /tmp/sxmo.log 2>/dev/null || true
+    chown 10000:10000 /tmp/sxmo.log 2>/dev/null || true
+    chmod 0644 /tmp/sxmo.log 2>/dev/null || true
+    chown -R 10000:10000 /tmp/superd_state 2>/dev/null || true
+  else
+    rm -f "$CONF_DIR/ext_logging" /tmp/bananarchy_ext_logging 2>/dev/null || true
+    echo "1 4 1 1" > /proc/sys/kernel/printk 2>/dev/null || true
+    rc-service syslog stop >/dev/null 2>&1 || true
+    rc-service klogd stop >/dev/null 2>&1 || true
+    nmcli general logging level OFF domains ALL >/dev/null 2>&1 || true
+    mmcli -G ERR >/dev/null 2>&1 || true
+    rm -f /home/user/.local/state/*.log /home/user/.local/state/*.log.old \
+          /home/user/.local/state/superd/logs/*.log /home/user/.local/state/superd/logs/*.log.old \
+          /tmp/superd_state/*.log /tmp/superd_state/superd/logs/*.log 2>/dev/null || true
+    ln -sf /dev/null /tmp/superd_state/superd.log 2>/dev/null || true
+    for svc in /usr/share/superd/services/*.service /home/user/.config/superd/services/*.service; do
+      [ -f "$svc" ] || continue
+      svc_name="$(basename "$svc" .service)"
+      ln -sf /dev/null "/tmp/superd_state/superd/logs/${svc_name}.log" 2>/dev/null || true
+    done
+    rm -f /tmp/superd.log /tmp/sxmo.log /tmp/dwm.log /tmp/fcitx5.log /tmp/sxmo_hook_start.log \
+          /tmp/tinydm.log /tmp/tinydm.log.old /tmp/Xorg.0.log /tmp/Xorg.0.log.old 2>/dev/null || true
+    rm -f /var/log/*.log /var/log/*.old /var/log/dmesg /var/log/messages 2>/dev/null || true
+    chown -R 10000:10000 /tmp/superd_state /home/user/.local/state 2>/dev/null || true
+  fi
+}
+
+start_diag_bridge() {
+  stop_diag_bridge
+  if ! command -v python3 >/dev/null 2>&1; then
+    return 0
+  fi
+  # Bind any RPMSG DIAG channel on SMD to rpmsg_chrdev
+  for rpdev in /sys/bus/rpmsg/devices/*DIAG*; do
+    [ -d "$rpdev" ] || continue
+    bname="$(basename "$rpdev")"
+    echo "rpmsg_chrdev" > "$rpdev/driver_override" 2>/dev/null || true
+    echo "$bname" > /sys/bus/rpmsg/drivers_probe 2>/dev/null || true
+  done
+
+  python3 - "bananarchy_diag_bridge_worker" >/dev/null 2>&1 </dev/null &
+  echo "$!" > /tmp/bananarchy_diag_bridge.pid
+}
+
+if [ "${1:-}" = "_diag_worker" ]; then
+  exec python3 - "bananarchy_diag_bridge_worker" << 'PY'
+import fcntl, glob, os, select, struct, termios, time
+
+RPMSG_CREATE_EPT_IOCTL = 0x4028B501
+
+def open_raw_tty(path):
+  fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+  try:
+    attrs = termios.tcgetattr(fd)
+    attrs[0] = 0
+    attrs[1] = 0
+    attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | termios.B115200
+    attrs[3] = 0
+    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+  except Exception:
+    pass
+  return fd
+
+def open_diag_rpmsg():
+  for ctrl in sorted(glob.glob("/dev/rpmsg_ctrl*")):
+    try:
+      cfd = os.open(ctrl, os.O_RDWR)
+      ept = struct.pack("32sII", b"DIAG", 0xFFFFFFFF, 0xFFFFFFFF)
+      fcntl.ioctl(cfd, RPMSG_CREATE_EPT_IOCTL, ept)
+      os.close(cfd)
+    except Exception:
+      pass
+  for rdev in sorted(glob.glob("/dev/rpmsg[0-9]*")):
+    try:
+      return os.open(rdev, os.O_RDWR | os.O_NONBLOCK)
+    except Exception:
+      pass
+  return -1
+
+while os.path.exists("/tmp/bananarchy_diag_active"):
+  gs0 = -1
+  rp0 = -1
+  gs1 = -1
+  at0 = -1
+  try:
+    if os.path.exists("/dev/ttyGS0"):
+      gs0 = open_raw_tty("/dev/ttyGS0")
+    rp0 = open_diag_rpmsg()
+    if os.path.exists("/dev/ttyACM0"):
+      gs1 = open_raw_tty("/dev/ttyACM0")
+    elif os.path.exists("/dev/ttyGS1"):
+      gs1 = open_raw_tty("/dev/ttyGS1")
+    if os.path.exists("/dev/wwan0at0"):
+      at0 = os.open("/dev/wwan0at0", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+
+    pairs = {}
+    if gs0 >= 0 and rp0 >= 0:
+      pairs[gs0] = rp0
+      pairs[rp0] = gs0
+    if gs1 >= 0 and at0 >= 0:
+      pairs[gs1] = at0
+      pairs[at0] = gs1
+
+    if not pairs:
+      time.sleep(2)
+      continue
+
+    while os.path.exists("/tmp/bananarchy_diag_active"):
+      rlist, _, _ = select.select(list(pairs.keys()), [], [], 2.0)
+      for rfd in rlist:
+        wfd = pairs.get(rfd, -1)
+        if wfd < 0:
+          continue
+        try:
+          data = os.read(rfd, 4096)
+          if data:
+            os.write(wfd, data)
+        except OSError:
+          pass
+  except Exception:
+    time.sleep(2)
+  finally:
+    for fd in (gs0, rp0, gs1, at0):
+      if fd >= 0:
+        try: os.close(fd)
+        except Exception: pass
+PY
+fi
+
+CMD="${1:-status}"
+
+case "$CMD" in
+  status)
+    TUN_IMEI1=""
+    TUN_IMEI2=""
+    TUN_WIFI_MAC=""
+    TUN_BT_MAC=""
+    eval "$(read_nv_info)"
+
+    # 1. TTL status
+    ttl_override="0"
+    if [ -f "/tmp/bananarchy_ttl_override" ]; then
+      ttl_override="$(cat /tmp/bananarchy_ttl_override 2>/dev/null | tr -cd '0-9')"
+      [ -z "$ttl_override" ] && ttl_override="0"
+    fi
+    ttl_cur="$(sysctl -n net.ipv4.ip_default_ttl 2>/dev/null || echo 64)"
+
+    # 2. IMEI 1 & 2 status
+    IMEI1=""
+    IMEI2=""
+    IMEI_SV=""
+    if [ -f "/tmp/bananarchy_imei_override" ]; then
+      # shellcheck disable=SC1091
+      . "/tmp/bananarchy_imei_override" 2>/dev/null || true
+    elif [ -f "$STATE_DIR/imei_override" ]; then
+      # shellcheck disable=SC1090
+      . "$STATE_DIR/imei_override" 2>/dev/null || true
+    fi
+    if [ -z "$IMEI1" ] && [ -n "$TUN_IMEI1" ]; then
+      IMEI1="$TUN_IMEI1"
+    fi
+    if [ -z "$IMEI2" ] && [ -n "$TUN_IMEI2" ]; then
+      IMEI2="$TUN_IMEI2"
+    fi
+    if [ -z "$IMEI1" ] || [ -z "$IMEI2" ]; then
+      if [ -x /usr/libexec/msm-modem-uim-selection ]; then
+        uim_out="$(/usr/libexec/msm-modem-uim-selection imei 2>/dev/null || true)"
+        m_imei1="$(printf "%s\n" "$uim_out" | sed -n 's/^IMEI1=//p' | head -n 1)"
+        m_imei2="$(printf "%s\n" "$uim_out" | sed -n 's/^IMEI2=//p' | head -n 1)"
+        [ -z "$IMEI1" ] && IMEI1="$m_imei1"
+        [ -z "$IMEI2" ] && IMEI2="$m_imei2"
+      fi
+    fi
+    [ -z "$IMEI2" ] && IMEI2="$IMEI1"
+    tac1="$(printf "%s" "$IMEI1" | cut -c1-8)"
+    tac2="$(printf "%s" "$IMEI2" | cut -c1-8)"
+    [ "${#tac1}" -lt 8 ] && tac1="35829909"
+    [ "${#tac2}" -lt 8 ] && tac2="$tac1"
+
+    # 3. Wi-Fi MAC status
+    wifi_mac="$(cat /sys/class/net/wlan0/address 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+    if [ -z "$wifi_mac" ] || [ "$wifi_mac" = "00:00:00:00:00:00" ]; then
+      if [ -f "$CONF_DIR/wifi_mac" ]; then
+        wifi_mac="$(cat "$CONF_DIR/wifi_mac" 2>/dev/null || true)"
+      elif [ -n "$TUN_WIFI_MAC" ]; then
+        wifi_mac="$TUN_WIFI_MAC"
+      fi
+    fi
+
+    # 4. Bluetooth MAC status
+    bt_mac="$(cat /sys/class/bluetooth/hci0/address 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+    if [ -z "$bt_mac" ] || [ "$bt_mac" = "00:00:00:00:00:00" ]; then
+      if [ -f "$CONF_DIR/bt_mac" ]; then
+        bt_mac="$(cat "$CONF_DIR/bt_mac" 2>/dev/null || true)"
+      elif [ -n "$TUN_BT_MAC" ]; then
+        bt_mac="$TUN_BT_MAC"
+      fi
+    fi
+
+    # 5. Overclock / CPU status
+    oc_active="0"
+    if [ -f "/tmp/bananarchy_overclock_active" ]; then
+      oc_active="1"
+    fi
+    cpu_gov="$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null || cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo schedutil)"
+    if [ "$cpu_gov" = "performance" ]; then
+      oc_active="1"
+    fi
+    cur_khz="$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq 2>/dev/null || cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 800000)"
+    max_khz="$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null || cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq 2>/dev/null || echo 1094400)"
+    cpu_cur_mhz="$((cur_khz / 1000))"
+    cpu_max_mhz="$((max_khz / 1000))"
+
+    # 6. DIAG port status
+    diag_active="0"
+    if [ -f "/tmp/bananarchy_diag_active" ] || [ -e "/sys/kernel/config/usb_gadget/g1/configs/c.1/gser.usb0" ]; then
+      diag_active="1"
+    fi
+    vid="$(cat /sys/kernel/config/usb_gadget/g1/idVendor 2>/dev/null | sed 's/^0x//' || echo 18d1)"
+    pid="$(cat /sys/kernel/config/usb_gadget/g1/idProduct 2>/dev/null | sed 's/^0x//' || echo d001)"
+
+    # 7. Extended logging status
+    ext_logging="0"
+    if [ -f "/tmp/bananarchy_ext_logging" ] || [ -f "$CONF_DIR/ext_logging" ]; then
+      ext_logging="1"
+    fi
+
+    echo "MODEL_NAME=$DEVICE_NAME"
+    echo "CODENAME=$DEVICE_CODENAME"
+    echo "NV_METHOD=$NV_METHOD"
+    echo "TTL_OVERRIDE=$ttl_override"
+    echo "TTL_CURRENT=$ttl_cur"
+    echo "IMEI1=$IMEI1"
+    echo "IMEI2=$IMEI2"
+    echo "TAC1=$tac1"
+    echo "TAC2=$tac2"
+    echo "DSDS_SUPPORTED=1"
+    echo "WIFI_MAC=${wifi_mac:---}"
+    echo "BT_MAC=${bt_mac:---}"
+    echo "OVERCLOCK_ACTIVE=$oc_active"
+    echo "CPU_GOV=$cpu_gov"
+    echo "CPU_CUR_MHZ=$cpu_cur_mhz"
+    echo "CPU_MAX_MHZ=$cpu_max_mhz"
+    echo "DIAG_ACTIVE=$diag_active"
+    echo "USB_PID=${vid}:${pid}"
+    echo "EXT_LOGGING=$ext_logging"
+    ;;
+
+  ttl)
+    val="${2:-64}"
+    if [ "$val" = "off" ] || [ "$val" = "reset" ] || [ "$val" = "0" ]; then
+      sysctl -w net.ipv4.ip_default_ttl=64 >/dev/null 2>&1 || true
+      sysctl -w net.ipv6.conf.all.hop_limit=64 >/dev/null 2>&1 || true
+      sysctl -w net.ipv6.conf.default.hop_limit=64 >/dev/null 2>&1 || true
+      nft delete table inet bananarchy_ttl 2>/dev/null || true
+      for iface in wwan0 rmnet_data0 wlan0; do
+        while iptables -t filter -D FORWARD -o "$iface" -j sort_out_interface 2>/dev/null; do :; done
+        while iptables -t filter -D OUTPUT -o "$iface" -j sort_out_interface 2>/dev/null; do :; done
+      done
+      iptables -t filter -F sort_out_interface 2>/dev/null || true
+      iptables -t filter -X sort_out_interface 2>/dev/null || true
+      while ip rule del table 164 2>/dev/null; do :; done
+      ip route flush table 164 2>/dev/null || true
+      rm -f /tmp/bananarchy_ttl_override
+      echo "OK: TTL override disabled (default 64)"
+      exit 0
+    fi
+    case "$val" in
+      ''|*[!0-9]*)
+        echo "ERROR: Invalid TTL value"
+        exit 1
+        ;;
+    esac
+    if [ "$val" -lt 1 ] || [ "$val" -gt 255 ]; then
+      echo "ERROR: TTL must be between 1 and 255"
+      exit 1
+    fi
+
+    for mod in nf_tables iptable_mangle iptable_filter; do
+      modprobe "$mod" 2>/dev/null || true
+    done
+
+    sysctl -w net.ipv4.ip_default_ttl="$val" >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.all.hop_limit="$val" >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.default.hop_limit="$val" >/dev/null 2>&1 || true
+
+    if command -v nft >/dev/null 2>&1; then
+      nft delete table inet bananarchy_ttl 2>/dev/null || true
+      nft add table inet bananarchy_ttl 2>/dev/null || true
+      nft 'add chain inet bananarchy_ttl mangle_post { type filter hook postrouting priority -150 ; policy accept ; }' 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"wwan*\" ip ttl set $val" 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"wwan*\" ip6 hoplimit set $val" 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"rmnet*\" ip ttl set $val" 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"rmnet*\" ip6 hoplimit set $val" 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"wlan*\" ip ttl set $val" 2>/dev/null || true
+      nft "add rule inet bananarchy_ttl mangle_post oifname \"wlan*\" ip6 hoplimit set $val" 2>/dev/null || true
+    fi
+
+    echo "$val" > /tmp/bananarchy_ttl_override
+    echo "OK: TTL fixed at $val until reboot"
+    ;;
+
+  set-imei)
+    sim="${2:-1}"
+    new_imei="${3:-}"
+    if [ "$sim" != "1" ] && [ "$sim" != "2" ]; then
+      echo "ERROR: Invalid SIM slot (must be 1 or 2)"
+      exit 1
+    fi
+    if ! validate_imei "$new_imei"; then
+      echo "ERROR: Invalid 15-digit Luhn IMEI"
+      exit 1
+    fi
+
+    if [ "$NV_METHOD" = "tunning" ]; then
+      # Model family A (nokia-argon, nokia-beatles, nokia-coconut):
+      # Wallace Toolbox / lycan-tun.py logic on /dev/disk/by-partlabel/tunning
+      tun_part="$(find_part tunning || true)"
+      if [ -z "$tun_part" ] || [ ! -b "$tun_part" ]; then
+        echo "ERROR: tunning partition not found"
+        exit 1
+      fi
+
+      backup_nv_once "$tun_part" "tunning.factory.bak"
+
+      target_rel="nvm/num/550"
+      if [ "$sim" = "2" ]; then
+        target_rel="nvm/context1/550"
+      fi
+
+      # Build nibble-swapped 9-byte Qualcomm NV 550 payload ('80a' + imei)
+      q_hex="$(printf "80a%s" "$new_imei" | sed 's/\(.\)\(.\)/\\x\2\1/g')"
+
+      tmpdir="$(mktemp -d /tmp/engmenu_imei.XXXXXX)"
+      (
+        cd "$tmpdir" || exit 1
+        busybox tar xf "$tun_part" 2>/dev/null || tar xf "$tun_part" 2>/dev/null || true
+        mkdir -p "nvm/num" "nvm/context1"
+        # shellcheck disable=SC2059
+        printf "$q_hex" > "$target_rel"
+        busybox tar cf "$tmpdir.tar" . 2>/dev/null || tar cf "$tmpdir.tar" .
+      )
+      if [ ! -s "$tmpdir.tar" ]; then
+        rm -rf "$tmpdir" "$tmpdir.tar"
+        echo "ERROR: Failed to pack tunning archive"
+        exit 1
+      fi
+
+      cat "$tmpdir.tar" > "$tun_part"
+      rm -rf "$tmpdir" "$tmpdir.tar"
+      wipe_modem_efs
+    else
+      # Model family B (nokia-sparkler, nokia-leo, and other Qualcomm devices without tunning):
+      # Project Lycan lycan-rfnv.py logic on /dev/disk/by-partlabel/rf_nv
+      rfnv_part="$(find_part rf_nv || find_part rfnv || true)"
+      if [ -z "$rfnv_part" ] || [ ! -b "$rfnv_part" ]; then
+        echo "ERROR: rf_nv partition not found"
+        exit 1
+      fi
+
+      backup_nv_once "$rfnv_part" "rf_nv.factory.bak"
+
+      if ! python3 - "$rfnv_part" "$sim" "$new_imei" << 'PY'
+import sys
+from struct import pack
+from binascii import crc32
+
+SIGVAL = b"IEMI"
+SIGPOS = 0x80
+SIGVAL2 = b"\x92\x8a\x9a\x92"
+SIGPOS2 = SIGPOS + 0x80
+IMEI1POS = SIGPOS + 8
+CRC1POS = SIGPOS + 0x14
+IMEI2POS = SIGPOS2 + 8
+CRC2POS = SIGPOS2 + 0x14
+
+def nibble_invert(bytestr):
+  r = b""
+  for b in bytestr:
+    c = (b >> 4) | ((b & 15) << 4)
+    r += bytes([c])
+  return r
+
+def encode_imei(imeistr):
+  return nibble_invert(bytes.fromhex("80a" + imeistr.strip()))
+
+def read_imei(fh):
+  fh.seek(IMEI1POS)
+  imei1 = fh.read(9)
+  fh.seek(IMEI2POS)
+  imei2 = fh.read(9)
+  return imei1, imei2
+
+def calc_crc(imei1, imei2):
+  crc1 = pack("<L", crc32(imei1) & 0xFFFFFFFF)
+  crc2 = pack("<L", crc32(imei1 + imei2) & 0xFFFFFFFF)
+  return crc1, crc2
+
+def write_imei(fh, imei1, imei2):
+  crc1, crc2 = calc_crc(imei1, imei2)
+  fh.seek(IMEI1POS)
+  fh.write(imei1)
+  fh.seek(CRC1POS)
+  fh.write(crc1)
+  fh.seek(IMEI2POS)
+  fh.write(imei2)
+  fh.seek(CRC2POS)
+  fh.write(crc2)
+
+def check_valid_sig(fh):
+  fh.seek(SIGPOS)
+  val1 = fh.read(4)
+  fh.seek(SIGPOS2)
+  val2 = fh.read(4)
+  return (val1 == SIGVAL and val2 == SIGVAL2)
+
+rfnv_path = sys.argv[1]
+slot = sys.argv[2]
+new_imei_str = sys.argv[3]
+
+with open(rfnv_path, "r+b") as imagefile:
+  if not check_valid_sig(imagefile):
+    sys.exit(2)
+  current_imei1, current_imei2 = read_imei(imagefile)
+  active_imei1 = current_imei1
+  active_imei2 = current_imei2
+  if slot == "1":
+    active_imei1 = encode_imei(new_imei_str)
+  else:
+    active_imei2 = encode_imei(new_imei_str)
+  write_imei(imagefile, active_imei1, active_imei2)
+  imagefile.flush()
+PY
+      then
+        echo "ERROR: Invalid rf_nv signature or write failure"
+        exit 1
+      fi
+      wipe_modem_efs
+    fi
+
+    # Update persistent and runtime IMEI cache for immediate UI consistency
+    cur_imei1=""
+    cur_imei2=""
+    if [ -f "/tmp/bananarchy_imei_override" ]; then
+      # shellcheck disable=SC1091
+      . "/tmp/bananarchy_imei_override" 2>/dev/null || true
+      cur_imei1="${IMEI1:-}"
+      cur_imei2="${IMEI2:-}"
+    fi
+    if [ -z "$cur_imei1" ] || [ -z "$cur_imei2" ]; then
+      eval "$(read_nv_info)"
+      [ -z "$cur_imei1" ] && cur_imei1="${TUN_IMEI1:-}"
+      [ -z "$cur_imei2" ] && cur_imei2="${TUN_IMEI2:-}"
+    fi
+    if [ "$sim" = "1" ]; then
+      cur_imei1="$new_imei"
+    else
+      cur_imei2="$new_imei"
+    fi
+    {
+      [ -n "$cur_imei1" ] && echo "IMEI1=$cur_imei1"
+      [ -n "$cur_imei2" ] && echo "IMEI2=$cur_imei2"
+    } > "$STATE_DIR/imei_override"
+    cp -f "$STATE_DIR/imei_override" "/tmp/bananarchy_imei_override" 2>/dev/null || true
+    chmod 0644 "/tmp/bananarchy_imei_override" 2>/dev/null || true
+
+    echo "OK: IMEI${sim} changed to ${new_imei}"
+    ;;
+
+  set-wifi-mac)
+    norm_mac="$(normalize_mac "${2:-}" || true)"
+    if [ -z "$norm_mac" ]; then
+      echo "ERROR: Invalid Wi-Fi MAC address"
+      exit 1
+    fi
+
+    q_payload="\\x$(printf "%s" "$norm_mac" | sed 's/:/\\x/g')"
+    if [ "$NV_METHOD" = "tunning" ]; then
+      tun_part="$(find_part tunning || true)"
+      if [ -n "$tun_part" ] && [ -b "$tun_part" ]; then
+        backup_nv_once "$tun_part" "tunning.factory.bak"
+        tmpdir="$(mktemp -d /tmp/engmenu_wmac.XXXXXX)"
+        (
+          cd "$tmpdir" || exit 1
+          busybox tar xf "$tun_part" 2>/dev/null || tar xf "$tun_part" 2>/dev/null || true
+          mkdir -p "nvm/num"
+          # shellcheck disable=SC2059
+          printf "$q_payload" > "nvm/num/4678"
+          busybox tar cf "$tmpdir.tar" . 2>/dev/null || tar cf "$tmpdir.tar" .
+        )
+        if [ -s "$tmpdir.tar" ]; then
+          cat "$tmpdir.tar" > "$tun_part"
+          wipe_modem_efs
+        fi
+        rm -rf "$tmpdir" "$tmpdir.tar"
+      fi
+    else
+      hex12="$(printf "%s" "$norm_mac" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+      if [ -d "/run/msm-firmware-loader/mnt/persist" ]; then
+        mount -o remount,rw "/run/msm-firmware-loader/mnt/persist" 2>/dev/null || true
+        printf "Intf0MacAddress=%s\nEND\n" "$hex12" > "/run/msm-firmware-loader/mnt/persist/wlan_mac.bin" 2>/dev/null || true
+        sync
+        mount -o remount,ro "/run/msm-firmware-loader/mnt/persist" 2>/dev/null || true
+      fi
+    fi
+
+    # Persist for NetworkManager and wcn36xx wlan0
+    printf "%s\n" "$norm_mac" > "$CONF_DIR/wifi_mac"
+    mkdir -p /etc/NetworkManager/conf.d
+    cat > /etc/NetworkManager/conf.d/30-wifi-mac.conf <<EOF
+[device-wifi-mac]
+match-device=interface-name:wlan0
+wifi.scan-rand-mac-address=no
+
+[connection-wifi-mac]
+match-device=interface-name:wlan0
+802-11-wireless.cloned-mac-address=$norm_mac
+EOF
+
+    if ip link show dev wlan0 >/dev/null 2>&1; then
+      was_up=0
+      if ip link show dev wlan0 2>/dev/null | grep -q "UP"; then
+        was_up=1
+      fi
+      ip link set dev wlan0 down 2>/dev/null || true
+      ip link set dev wlan0 address "$norm_mac" 2>/dev/null || true
+      if [ "$was_up" = "1" ]; then
+        ip link set dev wlan0 up 2>/dev/null || true
+      fi
+      nmcli general reload >/dev/null 2>&1 || true
+    fi
+
+    echo "OK: Wi-Fi MAC changed to ${norm_mac}"
+    ;;
+
+  set-bt-mac)
+    norm_mac="$(normalize_mac "${2:-}" || true)"
+    if [ -z "$norm_mac" ]; then
+      echo "ERROR: Invalid Bluetooth MAC address"
+      exit 1
+    fi
+
+    q_payload="\\x$(printf "%s" "$norm_mac" | sed 's/:/\\x/g')"
+    p_payload="\\x01\\x01\\x06${q_payload}"
+
+    if [ "$NV_METHOD" = "tunning" ]; then
+      tun_part="$(find_part tunning || true)"
+      if [ -n "$tun_part" ] && [ -b "$tun_part" ]; then
+        backup_nv_once "$tun_part" "tunning.factory.bak"
+        tmpdir="$(mktemp -d /tmp/engmenu_bmac.XXXXXX)"
+        (
+          cd "$tmpdir" || exit 1
+          busybox tar xf "$tun_part" 2>/dev/null || tar xf "$tun_part" 2>/dev/null || true
+          mkdir -p "nvm/num"
+          # shellcheck disable=SC2059
+          printf "$q_payload" > "nvm/num/447"
+          busybox tar cf "$tmpdir.tar" . 2>/dev/null || tar cf "$tmpdir.tar" .
+        )
+        if [ -s "$tmpdir.tar" ]; then
+          cat "$tmpdir.tar" > "$tun_part"
+          wipe_modem_efs
+        fi
+        rm -rf "$tmpdir" "$tmpdir.tar"
+      fi
+    fi
+
+    # Write /persist/bluetooth/.bt_nv.bin (Wallace setNokiaBluetoothMAC)
+    persist_part="$(find_part persist || true)"
+    if [ -d "/run/msm-firmware-loader/mnt/persist" ]; then
+      mount -o remount,rw "/run/msm-firmware-loader/mnt/persist" 2>/dev/null || true
+      mkdir -p "/run/msm-firmware-loader/mnt/persist/bluetooth" 2>/dev/null || true
+      # shellcheck disable=SC2059
+      printf "$p_payload" > "/run/msm-firmware-loader/mnt/persist/bluetooth/.bt_nv.bin" 2>/dev/null || true
+      sync
+      mount -o remount,ro "/run/msm-firmware-loader/mnt/persist" 2>/dev/null || true
+    elif [ -n "$persist_part" ] && [ -b "$persist_part" ]; then
+      pmnt="$(mktemp -d /tmp/engmenu_persist.XXXXXX)"
+      if mount -o rw "$persist_part" "$pmnt" 2>/dev/null; then
+        mkdir -p "$pmnt/bluetooth"
+        # shellcheck disable=SC2059
+        printf "$p_payload" > "$pmnt/bluetooth/.bt_nv.bin" 2>/dev/null || true
+        sync
+        umount "$pmnt" 2>/dev/null || true
+      fi
+      rmdir "$pmnt" 2>/dev/null || true
+    fi
+    if [ -d "/persist" ]; then
+      mkdir -p "/persist/bluetooth" 2>/dev/null || true
+      # shellcheck disable=SC2059
+      printf "$p_payload" > "/persist/bluetooth/.bt_nv.bin" 2>/dev/null || true
+    fi
+
+    printf "%s\n" "$norm_mac" > "$CONF_DIR/bt_mac"
+    apply_bt_mac_live "$norm_mac"
+
+    echo "OK: Bluetooth MAC changed to ${norm_mac}"
+    ;;
+
+  overclock)
+    mode="${2:-toggle}"
+    if [ "$mode" = "toggle" ]; then
+      if [ -f "/tmp/bananarchy_overclock_active" ]; then
+        mode="off"
+      else
+        mode="on"
+      fi
+    fi
+
+    if [ "$mode" = "on" ]; then
+      # 1. Wallace Toolbox downstream interactive governor + msm_thermal parameters
+      if [ -d "/sys/devices/system/cpu/cpufreq/interactive" ]; then
+        echo 96 > /sys/devices/system/cpu/cpufreq/interactive/target_loads 2>/dev/null || true
+        echo 1094400 > /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 2>/dev/null || true
+        echo 24 > /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 2>/dev/null || true
+      fi
+      if [ -w "/sys/module/msm_thermal/core_control/enabled" ]; then
+        echo 0 > /sys/module/msm_thermal/core_control/enabled 2>/dev/null || true
+      fi
+
+      # 2. Bring all CPU cores online and lock to peak OPP frequency (1094.4 / 1267.2 MHz)
+      for c in /sys/devices/system/cpu/cpu[0-9]*/online; do
+        [ -w "$c" ] && echo 1 > "$c" 2>/dev/null || true
+      done
+      for pol in /sys/devices/system/cpu/cpufreq/policy* /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+        [ -d "$pol" ] || continue
+        hw_max="$(cat "$pol/cpuinfo_max_freq" 2>/dev/null || echo 1094400)"
+        echo "$hw_max" > "$pol/scaling_max_freq" 2>/dev/null || true
+        echo "performance" > "$pol/scaling_governor" 2>/dev/null || true
+      done
+      for gov_dir in /sys/devices/system/cpu/cpufreq/schedutil /sys/devices/system/cpu/cpufreq/policy*/schedutil; do
+        if [ -d "$gov_dir" ]; then
+          echo 500 > "$gov_dir/rate_limit_us" 2>/dev/null || true
+          echo 500 > "$gov_dir/up_rate_limit_us" 2>/dev/null || true
+          echo 50000 > "$gov_dir/down_rate_limit_us" 2>/dev/null || true
+        fi
+      done
+
+      # 3. Boost Adreno 304 GPU devfreq
+      for gdev in /sys/class/devfreq/*gpu*; do
+        [ -d "$gdev" ] || continue
+        gmax="$(cat "$gdev/max_freq" 2>/dev/null || echo 409600000)"
+        echo "$gmax" > "$gdev/min_freq" 2>/dev/null || true
+      done
+
+      echo "1" > /tmp/bananarchy_overclock_active
+      echo "OK: Overclocking until reboot"
+    else
+      for pol in /sys/devices/system/cpu/cpufreq/policy* /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+        [ -d "$pol" ] || continue
+        hw_min="$(cat "$pol/cpuinfo_min_freq" 2>/dev/null || echo 200000)"
+        echo "schedutil" > "$pol/scaling_governor" 2>/dev/null || true
+        echo "$hw_min" > "$pol/scaling_min_freq" 2>/dev/null || true
+      done
+      for gov_dir in /sys/devices/system/cpu/cpufreq/schedutil /sys/devices/system/cpu/cpufreq/policy*/schedutil; do
+        if [ -d "$gov_dir" ]; then
+          echo 2000 > "$gov_dir/rate_limit_us" 2>/dev/null || true
+          echo 20000 > "$gov_dir/up_rate_limit_us" 2>/dev/null || true
+          echo 1000 > "$gov_dir/down_rate_limit_us" 2>/dev/null || true
+        fi
+      done
+      for gdev in /sys/class/devfreq/*gpu*; do
+        [ -d "$gdev" ] || continue
+        echo 19200000 > "$gdev/min_freq" 2>/dev/null || true
+      done
+      rm -f /tmp/bananarchy_overclock_active
+      echo "OK: Overclock disabled (schedutil restored)"
+    fi
+    ;;
+
+  diag)
+    mode="${2:-toggle}"
+    if [ "$mode" = "toggle" ]; then
+      if [ -f "/tmp/bananarchy_diag_active" ] || [ -e "/sys/kernel/config/usb_gadget/g1/configs/c.1/gser.usb0" ]; then
+        mode="off"
+      else
+        mode="on"
+      fi
+    fi
+
+    CONFIGFS="/sys/kernel/config/usb_gadget"
+    if ! [ -d "$CONFIGFS" ]; then
+      modprobe libcomposite 2>/dev/null || true
+      mount -t configfs configfs /sys/kernel/config 2>/dev/null || true
+    fi
+    udc_dev="$(ls /sys/class/udc 2>/dev/null | head -n 1 || true)"
+
+    if [ "$mode" = "on" ]; then
+      for mod in usb_f_serial usb_f_acm u_serial rpmsg_wwan_ctrl; do
+        modprobe "$mod" 2>/dev/null || true
+      done
+      if [ -d "$CONFIGFS/g1" ]; then
+        echo "" > "$CONFIGFS/g1/UDC" 2>/dev/null || true
+        echo "0x05c6" > "$CONFIGFS/g1/idVendor" 2>/dev/null || true
+        echo "0x9091" > "$CONFIGFS/g1/idProduct" 2>/dev/null || true
+        mkdir -p "$CONFIGFS/g1/functions/gser.usb0" 2>/dev/null || true
+        mkdir -p "$CONFIGFS/g1/functions/acm.usb0" 2>/dev/null || true
+        echo "diag,serial_smd,rmnet_qti_bam,adb" > "$CONFIGFS/g1/configs/c.1/strings/0x409/configuration" 2>/dev/null || true
+        ln -sf "$CONFIGFS/g1/functions/gser.usb0" "$CONFIGFS/g1/configs/c.1/gser.usb0" 2>/dev/null || true
+        ln -sf "$CONFIGFS/g1/functions/acm.usb0" "$CONFIGFS/g1/configs/c.1/acm.usb0" 2>/dev/null || true
+        if [ -n "$udc_dev" ]; then
+          echo "$udc_dev" > "$CONFIGFS/g1/UDC" 2>/dev/null || true
+        fi
+      fi
+      if ip link show dev usb0 >/dev/null 2>&1; then
+        ip link set usb0 up 2>/dev/null || true
+        ip -4 addr show dev usb0 2>/dev/null | grep -q "172.16.42.1" || \
+          ip addr add 172.16.42.1/16 dev usb0 2>/dev/null || true
+      fi
+      echo "1" > /tmp/bananarchy_diag_active
+      /usr/bin/bananarchy-engmenu-ctl _diag_worker >/dev/null 2>&1 </dev/null &
+      echo "$!" > /tmp/bananarchy_diag_bridge.pid
+      echo "OK: Diagnostics port enabled"
+    else
+      rm -f /tmp/bananarchy_diag_active
+      stop_diag_bridge
+      if [ -d "$CONFIGFS/g1" ]; then
+        echo "" > "$CONFIGFS/g1/UDC" 2>/dev/null || true
+        rm -f "$CONFIGFS/g1/configs/c.1/gser.usb0" "$CONFIGFS/g1/configs/c.1/acm.usb0" 2>/dev/null || true
+        echo "0x18D1" > "$CONFIGFS/g1/idVendor" 2>/dev/null || true
+        echo "0xD001" > "$CONFIGFS/g1/idProduct" 2>/dev/null || true
+        echo "USB network" > "$CONFIGFS/g1/configs/c.1/strings/0x409/configuration" 2>/dev/null || true
+        if [ -n "$udc_dev" ]; then
+          echo "$udc_dev" > "$CONFIGFS/g1/UDC" 2>/dev/null || true
+        fi
+      fi
+      if ip link show dev usb0 >/dev/null 2>&1; then
+        ip link set usb0 up 2>/dev/null || true
+        ip -4 addr show dev usb0 2>/dev/null | grep -q "172.16.42.1" || \
+          ip addr add 172.16.42.1/16 dev usb0 2>/dev/null || true
+      fi
+      echo "OK: Diagnostics port disabled"
+    fi
+    ;;
+
+  logging)
+    mode="${2:-toggle}"
+    if [ "$mode" = "status" ]; then
+      if [ -f "/tmp/bananarchy_ext_logging" ] || [ -f "$CONF_DIR/ext_logging" ]; then
+        echo "ON"
+      else
+        echo "OFF"
+      fi
+      exit 0
+    fi
+    if [ "$mode" = "toggle" ]; then
+      if [ -f "/tmp/bananarchy_ext_logging" ] || [ -f "$CONF_DIR/ext_logging" ]; then
+        mode="off"
+      else
+        mode="on"
+      fi
+    fi
+    if [ "$mode" = "on" ] || [ "$mode" = "1" ]; then
+      apply_ext_logging on
+      echo "OK: Extended logging enabled (/tmp)"
+    else
+      apply_ext_logging off
+      echo "OK: Extended logging disabled & purged"
+    fi
+    ;;
+
+  apply-boot)
+    # Apply saved extended logging setting (OFF by default)
+    if [ -s "$CONF_DIR/ext_logging" ] && [ "$(cat "$CONF_DIR/ext_logging" 2>/dev/null || true)" = "1" ]; then
+      apply_ext_logging on
+    else
+      apply_ext_logging off
+    fi
+    # Restore persistent IMEI override cache, Wi-Fi MAC, and Bluetooth MAC on boot
+    if [ -s "$STATE_DIR/imei_override" ]; then
+      cp -f "$STATE_DIR/imei_override" "/tmp/bananarchy_imei_override" 2>/dev/null || true
+      chmod 0644 "/tmp/bananarchy_imei_override" 2>/dev/null || true
+    fi
+    if [ -s "$CONF_DIR/wifi_mac" ]; then
+      wmac="$(cat "$CONF_DIR/wifi_mac" 2>/dev/null || true)"
+      if [ -n "$wmac" ] && ip link show dev wlan0 >/dev/null 2>&1; then
+        ip link set dev wlan0 down 2>/dev/null || true
+        ip link set dev wlan0 address "$wmac" 2>/dev/null || true
+        ip link set dev wlan0 up 2>/dev/null || true
+      fi
+    fi
+    if [ -s "$CONF_DIR/bt_mac" ]; then
+      bmac="$(cat "$CONF_DIR/bt_mac" 2>/dev/null || true)"
+      [ -n "$bmac" ] && apply_bt_mac_live "$bmac"
+    fi
+    ;;
+
+  reboot)
+    sync
+    reboot 2>/dev/null || busybox reboot 2>/dev/null || true
+    ;;
+
+  *)
+    echo "Usage: $0 {status|ttl|set-imei|set-wifi-mac|set-bt-mac|overclock|diag|logging|apply-boot|reboot}" >&2
+    exit 1
+    ;;
+esac

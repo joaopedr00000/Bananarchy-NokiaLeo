@@ -1,0 +1,15 @@
+[Hotkey]
+EnumerateWithTriggerKeys=True
+
+[Behavior]
+ActiveByDefault=True
+resetStateWhenFocusIn=No
+ShareInputState=All
+PreeditEnabledByDefault=True
+ShowInputMethodInformation=True
+showInputMethodInformationWhenFocusIn=False
+CompactInputMethodInformation=True
+ShowFirstInputMethodInformation=True
+DefaultPageSize=7
+OverrideXkbOption=False
+PreloadInputMethod=True

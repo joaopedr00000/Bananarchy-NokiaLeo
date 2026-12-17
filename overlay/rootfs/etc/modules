@@ -1,0 +1,7 @@
+af_packet
+ipv6
+panel_mipi_dbi
+msm
+leds_msm8905_torch
+msm8905-cam
+rpmsg_wwan_ctrl

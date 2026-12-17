@@ -1,0 +1,83 @@
+#!/bin/sh
+# Bananarchy zram swap helper (replaces postmarketos-zram-swap's zramstart).
+# Reads MemTotal directly from /proc/meminfo with a free -m fallback so swap
+# activation still succeeds even in minimal environments without /usr/bin/free.
+
+set -e
+
+# shellcheck disable=SC1091
+. /usr/share/misc/source_deviceinfo
+
+get_mem_size_mb() {
+  _mb=""
+  if [ -r /proc/meminfo ]; then
+    _mb="$(awk '/^MemTotal:/ { print int($2 / 1024); exit }' /proc/meminfo 2>/dev/null || true)"
+  fi
+  if [ -z "$_mb" ] || [ "$_mb" -le 0 ] 2>/dev/null; then
+    if command -v free >/dev/null 2>&1; then
+      _mb="$(LC_ALL=C free -m | awk '/^Mem:/ { print $2; exit }')"
+    fi
+  fi
+  printf '%s\n' "${_mb:-0}"
+}
+
+get_size() {
+  mem_size_mb="$(get_mem_size_mb)"
+  if [ -z "$mem_size_mb" ] || [ "$mem_size_mb" -le 0 ] 2>/dev/null; then
+    echo 0
+    return
+  fi
+
+  if [ "$mem_size_mb" -le 32768 ]; then
+    size_pct=150
+  else
+    size_pct=50
+  fi
+
+  if [ -n "${deviceinfo_zram_swap_pct:-}" ]; then
+    if [ "$deviceinfo_zram_swap_pct" = "0" ]; then
+      echo 0
+      return
+    fi
+    size_pct="$deviceinfo_zram_swap_pct"
+  fi
+
+  echo $((mem_size_mb * size_pct / 100))
+}
+
+get_algo() {
+  echo "${deviceinfo_zram_swap_algo:-zstd}"
+}
+
+set_min_free_kbytes() {
+  mem_size_mb="$(get_mem_size_mb)"
+  [ "$mem_size_mb" -lt 1024 ] && return
+
+  current="$(cat /proc/sys/vm/min_free_kbytes)"
+  [ "$current" -ge 100000 ] && return
+
+  sysctl -w vm.min_free_kbytes=100000 >/dev/null
+}
+
+size=$(get_size)
+algo=$(get_algo)
+
+[ "$size" -eq 0 ] && exit 0
+
+if swapon --show=NAME --noheadings | grep -q '^/dev/zram'; then
+  echo "ZRAM swap already active, skipping setup"
+  exit 0
+fi
+
+modprobe -q zram num_devices=1
+dev="$(zramctl -f -a "$algo" -s "${size}"M)"
+mkswap "$dev" >/dev/null
+swapon "$dev" >/dev/null
+
+# ZRAM-optimized sysctl settings
+sysctl -w \
+  vm.page-cluster=0 \
+  vm.swappiness=180 >/dev/null
+set_min_free_kbytes
+
+echo "ZRAM swap device $dev activated using $algo and size $size MB"

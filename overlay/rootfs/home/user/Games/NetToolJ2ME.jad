@@ -1,0 +1,10 @@
+MIDlet-Name: J2ME Net & UI Tool
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: Bananarchy
+MIDlet-Description: NeoUI-themed LCDUI widget suite with GCF HTTP and TCP Socket tools
+MIDlet-Icon: /icon.png
+MIDlet-1: J2ME Net & UI Tool, /icon.png, NetToolMIDlet
+MIDlet-Jar-URL: NetToolJ2ME.jar
+MIDlet-Jar-Size: 3357
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1

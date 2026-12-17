@@ -1,0 +1,332 @@
+#!/bin/sh
+# Bananarchy Airplane Mode (all radios off) and Cell-Off Mode (cellular RF only).
+# Runs as root; re-execs through doas -n for mutating commands.
+set -u
+
+STATE_FILE="${BANANARCHY_RADIO_STATE_FILE:-/var/lib/bananarchy/radio-state}"
+RUNDIR="${BANANARCHY_RUNDIR:-/run/bananarchy}"
+AIRPLANE_FLAG="$RUNDIR/airplane-mode"
+CELL_OFF_FLAG="$RUNDIR/cell-off"
+
+BT_ENABLED_FILE="${BANANARCHY_BT_ENABLED_FILE:-/home/user/.config/sxmo/bt_enabled}"
+WIFITOGGLE="${BANANARCHY_WIFITOGGLE:-/usr/bin/sxmo_wifitoggle.sh}"
+HOTSPOT_CTL="${BANANARCHY_HOTSPOT_CTL:-/usr/bin/bananarchy-hotspot}"
+BTTOGGLE="${BANANARCHY_BTTOGGLE:-/usr/bin/sxmo_bluetoothtoggle.sh}"
+MSM_UIM="${BANANARCHY_MSM_UIM:-/usr/libexec/msm-modem-uim-selection}"
+IMSCTL="${BANANARCHY_IMSCTL:-/usr/bin/bananarchy-imsctl}"
+COVER_STATUS="${BANANARCHY_COVER_STATUS:-/usr/bin/bananarchy-cover-status.sh}"
+STATUSBAR="${BANANARCHY_STATUSBAR:-/usr/share/sxmo/default_hooks/sxmo_hook_statusbar.sh}"
+
+cmd="${1:-status}"
+arg="${2:-}"
+
+case "$cmd" in
+  status|is-airplane|is-cell-off|--help|-h) ;;
+  *)
+    if [ "${BANANARCHY_NO_ESCALATION:-0}" != "1" ] && [ "$(id -u)" != "0" ]; then
+      exec doas -n "$0" "$@"
+    fi
+    ;;
+esac
+
+airplane=0
+cell_off=0
+prev_wifi=1
+prev_bt=0
+
+read_state() {
+  airplane=0
+  cell_off=0
+  prev_wifi=1
+  prev_bt=0
+  if [ -r "$STATE_FILE" ]; then
+    while IFS='=' read -r k v; do
+      case "$k" in
+        airplane) [ "$v" = "1" ] && airplane=1 || airplane=0 ;;
+        cell_off) [ "$v" = "1" ] && cell_off=1 || cell_off=0 ;;
+        prev_wifi) [ "$v" = "1" ] && prev_wifi=1 || prev_wifi=0 ;;
+        prev_bt) [ "$v" = "1" ] && prev_bt=1 || prev_bt=0 ;;
+      esac
+    done < "$STATE_FILE"
+  fi
+  [ -e "$AIRPLANE_FLAG" ] && airplane=1
+  [ -e "$CELL_OFF_FLAG" ] && cell_off=1
+}
+
+sync_runtime_flags() {
+  mkdir -p "$RUNDIR" 2>/dev/null || true
+  if [ "$airplane" = "1" ]; then
+    printf '1\n' > "$AIRPLANE_FLAG" 2>/dev/null || true
+  else
+    rm -f "$AIRPLANE_FLAG" 2>/dev/null || true
+  fi
+  if [ "$cell_off" = "1" ]; then
+    printf '1\n' > "$CELL_OFF_FLAG" 2>/dev/null || true
+  else
+    rm -f "$CELL_OFF_FLAG" 2>/dev/null || true
+  fi
+}
+
+write_state() {
+  _sdir="$(dirname "$STATE_FILE")"
+  mkdir -p "$_sdir" 2>/dev/null || true
+  _tmp="$STATE_FILE.tmp.$$"
+  {
+    printf 'airplane=%s\n' "$airplane"
+    printf 'cell_off=%s\n' "$cell_off"
+    printf 'prev_wifi=%s\n' "$prev_wifi"
+    printf 'prev_bt=%s\n' "$prev_bt"
+  } > "$_tmp" && mv -f "$_tmp" "$STATE_FILE"
+  chmod 0644 "$STATE_FILE" 2>/dev/null || true
+  sync_runtime_flags
+}
+
+detect_wifi_on() {
+  if command -v nmcli >/dev/null 2>&1; then
+    _w="$(timeout 3 nmcli radio wifi 2>/dev/null || true)"
+    case "$_w" in
+      enabled) printf '1\n'; return 0 ;;
+      disabled) printf '0\n'; return 0 ;;
+    esac
+  fi
+  if command -v rfkill >/dev/null 2>&1; then
+    if rfkill list wifi 2>/dev/null | grep -q "Soft blocked: no"; then
+      printf '1\n'
+      return 0
+    fi
+  fi
+  printf '0\n'
+}
+
+detect_bt_on() {
+  if [ -r "$BT_ENABLED_FILE" ]; then
+    IFS= read -r _bv < "$BT_ENABLED_FILE" 2>/dev/null || _bv=""
+    case "$_bv" in
+      1|on|ON|yes|YES|true|TRUE) printf '1\n'; return 0 ;;
+    esac
+  fi
+  if [ -x "$BTTOGGLE" ]; then
+    if [ "$(SXMO_OS=alpine "$BTTOGGLE" status 2>/dev/null || true)" = "on" ]; then
+      printf '1\n'
+      return 0
+    fi
+  fi
+  printf '0\n'
+}
+
+cellular_off() {
+  _kill_vowifi="${1:-0}"
+  if [ "$_kill_vowifi" = "1" ] && command -v killall >/dev/null 2>&1; then
+    killall -TERM bananarchy-vowifi >/dev/null 2>&1 || true
+  fi
+  if [ -x "$IMSCTL" ]; then
+    "$IMSCTL" reload >/dev/null 2>&1 || true
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    for _guuid in $(timeout 3 nmcli -t -f UUID,TYPE connection show --active 2>/dev/null | awk -F: '$2=="gsm"{print $1}' || true); do
+      [ -n "$_guuid" ] && timeout 5 nmcli connection down "$_guuid" >/dev/null 2>&1 || true
+    done
+  fi
+  if command -v qmicli >/dev/null 2>&1; then
+    timeout 6 qmicli --silent -pd qrtr://0 --dms-set-operating-mode=low-power >/dev/null 2>&1 || true
+  fi
+  if command -v mmcli >/dev/null 2>&1; then
+    timeout 5 mmcli -m any --set-power-state-low >/dev/null 2>&1 || true
+  fi
+  if command -v rfkill >/dev/null 2>&1; then
+    rfkill block wwan >/dev/null 2>&1 || true
+  fi
+}
+
+cellular_on() {
+  [ "$airplane" = "0" ] && [ "$cell_off" = "0" ] || return 0
+  if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock wwan >/dev/null 2>&1 || true
+  fi
+  if command -v qmicli >/dev/null 2>&1; then
+    timeout 6 qmicli --silent -pd qrtr://0 --dms-set-operating-mode=online >/dev/null 2>&1 || true
+  fi
+  if command -v mmcli >/dev/null 2>&1; then
+    timeout 5 mmcli -m any --set-power-state-on >/dev/null 2>&1 || true
+    timeout 5 mmcli -m any -e >/dev/null 2>&1 || true
+  fi
+  if [ -x "$MSM_UIM" ]; then
+    if [ "${BANANARCHY_SYNC_UI:-0}" = "1" ]; then
+      "$MSM_UIM" online >/dev/null 2>&1 || true
+    else
+      "$MSM_UIM" online >/dev/null 2>&1 &
+    fi
+  fi
+  if [ -x "$IMSCTL" ]; then
+    "$IMSCTL" reload >/dev/null 2>&1 || true
+  fi
+}
+
+wifi_off() {
+  if [ -e "$RUNDIR/hotspot.active" ] && [ -x "$HOTSPOT_CTL" ]; then
+    "$HOTSPOT_CTL" stop >/dev/null 2>&1 || true
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    timeout 4 nmcli radio wifi off >/dev/null 2>&1 || true
+  fi
+  if [ -x "$WIFITOGGLE" ]; then
+    "$WIFITOGGLE" off >/dev/null 2>&1 || true
+  elif command -v rfkill >/dev/null 2>&1; then
+    rfkill block wifi >/dev/null 2>&1 || true
+  fi
+}
+
+wifi_on() {
+  if [ -x "$WIFITOGGLE" ]; then
+    "$WIFITOGGLE" on >/dev/null 2>&1 || true
+  elif command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock wifi >/dev/null 2>&1 || true
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    timeout 4 nmcli radio wifi on >/dev/null 2>&1 || true
+  fi
+}
+
+bt_off() {
+  if [ -x "$BTTOGGLE" ]; then
+    SXMO_OS=alpine "$BTTOGGLE" off >/dev/null 2>&1 || true
+  elif command -v rfkill >/dev/null 2>&1; then
+    rfkill block bluetooth >/dev/null 2>&1 || true
+  fi
+}
+
+bt_on() {
+  [ -x "$BTTOGGLE" ] || return 0
+  if [ "${BANANARCHY_SYNC_UI:-0}" = "1" ]; then
+    SXMO_OS=alpine "$BTTOGGLE" on >/dev/null 2>&1 || true
+  else
+    SXMO_OS=alpine "$BTTOGGLE" on >/dev/null 2>&1 &
+  fi
+}
+
+refresh_ui() {
+  if [ -x "$COVER_STATUS" ]; then
+    if [ "${BANANARCHY_SYNC_UI:-0}" = "1" ]; then
+      "$COVER_STATUS" >/dev/null 2>&1 || true
+    else
+      "$COVER_STATUS" >/dev/null 2>&1 &
+    fi
+  fi
+  [ -x "$STATUSBAR" ] || return 0
+  if [ "$(id -u)" = "0" ] && id user >/dev/null 2>&1 && [ "${BANANARCHY_SYNC_UI:-0}" != "1" ]; then
+    su -s /bin/sh user -c "DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/10000 $STATUSBAR airplane" >/dev/null 2>&1 &
+  else
+    DISPLAY="${DISPLAY:-:0}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/10000}" "$STATUSBAR" airplane >/dev/null 2>&1 || true
+  fi
+}
+
+set_airplane() {
+  want="$1"
+  read_state
+  if [ "$want" = "toggle" ]; then
+    [ "$airplane" = "1" ] && want="off" || want="on"
+  fi
+  case "$want" in
+    on|1)
+      if [ "$airplane" != "1" ]; then
+        prev_wifi="$(detect_wifi_on)"
+        prev_bt="$(detect_bt_on)"
+      fi
+      airplane=1
+      write_state
+      cellular_off 1
+      wifi_off
+      bt_off
+      refresh_ui
+      ;;
+    off|0)
+      airplane=0
+      write_state
+      if [ "$prev_wifi" = "1" ]; then
+        wifi_on
+      fi
+      if [ "$prev_bt" = "1" ]; then
+        bt_on
+      fi
+      if [ "$cell_off" = "0" ]; then
+        cellular_on
+      elif [ -x "$IMSCTL" ]; then
+        "$IMSCTL" reload >/dev/null 2>&1 || true
+      fi
+      refresh_ui
+      ;;
+    *)
+      printf 'Usage: %s airplane [on|off|toggle]\n' "${0##*/}" >&2
+      return 1
+      ;;
+  esac
+}
+
+set_cell_off() {
+  want="$1"
+  read_state
+  if [ "$want" = "toggle" ]; then
+    [ "$cell_off" = "1" ] && want="off" || want="on"
+  fi
+  case "$want" in
+    on|1)
+      cell_off=1
+      write_state
+      cellular_off 0
+      refresh_ui
+      ;;
+    off|0)
+      cell_off=0
+      write_state
+      if [ "$airplane" = "0" ]; then
+        cellular_on
+      fi
+      refresh_ui
+      ;;
+    *)
+      printf 'Usage: %s cell-off [on|off|toggle]\n' "${0##*/}" >&2
+      return 1
+      ;;
+  esac
+}
+
+restore_boot() {
+  read_state
+  sync_runtime_flags
+  if [ "$airplane" = "1" ]; then
+    cellular_off 1
+    wifi_off
+    bt_off
+  elif [ "$cell_off" = "1" ]; then
+    cellular_off 0
+  fi
+}
+
+case "$cmd" in
+  status)
+    read_state
+    printf 'airplane=%s cell_off=%s prev_wifi=%s prev_bt=%s\n' \
+      "$airplane" "$cell_off" "$prev_wifi" "$prev_bt"
+    ;;
+  is-airplane)
+    read_state
+    [ "$airplane" = "1" ]
+    ;;
+  is-cell-off)
+    read_state
+    [ "$cell_off" = "1" ]
+    ;;
+  airplane)
+    set_airplane "$arg"
+    ;;
+  cell-off)
+    set_cell_off "$arg"
+    ;;
+  restore-boot)
+    restore_boot
+    ;;
+  *)
+    printf 'Usage: %s [status|is-airplane|is-cell-off|airplane <on|off|toggle>|cell-off <on|off|toggle>|restore-boot]\n' "${0##*/}" >&2
+    exit 1
+    ;;
+esac

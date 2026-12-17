@@ -1,0 +1,1 @@
+SUBSYSTEM=="backlight", ACTION=="change", RUN+="/bin/sh -c 'DISPLAY=:0 /usr/bin/bananarchy-display-power-sync >/dev/null 2>&1 &'"

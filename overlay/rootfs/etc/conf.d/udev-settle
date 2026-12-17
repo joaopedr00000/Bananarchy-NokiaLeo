@@ -1,0 +1,2 @@
+# Bound udevadm settle so missing modem firmware cannot delay X startup.
+udev_settle_timeout=2

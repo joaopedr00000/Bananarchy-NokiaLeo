@@ -1,0 +1,509 @@
+--- a/drivers/gpu/drm/tiny/panel-mipi-dbi.c
++++ b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+@@ -254,8 +254,36 @@
+ 	drm_dev_exit(idx);
+ }
+ 
++static void panel_mipi_dbi_disable(struct drm_simple_display_pipe *pipe)
++{
++	struct mipi_dbi_dev *dbidev = drm_to_mipi_dbi_dev(pipe->crtc.dev);
++	struct mipi_dbi *dbi = &dbidev->dbi;
++	int idx;
++
++	if (dbidev->backlight)
++		backlight_disable(dbidev->backlight);
++
++	if (drm_dev_enter(pipe->crtc.dev, &idx)) {
++		mipi_dbi_command(dbi, MIPI_DCS_SET_DISPLAY_OFF);
++		msleep(20);
++		mipi_dbi_command(dbi, MIPI_DCS_ENTER_SLEEP_MODE);
++		msleep(50);
++		drm_dev_exit(idx);
++	}
++
++	mipi_dbi_pipe_disable(pipe);
++}
++
+ static const struct drm_simple_display_pipe_funcs panel_mipi_dbi_pipe_funcs = {
+-	DRM_MIPI_DBI_SIMPLE_DISPLAY_PIPE_FUNCS(panel_mipi_dbi_enable),
++	.mode_valid = mipi_dbi_pipe_mode_valid,
++	.enable = panel_mipi_dbi_enable,
++	.disable = panel_mipi_dbi_disable,
++	.update = mipi_dbi_pipe_update,
++	.begin_fb_access = mipi_dbi_pipe_begin_fb_access,
++	.end_fb_access = mipi_dbi_pipe_end_fb_access,
++	.reset_plane = mipi_dbi_pipe_reset_plane,
++	.duplicate_plane_state = mipi_dbi_pipe_duplicate_plane_state,
++	.destroy_plane_state = mipi_dbi_pipe_destroy_plane_state,
+ };
+ 
+ DEFINE_DRM_GEM_DMA_FOPS(panel_mipi_dbi_fops);
+--- a/drivers/interconnect/qcom/icc-rpm.c
++++ b/drivers/interconnect/qcom/icc-rpm.c
+@@ -511,6 +511,8 @@
+ 	qp->keep_alive = desc->keep_alive;
+ 	qp->type = desc->type;
+ 	qp->qos_offset = desc->qos_offset;
++	qp->bus_clk_rate[QCOM_SMD_RPM_ACTIVE_STATE] = U32_MAX;
++	qp->bus_clk_rate[QCOM_SMD_RPM_SLEEP_STATE] = U32_MAX;
+ 
+ 	if (desc->regmap_cfg) {
+ 		struct resource *res;
+--- a/drivers/interconnect/qcom/msm8909.c
++++ b/drivers/interconnect/qcom/msm8909.c
+@@ -1194,6 +1194,7 @@
+ 	.regmap_cfg = &msm8909_bimc_regmap_config,
+ 	.qos_offset = 0x8000,
+ 	.ab_coeff = 154,
++	.keep_alive = true,
+ };
+ 
+ static struct qcom_icc_node * const msm8909_pcnoc_nodes[] = {
+@@ -1261,6 +1262,7 @@
+ 	.bus_clk_desc = &bus_0_clk,
+ 	.regmap_cfg = &msm8909_pcnoc_regmap_config,
+ 	.qos_offset = 0x7000,
++	.keep_alive = true,
+ };
+ 
+ static struct qcom_icc_node * const msm8909_snoc_nodes[] = {
+@@ -1304,6 +1306,7 @@
+ 	.bus_clk_desc = &bus_1_clk,
+ 	.regmap_cfg = &msm8909_snoc_regmap_config,
+ 	.qos_offset = 0x7000,
++	.keep_alive = true,
+ };
+ 
+ static const struct of_device_id msm8909_noc_of_match[] = {
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -39,6 +39,44 @@
+ module_param(listen_interval, uint, 0644);
+ MODULE_PARM_DESC(listen_interval, "Beacon listen interval (1-10, default 5)");
+ 
++static DEFINE_MUTEX(wcn36xx_dev_list_mutex);
++static LIST_HEAD(wcn36xx_dev_list);
++static bool screen_off_offload;
++
++static void wcn36xx_sync_screen_off_offload(struct wcn36xx *wcn, bool enable);
++
++static int wcn36xx_screen_off_offload_set(const char *val,
++					  const struct kernel_param *kp)
++{
++	struct wcn36xx *wcn;
++	bool enable;
++	int ret;
++
++	ret = kstrtobool(val, &enable);
++	if (ret)
++		return ret;
++
++	mutex_lock(&wcn36xx_dev_list_mutex);
++	WRITE_ONCE(screen_off_offload, enable);
++	list_for_each_entry(wcn, &wcn36xx_dev_list, dev_node) {
++		mutex_lock(&wcn->conf_mutex);
++		wcn36xx_sync_screen_off_offload(wcn, enable);
++		mutex_unlock(&wcn->conf_mutex);
++	}
++	mutex_unlock(&wcn36xx_dev_list_mutex);
++
++	return 0;
++}
++
++static const struct kernel_param_ops wcn36xx_screen_off_offload_ops = {
++	.set = wcn36xx_screen_off_offload_set,
++	.get = param_get_bool,
++};
++module_param_cb(screen_off_offload, &wcn36xx_screen_off_offload_ops,
++		&screen_off_offload, 0644);
++MODULE_PARM_DESC(screen_off_offload,
++		 "Enable WCN36xx ARP/NS/GTK and DTIM offloads while screen is off");
++
+ #define CHAN2G(_freq, _idx) { \
+ 	.band = NL80211_BAND_2GHZ, \
+ 	.center_freq = (_freq), \
+@@ -266,7 +304,11 @@
+ 
+ 	wcn36xx_debugfs_init(wcn);
+ 
++	mutex_lock(&wcn->conf_mutex);
+ 	INIT_LIST_HEAD(&wcn->vif_list);
++	wcn->started = true;
++	wcn->power_params_offload = false;
++	mutex_unlock(&wcn->conf_mutex);
+ 	spin_lock_init(&wcn->dxe_lock);
+ 	spin_lock_init(&wcn->survey_lock);
+ 
+@@ -301,6 +343,11 @@
+ 	wcn->scan_req = NULL;
+ 	mutex_unlock(&wcn->scan_lock);
+ 
++	mutex_lock(&wcn->conf_mutex);
++	wcn->started = false;
++	wcn->power_params_offload = false;
++	mutex_unlock(&wcn->conf_mutex);
++
+ 	wcn36xx_debugfs_exit(wcn);
+ 	wcn36xx_smd_stop(wcn);
+ 	wcn36xx_dxe_deinit(wcn);
+@@ -841,6 +888,11 @@
+ 					       bss_conf->bssid, false);
+ 		} else {
+ 			vif_priv->is_joining = false;
++			vif_priv->arp_offload_active = false;
++			vif_priv->ns_offload_active = false;
++			vif_priv->gtk_offload_active = false;
++			vif_priv->rekey_data.valid = false;
++			wcn->power_params_offload = false;
+ 			wcn36xx_smd_delete_bss(wcn, vif);
+ 			wcn36xx_smd_set_link_st(wcn, bss_conf->bssid, vif->addr,
+ 						WCN36XX_HAL_LINK_IDLE_STATE);
+@@ -905,6 +957,8 @@
+ 			if (vif->type == NL80211_IFTYPE_STATION)
+ 				wcn36xx_smd_add_beacon_filter(wcn, vif);
+ 			wcn36xx_enable_keep_alive_null_packet(wcn, vif);
++			if (READ_ONCE(screen_off_offload))
++				wcn36xx_sync_screen_off_offload(wcn, true);
+ 		} else {
+ 			wcn36xx_dbg(WCN36XX_DBG_MAC,
+ 				    "disassociated bss %pM vif %pM AID=%d\n",
+@@ -912,6 +966,11 @@
+ 				    vif->addr,
+ 				    vif->cfg.aid);
+ 			vif_priv->sta_assoc = false;
++			vif_priv->arp_offload_active = false;
++			vif_priv->ns_offload_active = false;
++			vif_priv->gtk_offload_active = false;
++			vif_priv->rekey_data.valid = false;
++			wcn->power_params_offload = false;
+ 			wcn36xx_smd_set_link_st(wcn,
+ 						bss_conf->bssid,
+ 						vif->addr,
+@@ -919,6 +978,15 @@
+ 		}
+ 	}
+ 
++	if (changed & BSS_CHANGED_ARP_FILTER) {
++		if (vif_priv->arp_offload_active) {
++			wcn36xx_smd_arp_offload(wcn, vif, false);
++			vif_priv->arp_offload_active = false;
++		}
++		if (READ_ONCE(screen_off_offload))
++			wcn36xx_sync_screen_off_offload(wcn, true);
++	}
++
+ 	if (changed & BSS_CHANGED_AP_PROBE_RESP) {
+ 		wcn36xx_dbg(WCN36XX_DBG_MAC, "mac bss changed ap probe resp\n");
+ 		skb = ieee80211_proberesp_get(hw, vif);
+@@ -1079,8 +1147,6 @@
+ 	return 0;
+ }
+ 
+-#ifdef CONFIG_PM
+-
+ static struct ieee80211_vif *wcn36xx_get_first_assoc_vif(struct wcn36xx *wcn)
+ {
+ 	struct wcn36xx_vif *vif_priv = NULL;
+@@ -1095,6 +1161,72 @@
+ 	return vif;
+ }
+ 
++static void wcn36xx_sync_screen_off_offload(struct wcn36xx *wcn, bool enable)
++{
++	struct ieee80211_vif *vif;
++	struct wcn36xx_vif *vif_priv;
++
++	wcn->hw->conf.dynamic_ps_timeout = enable ? 40 : 200;
++	if (!wcn->started)
++		return;
++
++	if (!enable && wcn->power_params_offload) {
++		wcn36xx_smd_set_power_params(wcn, false);
++		wcn->power_params_offload = false;
++	}
++
++	vif = wcn36xx_get_first_assoc_vif(wcn);
++	if (!vif)
++		return;
++
++	vif_priv = wcn36xx_vif_to_priv(vif);
++	if (vif_priv->bss_index == WCN36XX_HAL_BSS_INVALID_IDX)
++		return;
++
++	if (enable) {
++		if (vif->cfg.arp_addr_cnt == 1 && !vif_priv->arp_offload_active) {
++			if (!wcn36xx_smd_arp_offload(wcn, vif, true))
++				vif_priv->arp_offload_active = true;
++		} else if (vif->cfg.arp_addr_cnt != 1 && vif_priv->arp_offload_active) {
++			wcn36xx_smd_arp_offload(wcn, vif, false);
++			vif_priv->arp_offload_active = false;
++		}
++
++		if (!vif_priv->ns_offload_active) {
++			if (!wcn36xx_smd_ipv6_ns_offload(wcn, vif, true))
++				vif_priv->ns_offload_active = true;
++		}
++
++		if (vif_priv->rekey_data.valid && !vif_priv->gtk_offload_active) {
++			if (!wcn36xx_smd_gtk_offload(wcn, vif, true))
++				vif_priv->gtk_offload_active = true;
++		}
++
++		if (!wcn->power_params_offload) {
++			if (!wcn36xx_smd_set_power_params(wcn, true))
++				wcn->power_params_offload = true;
++		}
++	} else {
++		if (vif_priv->gtk_offload_active) {
++			wcn36xx_smd_gtk_offload_get_info(wcn, vif);
++			wcn36xx_smd_gtk_offload(wcn, vif, false);
++			vif_priv->gtk_offload_active = false;
++		}
++
++		if (vif_priv->ns_offload_active) {
++			wcn36xx_smd_ipv6_ns_offload(wcn, vif, false);
++			vif_priv->ns_offload_active = false;
++		}
++
++		if (vif_priv->arp_offload_active) {
++			wcn36xx_smd_arp_offload(wcn, vif, false);
++			vif_priv->arp_offload_active = false;
++		}
++	}
++}
++
++#ifdef CONFIG_PM
++
+ static int wcn36xx_suspend(struct ieee80211_hw *hw, struct cfg80211_wowlan *wow)
+ {
+ 	struct wcn36xx *wcn = hw->priv;
+@@ -1173,6 +1305,13 @@
+ 	vif_priv->rekey_data.replay_ctr =
+ 		cpu_to_le64(be64_to_cpup((__be64 *)data->replay_ctr));
+ 	vif_priv->rekey_data.valid = true;
++	if (READ_ONCE(screen_off_offload)) {
++		if (vif_priv->gtk_offload_active) {
++			wcn36xx_smd_gtk_offload(wcn, vif, false);
++			vif_priv->gtk_offload_active = false;
++		}
++		wcn36xx_sync_screen_off_offload(wcn, true);
++	}
+ 
+ 	mutex_unlock(&wcn->conf_mutex);
+ }
+@@ -1459,15 +1598,15 @@
+ 	wcn->hw->wiphy->wowlan = &wowlan_support;
+ #endif
+ 
+-	wcn->hw->max_listen_interval = 200;
+-	wcn->hw->conf.dynamic_ps_timeout = 200;
+-	wcn->hw->wiphy->flags |= WIPHY_FLAG_PS_ON_BY_DEFAULT;
+-	/* Configurable beacon listen interval: with beacon filtering + BMPS
+-	 * this lowers the idle RX wakeup floor at the cost of inbound latency. */
++	/* Clamp and apply listen_interval to max_listen_interval as well so
++	 * ieee80211_register_hw() does not clobber conf.listen_interval back
++	 * to 200 before association. */
++	if (listen_interval < 1 || listen_interval > 10)
++		listen_interval = 5;
++	wcn->hw->max_listen_interval = listen_interval;
+ 	wcn->hw->conf.listen_interval = listen_interval;
+-	if (wcn->hw->conf.listen_interval < 1 ||
+-	    wcn->hw->conf.listen_interval > 10)
+-		wcn->hw->conf.listen_interval = 5;
++	wcn->hw->conf.dynamic_ps_timeout = READ_ONCE(screen_off_offload) ? 40 : 200;
++	wcn->hw->wiphy->flags |= WIPHY_FLAG_PS_ON_BY_DEFAULT;
+ 
+ 	wcn->hw->queues = 4;
+ 
+@@ -1592,6 +1731,8 @@
+ 	wcn->hw = hw;
+ 	wcn->dev = &pdev->dev;
+ 	wcn->first_boot = true;
++	INIT_LIST_HEAD(&wcn->vif_list);
++	INIT_LIST_HEAD(&wcn->dev_node);
+ 	mutex_init(&wcn->conf_mutex);
+ 	mutex_init(&wcn->hal_mutex);
+ 	mutex_init(&wcn->scan_lock);
+@@ -1649,6 +1790,10 @@
+ 	if (ret)
+ 		goto out_unmap;
+ 
++	mutex_lock(&wcn36xx_dev_list_mutex);
++	list_add_tail(&wcn->dev_node, &wcn36xx_dev_list);
++	mutex_unlock(&wcn36xx_dev_list_mutex);
++
+ 	return 0;
+ 
+ out_unmap:
+@@ -1668,6 +1813,10 @@
+ 	struct wcn36xx *wcn = hw->priv;
+ 	wcn36xx_dbg(WCN36XX_DBG_MAC, "platform remove\n");
+ 
++	mutex_lock(&wcn36xx_dev_list_mutex);
++	list_del_init(&wcn->dev_node);
++	mutex_unlock(&wcn36xx_dev_list_mutex);
++
+ 	release_firmware(wcn->nv);
+ 
+ 	ieee80211_unregister_hw(hw);
+--- a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
++++ b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+@@ -153,6 +153,10 @@
+ 		bool valid;
+ 	} rekey_data;
+ 
++	bool arp_offload_active;
++	bool ns_offload_active;
++	bool gtk_offload_active;
++
+ 	struct list_head sta_list;
+ 
+ 	int bmps_fail_ct;
+@@ -210,6 +214,9 @@
+ 	struct ieee80211_hw	*hw;
+ 	struct device		*dev;
+ 	struct list_head	vif_list;
++	struct list_head	dev_node;
++	bool			started;
++	bool			power_params_offload;
+ 
+ 	const char		*nv_file;
+ 	const struct firmware	*nv;
+--- a/drivers/usb/chipidea/ci_hdrc_msm.c
++++ b/drivers/usb/chipidea/ci_hdrc_msm.c
+@@ -34,6 +34,7 @@
+ #define HS_PHY_POR_ASSERT		BIT(0)
+ 
+ struct ci_hdrc_msm {
++	struct device *dev;
+ 	struct platform_device *ci;
+ 	struct clk *core_clk;
+ 	struct clk *iface_clk;
+@@ -51,6 +52,11 @@
+ 	struct ci_hdrc_msm *ci_msm = container_of(r, struct ci_hdrc_msm, rcdev);
+ 	void __iomem *addr = ci_msm->base;
+ 	u32 val;
++	int ret;
++
++	ret = pm_runtime_resume_and_get(ci_msm->dev);
++	if (ret < 0)
++		return ret;
+ 
+ 	if (id)
+ 		addr += HS_PHY_SEC_CTRL;
+@@ -69,9 +75,19 @@
+ 	val &= ~HS_PHY_POR_ASSERT;
+ 	writel(val, addr);
+ 
++	pm_runtime_put(ci_msm->dev);
++
+ 	return 0;
+ }
+ 
++static void ci_hdrc_msm_enter_lpm(struct ci_hdrc *ci, bool enable)
++{
++	/*
++	 * PHY power and clocks are managed via CI_HDRC_CONTROLLER_STOPPED_EVENT
++	 * and parent runtime PM; avoid touching ULPI PORTSC while PHY is off.
++	 */
++}
++
+ static const struct reset_control_ops ci_hdrc_msm_reset_ops = {
+ 	.reset = ci_hdrc_msm_por_reset,
+ };
+@@ -183,14 +199,17 @@
+ 	ci = devm_kzalloc(&pdev->dev, sizeof(*ci), GFP_KERNEL);
+ 	if (!ci)
+ 		return -ENOMEM;
++	ci->dev = &pdev->dev;
+ 	platform_set_drvdata(pdev, ci);
+ 
+ 	ci->pdata.name = "ci_hdrc_msm";
+ 	ci->pdata.capoffset = DEF_CAPOFFSET;
+ 	ci->pdata.flags	= CI_HDRC_REGS_SHARED | CI_HDRC_DISABLE_STREAMING |
+ 			  CI_HDRC_OVERRIDE_AHB_BURST |
+-			  CI_HDRC_OVERRIDE_PHY_CONTROL;
++			  CI_HDRC_OVERRIDE_PHY_CONTROL |
++			  CI_HDRC_SUPPORTS_RUNTIME_PM;
+ 	ci->pdata.notify_event = ci_hdrc_msm_notify_event;
++	ci->pdata.enter_lpm = ci_hdrc_msm_enter_lpm;
+ 
+ 	reset = devm_reset_control_get(&pdev->dev, "core");
+ 	if (IS_ERR(reset))
+@@ -262,7 +281,6 @@
+ 	ci->ci = plat_ci;
+ 
+ 	pm_runtime_set_active(&pdev->dev);
+-	pm_runtime_no_callbacks(&pdev->dev);
+ 	pm_runtime_enable(&pdev->dev);
+ 
+ 	return 0;
+@@ -278,12 +296,47 @@
+ {
+ 	struct ci_hdrc_msm *ci = platform_get_drvdata(pdev);
+ 
+-	pm_runtime_disable(&pdev->dev);
+ 	ci_hdrc_remove_device(ci->ci);
++	pm_runtime_get_sync(&pdev->dev);
++	pm_runtime_disable(&pdev->dev);
++	pm_runtime_put_noidle(&pdev->dev);
+ 	clk_disable_unprepare(ci->iface_clk);
+ 	clk_disable_unprepare(ci->core_clk);
+ }
+ 
++static int ci_hdrc_msm_runtime_suspend(struct device *dev)
++{
++	struct ci_hdrc_msm *ci = dev_get_drvdata(dev);
++
++	clk_disable_unprepare(ci->iface_clk);
++	clk_disable_unprepare(ci->core_clk);
++
++	return 0;
++}
++
++static int ci_hdrc_msm_runtime_resume(struct device *dev)
++{
++	struct ci_hdrc_msm *ci = dev_get_drvdata(dev);
++	int ret;
++
++	ret = clk_prepare_enable(ci->core_clk);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(ci->iface_clk);
++	if (ret) {
++		clk_disable_unprepare(ci->core_clk);
++		return ret;
++	}
++
++	return 0;
++}
++
++static const struct dev_pm_ops ci_hdrc_msm_pm_ops = {
++	RUNTIME_PM_OPS(ci_hdrc_msm_runtime_suspend, ci_hdrc_msm_runtime_resume,
++		       NULL)
++};
++
+ static const struct of_device_id msm_ci_dt_match[] = {
+ 	{ .compatible = "qcom,ci-hdrc", },
+ 	{ }
+@@ -295,6 +348,7 @@
+ 	.remove_new = ci_hdrc_msm_remove,
+ 	.driver = {
+ 		.name = "msm_hsusb",
++		.pm = pm_ptr(&ci_hdrc_msm_pm_ops),
+ 		.of_match_table = msm_ci_dt_match,
+ 	},
+ };
+--- a/drivers/usb/chipidea/ulpi.c
++++ b/drivers/usb/chipidea/ulpi.c
+@@ -95,7 +95,8 @@
+ {
+ 	int cnt = 100000;
+ 
+-	if (ci->platdata->phy_mode != USBPHY_INTERFACE_MODE_ULPI)
++	if (ci->platdata->phy_mode != USBPHY_INTERFACE_MODE_ULPI ||
++	    (ci->platdata->flags & CI_HDRC_OVERRIDE_PHY_CONTROL))
+ 		return 0;
+ 
+ 	while (cnt-- > 0) {

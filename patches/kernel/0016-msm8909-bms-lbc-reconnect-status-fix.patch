@@ -1,0 +1,309 @@
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -14,6 +14,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/extcon-provider.h>
+ #include <linux/mod_devicetable.h>
++#include <linux/mutex.h>
+ 
+ /* Two bytes: type + subtype */
+ #define PM8916_PERPH_TYPE 0x04
+@@ -43,6 +44,8 @@
+ #define PM8916_LBC_CHGR_CHG_CTRL 0x49
+ #define PM8916_LBC_CHGR_CHG_EN BIT(7)
+ #define PM8916_LBC_CHGR_PSTG_EN BIT(5)
++#define PM8916_LBC_CHGR_FAST_CHG_ON BIT(5)
++#define PM8916_LBC_CHGR_TRKL_CHG_ON BIT(6)
+ 
+ #define PM8916_LBC_CHGR_CHG_FAILED 0x4a
+ #define PM8916_LBC_CHGR_CHG_FAILED_CLEAR BIT(7)
+@@ -83,6 +86,8 @@
+ 	struct regmap *regmap;
+ 	unsigned int reg[4];
+ 	bool online;
++	bool initialized;
++	struct mutex lock;
+ 	unsigned int charge_voltage_max;
+ 	unsigned int charge_voltage_safe;
+ 	unsigned int charge_current_max;
+@@ -183,6 +188,15 @@
+ 	if (ret)
+ 		goto error;
+ 
++	if (chg->online &&
++	    regmap_read(chg->regmap, chg->reg[LBC_CHGR] + PM8916_INT_RT_STS,
++			&tmp) == 0 &&
++	    !(tmp & (PM8916_LBC_CHGR_FAST_CHG_ON | PM8916_LBC_CHGR_TRKL_CHG_ON))) {
++		(void)regmap_write(chg->regmap,
++				   chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_CHG_CTRL,
++				   PM8916_LBC_CHGR_PSTG_EN);
++	}
++
+ 	ret = regmap_write(chg->regmap, chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_CHG_CTRL,
+ 			   PM8916_LBC_CHGR_CHG_EN | PM8916_LBC_CHGR_PSTG_EN);
+ 	if (ret)
+@@ -195,6 +209,42 @@
+ 	return ret;
+ }
+ 
++static bool pm8916_lbc_sync_online(struct pm8916_lbc_charger *chg, bool from_irq)
++{
++	unsigned int tmp = 0;
++	bool live_online, changed;
++	int ret;
++
++	if (!READ_ONCE(chg->initialized)) {
++		if (!from_irq && chg->reg[LBC_USB] &&
++		    regmap_read(chg->regmap, chg->reg[LBC_USB] + PM8916_INT_RT_STS,
++				&tmp) == 0)
++			return !!(tmp & PM8916_LBC_USB_USBIN_VALID);
++		return READ_ONCE(chg->online);
++	}
++
++	ret = regmap_read(chg->regmap, chg->reg[LBC_USB] + PM8916_INT_RT_STS, &tmp);
++	if (ret)
++		return READ_ONCE(chg->online);
++
++	live_online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
++	mutex_lock(&chg->lock);
++	changed = (live_online != chg->online);
++	WRITE_ONCE(chg->online, live_online);
++	if ((from_irq || changed) && live_online)
++		(void)pm8916_lbc_charger_configure(chg);
++	mutex_unlock(&chg->lock);
++
++	if (from_irq || changed) {
++		if (chg->edev)
++			extcon_set_state_sync(chg->edev, EXTCON_USB, live_online);
++		if (chg->charger)
++			power_supply_changed(chg->charger);
++	}
++
++	return live_online;
++}
++
+ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
+ 					   enum power_supply_property psp,
+ 					   union power_supply_propval *val)
+@@ -203,7 +253,7 @@
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_ONLINE:
+-		val->intval = chg->online;
++		val->intval = pm8916_lbc_sync_online(chg, false);
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX:
+@@ -224,11 +274,15 @@
+ 					   const union power_supply_propval *val)
+ {
+ 	struct pm8916_lbc_charger *chg = power_supply_get_drvdata(psy);
++	int ret;
+ 
+ 	switch (prop) {
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		mutex_lock(&chg->lock);
+ 		chg->charge_current_max = val->intval;
+-		return pm8916_lbc_charger_configure(chg);
++		ret = pm8916_lbc_charger_configure(chg);
++		mutex_unlock(&chg->lock);
++		return ret;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -254,20 +308,8 @@
+ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
+ {
+ 	struct pm8916_lbc_charger *chg = data;
+-	unsigned int tmp;
+-	int ret;
+-
+-	ret = regmap_read(chg->regmap, chg->reg[LBC_USB] + PM8916_INT_RT_STS, &tmp);
+-	if (ret)
+-		return IRQ_HANDLED;
+-
+-	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
+-	if (chg->online)
+-		pm8916_lbc_charger_configure(chg);
+-	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
+-
+-	power_supply_changed(chg->charger);
+ 
++	(void)pm8916_lbc_sync_online(chg, true);
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -341,6 +383,7 @@
+ 		return -ENOMEM;
+ 
+ 	chg->dev = dev;
++	mutex_init(&chg->lock);
+ 
+ 	chg->regmap = dev_get_regmap(pdev->dev.parent, NULL);
+ 	if (!chg->regmap)
+@@ -443,6 +486,7 @@
+ 	if (ret)
+ 		return ret;
+ 
++	WRITE_ONCE(chg->initialized, true);
+ 	return 0;
+ 
+ comm_error:
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -69,6 +69,8 @@
+ 	struct list_head node;
+ 	struct mutex mode_lock;
+ 	bool in_s3;
++	int last_reported_cap;
++	int last_supplied;
+ };
+ 
+ static bool bms_screen_off;
+@@ -169,6 +171,14 @@
+ 	POWER_SUPPLY_PROP_CAPACITY,
+ };
+ 
++static void pm8916_bms_vm_clear_fifo_irq(struct pm8916_bms_vm_battery *bat)
++{
++	unsigned int tmp = 0;
++
++	(void)regmap_write(bat->regmap, bat->reg + PM8916_BMS_VM_STATUS1, 0);
++	(void)regmap_read(bat->regmap, bat->reg + PM8916_BMS_VM_STATUS1, &tmp);
++}
++
+ static irqreturn_t pm8916_bms_vm_fifo_update_done_irq(int irq, void *data)
+ {
+ 	struct pm8916_bms_vm_battery *bat = data;
+@@ -176,11 +186,14 @@
+ 	u16 vbat_data[PM8916_BMS_VM_FIFO_COUNT];
+ 	u64 sum_uv = 0;
+ 	int i, ret, valid_cnt = 0;
+-	unsigned int tmp = 0, chgr_sts = 0, target_ocv, chg_comp = 0, step;
+-	int supplied;
++	unsigned int chgr_sts = 0, target_ocv, chg_comp = 0, step;
++	int supplied, sup_norm, cap;
++	bool changed = false;
+ 
+ 	ret = regmap_bulk_read(bat->regmap, bat->reg + PM8916_BMS_VM_BMS_FIFO_REG_0_LSB,
+ 			       &vbat_data, PM8916_BMS_VM_FIFO_COUNT * 2);
++	/* Always clear the rising-edge FIFO IRQ latch before any early return. */
++	pm8916_bms_vm_clear_fifo_irq(bat);
+ 	if (ret)
+ 		return IRQ_HANDLED;
+ 
+@@ -242,30 +255,29 @@
+ 		bat->fake_ocv = max(target_ocv, bat->fake_ocv - step);
+ 	}
+ 
+-	regmap_write(bat->regmap, bat->reg + PM8916_BMS_VM_STATUS1, 0);
+-	regmap_read(bat->regmap, bat->reg + PM8916_BMS_VM_STATUS1, &tmp);
+-
+ 	if (bat->fake_ocv > info->voltage_max_design_uv)
+ 		bat->fake_ocv = info->voltage_max_design_uv;
+ 
+-	/* Only tell userspace when the reported capacity actually changed.
+-	 * The EMA filter moves slowly, so this drops most uevents (and the
+-	 * udev -> su -> sxmo_hook_battery.sh shell chain they trigger). */
+-	{
+-		static int last_reported_cap = -1;
+-		int cap = power_supply_batinfo_ocv2cap(info, bat->fake_ocv, 20);
++	pm8916_bms_vm_clear_fifo_irq(bat);
+ 
+-		if (cap != last_reported_cap) {
+-			last_reported_cap = cap;
+-			power_supply_changed(bat->battery);
+-		}
++	/* Only tell userspace when capacity or external supply state changed. */
++	cap = power_supply_batinfo_ocv2cap(info, bat->fake_ocv, 20);
++	sup_norm = (supplied > 0) ? 1 : 0;
++	mutex_lock(&bat->mode_lock);
++	if (cap != bat->last_reported_cap || sup_norm != bat->last_supplied) {
++		bat->last_reported_cap = cap;
++		bat->last_supplied = sup_norm;
++		changed = true;
+ 	}
++	mutex_unlock(&bat->mode_lock);
++	if (changed)
++		power_supply_changed(bat->battery);
+ 	return IRQ_HANDLED;
+ }
+ 
+ static void pm8916_bms_vm_sync_mode(struct pm8916_bms_vm_battery *bat)
+ {
+-	int supplied, ret;
++	int supplied, sup_norm, ret;
+ 	bool want_s3, notify = false;
+ 	unsigned int tmp = 0;
+ 
+@@ -275,8 +287,14 @@
+ 	supplied = power_supply_am_i_supplied(bat->battery);
+ 	if (supplied == -ENODEV)
+ 		supplied = 0;
++	sup_norm = (supplied > 0) ? 1 : 0;
+ 
+ 	mutex_lock(&bat->mode_lock);
++	if (sup_norm != bat->last_supplied) {
++		bat->last_supplied = sup_norm;
++		bat->last_reported_cap = -1;
++		notify = true;
++	}
+ 	want_s3 = READ_ONCE(bms_screen_off) && (supplied <= 0);
+ 	if (want_s3 && !bat->in_s3) {
+ 		ret = regmap_write(bat->regmap,
+@@ -300,6 +318,7 @@
+ 				bat->last_ocv_time = ktime_get_seconds();
+ 				bat->last_ocv = ocv_uv;
+ 				bat->fake_ocv = ocv_uv;
++				bat->last_reported_cap = -1;
+ 				notify = true;
+ 			}
+ 		}
+@@ -309,8 +328,13 @@
+ 			ret = regmap_write(bat->regmap,
+ 					   bat->reg + PM8916_BMS_VM_MODE_CTL,
+ 					   PM8916_BMS_VM_MODE_NORMAL);
+-		if (!ret)
++		if (!ret) {
+ 			bat->in_s3 = false;
++			(void)regmap_write(bat->regmap,
++					   bat->reg + PM8916_BMS_VM_EN_CTL,
++					   PM8916_BMS_ENABLED);
++			pm8916_bms_vm_clear_fifo_irq(bat);
++		}
+ 	}
+ 	mutex_unlock(&bat->mode_lock);
+ 
+@@ -386,6 +410,8 @@
+ 	bat->dev = dev;
+ 	INIT_LIST_HEAD(&bat->node);
+ 	mutex_init(&bat->mode_lock);
++	bat->last_reported_cap = -1;
++	bat->last_supplied = -1;
+ 
+ 	ret = devm_add_action_or_reset(dev, pm8916_bms_vm_unregister_dev, bat);
+ 	if (ret)
+@@ -431,6 +457,7 @@
+ 			   bat->reg + PM8916_BMS_VM_EN_CTL, PM8916_BMS_ENABLED);
+ 	if (ret)
+ 		goto comm_error;
++	pm8916_bms_vm_clear_fifo_irq(bat);
+ 
+ 	ret = regmap_bulk_read(bat->regmap,
+ 			       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0, &tmp, 2);
+@@ -520,6 +547,7 @@
+ 	bat->last_ocv_time = ktime_get_seconds();
+ 	bat->last_ocv = pm8916_bms_vm_raw_to_uv((u16)(tmp & 0xffff));
+ 	bat->fake_ocv = bat->last_ocv;
++	bat->last_reported_cap = -1;
+ 
+ 	ret = regmap_write(bat->regmap,
+ 			   bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
+@@ -530,6 +558,7 @@
+ 	if (ret)
+ 		goto error;
+ 
++	pm8916_bms_vm_clear_fifo_irq(bat);
+ 	return 0;
+ 
+ error:

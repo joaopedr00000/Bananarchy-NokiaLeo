@@ -1,0 +1,49 @@
+# Space to setup configversion
+# configversion: 75e8b9c31a47e01f21724c1e3beefc69
+[global]
+    width = 230
+    height = 120
+    offset = (5,26)
+    padding = 4
+    horizontal_padding = 6
+    frame_width = 2
+    frame_color = "#005577"
+    idle_threshold = 0
+    font = Fira Code, Droid Arabic Naskh, Droid Sans Hebrew, Droid Sans Fallback 9.5
+    markup = full
+    alignment = left
+    icon_position = left
+    progress_bar_horizontal_alignment = left
+    enable_pcre_regex = yes
+    max_icon_size = 24
+    dmenu = sxmo_dmenu.sh -p dunst:
+    follow=mouse
+    mouse_left_click = do_action, close_current
+
+[shortcuts]
+    close_all = ctrl+shift+space
+
+[urgency_low]
+    background = "#222222"
+    foreground = "#cccccc"
+    timeout = 5
+
+[urgency_normal]
+    background = "#1c1c1c"
+    foreground = "#ffffff"
+    frame_color = "#005577"
+    timeout = 8
+
+[urgency_critical]
+    background = "#900000"
+    foreground = "#ffffff"
+    frame_color = "#ff0000"
+    timeout = 10
+
+[rtl_summary]
+    summary = "[\x{0590}-\x{08FF}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFF}]"
+    alignment = right
+
+[rtl_body]
+    body = "[\x{0590}-\x{08FF}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFF}]"
+    alignment = right

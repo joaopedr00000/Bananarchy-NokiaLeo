@@ -1,0 +1,10 @@
+MIDlet-Name: ReMEdy 3D Arena
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: Bananarchy
+MIDlet-Description: 240x320 M3G (JSR-184) hardware-accelerated 3D cube/crystal arena
+MIDlet-Icon: /icon.png
+MIDlet-1: ReMEdy 3D Arena, /icon.png, Arena3DMIDlet
+MIDlet-Jar-URL: ReMEdy3DArena.jar
+MIDlet-Jar-Size: 4846
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1

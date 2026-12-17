@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: TokyoNight
+
+theme.name: TokyoNight
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #1a1b26
+theme.bgBar: #1a1b26
+theme.bgHeader: #16161e
+theme.bgFooter: #13141c
+theme.bgOverlay: #111219
+theme.bgAltEven: #1f2335
+theme.bgAltOdd: #24283b
+theme.bgInput: #14151e
+theme.bgInputFocus: #283457
+theme.bgButton: #222638
+theme.bgSearch: #2f3549
+theme.bgBubbleIn: #1f2d30
+theme.bgBubbleOut: #222c4a
+theme.bgToast: #1d2945
+
+theme.fgMain: #c0caf5
+theme.fgBright: #ffffff
+theme.fgMuted: #565f89
+
+theme.selBg: #3d59a1
+theme.selFg: #ffffff
+theme.accent: #7aa2f7
+theme.accentAlt: #bb9af7
+theme.highlight: #e0af68
+theme.border: #3b4261
+theme.divider: #545c7e
+
+theme.success: #9ece6a
+theme.info: #7dcfff
+theme.warning: #e0af68
+theme.danger: #f7768e
+theme.dangerBg: #8c2d42
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #16161e
+dmenu.foreground: #ffffff
+dmenu.selbackground: #3d59a1
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #2f3549
+dmenu.outforeground: #ffffff
+dmenu.highlight: #e0af68
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #1a1b26
+dwm.foreground: #c0caf5
+dwm.border: #3b4261
+dwm.selbackground: #3d59a1
+dwm.selforeground: #ffffff
+dwm.selborder: #3d59a1
+dwm.normbgcolor: #1a1b26
+dwm.normbordercolor: #3b4261
+dwm.normfgcolor: #c0caf5
+dwm.selbgcolor: #3d59a1
+dwm.selbordercolor: #3d59a1
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #16161e
+st.foreground: #c0caf5
+st.cursorColor: #7aa2f7
+
+svkbd.font: Fira Code:pixelsize=12

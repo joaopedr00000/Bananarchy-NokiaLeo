@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+name="Bananarchy network time sync"
+description="Trigger NTP synchronisation once the network is up"
+
+depend() {
+  need chronyd net
+  after networkmanager
+}
+
+start() {
+  ebegin "Triggering Bananarchy network time synchronisation"
+  /usr/bin/bananarchy-time-sync.sh boot >/dev/null 2>&1 &
+  eend 0
+}

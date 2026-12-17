@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: GitHubDark
+
+theme.name: GitHubDark
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #0d1117
+theme.bgBar: #0d1117
+theme.bgHeader: #090c10
+theme.bgFooter: #06090c
+theme.bgOverlay: #05070a
+theme.bgAltEven: #12171f
+theme.bgAltOdd: #161b22
+theme.bgInput: #090d11
+theme.bgInputFocus: #122d52
+theme.bgButton: #161b22
+theme.bgSearch: #21262d
+theme.bgBubbleIn: #11261e
+theme.bgBubbleOut: #11243d
+theme.bgToast: #0f233d
+
+theme.fgMain: #c9d1d9
+theme.fgBright: #f0f6fc
+theme.fgMuted: #8b949e
+
+theme.selBg: #1f6feb
+theme.selFg: #ffffff
+theme.accent: #58a6ff
+theme.accentAlt: #3fb950
+theme.highlight: #e3b341
+theme.border: #30363d
+theme.divider: #484f58
+
+theme.success: #3fb950
+theme.info: #58a6ff
+theme.warning: #d29922
+theme.danger: #f85149
+theme.dangerBg: #8e2520
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #090c10
+dmenu.foreground: #f0f6fc
+dmenu.selbackground: #1f6feb
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #21262d
+dmenu.outforeground: #f0f6fc
+dmenu.highlight: #e3b341
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #0d1117
+dwm.foreground: #c9d1d9
+dwm.border: #30363d
+dwm.selbackground: #1f6feb
+dwm.selforeground: #ffffff
+dwm.selborder: #1f6feb
+dwm.normbgcolor: #0d1117
+dwm.normbordercolor: #30363d
+dwm.normfgcolor: #c9d1d9
+dwm.selbgcolor: #1f6feb
+dwm.selbordercolor: #1f6feb
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #090c10
+st.foreground: #c9d1d9
+st.cursorColor: #58a6ff
+
+svkbd.font: Fira Code:pixelsize=12

@@ -1,0 +1,628 @@
+#!/bin/sh
+# Bananarchy Wi-Fi Hotspot controller (hostapd + dnsmasq + nftables)
+# Alpine wpa_supplicant lacks CONFIG_AP and NetworkManager is not built against
+# hostapd, so Wi-Fi AP sharing drives wlan0 directly via hostapd.
+set -u
+
+_SET_SSID="${SSID+1}"
+_SET_PASS="${PASS+1}"
+_SET_CHANNEL="${CHANNEL+1}"
+_SET_COUNTRY="${COUNTRY+1}"
+_SET_AP_IP="${AP_IP+1}"
+_SET_AP_PREFIX="${AP_PREFIX+1}"
+_SET_DHCP_START="${DHCP_START+1}"
+_SET_DHCP_END="${DHCP_END+1}"
+_SET_IPV6_MODE="${IPV6_MODE+1}"
+_SET_AP_IPV6="${AP_IPV6+1}"
+_SET_AP_IPV6_PREFIX="${AP_IPV6_PREFIX+1}"
+
+SSID="${SSID:-Bananarchy}"
+PASS="${PASS:-bananarchy}"
+CHANNEL="${CHANNEL:-6}"
+COUNTRY="${COUNTRY:-}"
+AP_IP="${AP_IP:-192.168.50.1}"
+AP_PREFIX="${AP_PREFIX:-24}"
+DHCP_START="${DHCP_START:-192.168.50.10}"
+DHCP_END="${DHCP_END:-192.168.50.100}"
+IPV6_MODE="${IPV6_MODE:-auto}"
+AP_IPV6="${AP_IPV6:-fd00:ba9a:50::1}"
+AP_IPV6_PREFIX="${AP_IPV6_PREFIX:-64}"
+
+RUNDIR="${BANANARCHY_RUNDIR:-/run/bananarchy}"
+CONF_FILE="${BANANARCHY_HOTSPOT_CONF:-/etc/bananarchy/hotspot.conf}"
+HOTSPOT_ACTIVE="${BANANARCHY_HOTSPOT_ACTIVE:-$RUNDIR/hotspot.active}"
+USB_TETHER_ACTIVE="${BANANARCHY_USB_TETHER_ACTIVE:-/tmp/bananarchy_usb_tether.active}"
+AIRPLANE_FLAG="${BANANARCHY_AIRPLANE_FLAG:-$RUNDIR/airplane-mode}"
+IMS_STATE_FILE="${BANANARCHY_IMS_STATE_DIR:-$RUNDIR/ims}/state.env"
+SYS_CLASS_NET="${BANANARCHY_SYS_CLASS_NET:-/sys/class/net}"
+PROC_SYS_NET="${BANANARCHY_PROC_SYS_NET:-/proc/sys/net}"
+RESOLV_MAIN="${BANANARCHY_RESOLV_CONF:-/etc/resolv.conf}"
+RESOLV_NM="${BANANARCHY_NM_NOSTUB_RESOLV_CONF:-/run/NetworkManager/no-stub-resolv.conf}"
+
+HOSTAPD_BIN="${BANANARCHY_HOSTAPD_BIN:-/usr/sbin/hostapd}"
+DNSMASQ_BIN="${BANANARCHY_DNSMASQ_BIN:-/usr/sbin/dnsmasq}"
+NO_SLEEP="${BANANARCHY_HOTSPOT_NO_SLEEP:-0}"
+
+HAPD_CONF="$RUNDIR/hotspot-hostapd.conf"
+HAPD_PID="$RUNDIR/hotspot-hostapd.pid"
+DNS_CONF="$RUNDIR/hotspot-dnsmasq.conf"
+DNS_PID="$RUNDIR/hotspot-dnsmasq.pid"
+DNS_RESOLV="$RUNDIR/hotspot-resolv.conf"
+DNS_DATA="$RUNDIR/hotspot-data"
+V6_RA_DEV_FILE="$RUNDIR/hotspot-v6-ra-dev"
+IPV6_ACTIVE=0
+
+msg() {
+  if [ -t 1 ] || [ "${HOTSPOT_VERBOSE:-0}" = "1" ]; then
+    printf '[hotspot] %s\n' "$*"
+  fi
+}
+
+die() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+nap() {
+  [ "$NO_SLEEP" = "1" ] && return 0
+  sleep "$1"
+}
+
+load_conf() {
+  [ -r "$CONF_FILE" ] || return 0
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    case "$_line" in
+      ''|'#'*) continue ;;
+      *=*)
+        _k="${_line%%=*}"
+        _v="${_line#*=}"
+        case "$_k" in
+          SSID) [ -z "$_SET_SSID" ] && SSID="$_v" ;;
+          PASS) [ -z "$_SET_PASS" ] && PASS="$_v" ;;
+          CHANNEL) [ -z "$_SET_CHANNEL" ] && CHANNEL="$_v" ;;
+          COUNTRY) [ -z "$_SET_COUNTRY" ] && COUNTRY="$_v" ;;
+          AP_IP) [ -z "$_SET_AP_IP" ] && AP_IP="$_v" ;;
+          AP_PREFIX) [ -z "$_SET_AP_PREFIX" ] && AP_PREFIX="$_v" ;;
+          DHCP_START) [ -z "$_SET_DHCP_START" ] && DHCP_START="$_v" ;;
+          DHCP_END) [ -z "$_SET_DHCP_END" ] && DHCP_END="$_v" ;;
+          IPV6_MODE) [ -z "$_SET_IPV6_MODE" ] && IPV6_MODE="$_v" ;;
+          AP_IPV6) [ -z "$_SET_AP_IPV6" ] && AP_IPV6="$_v" ;;
+          AP_IPV6_PREFIX) [ -z "$_SET_AP_IPV6_PREFIX" ] && AP_IPV6_PREFIX="$_v" ;;
+        esac
+        ;;
+    esac
+  done < "$CONF_FILE"
+}
+
+resolve_country() {
+  case "$COUNTRY" in
+    00|'') ;;
+    [A-Z][A-Z])
+      printf '%s\n' "$COUNTRY"
+      return 0
+      ;;
+  esac
+  if command -v iw >/dev/null 2>&1; then
+    _iw_cc="$(iw reg get 2>/dev/null | sed -n 's/^country \([A-Z][A-Z]\):.*/\1/p' | head -n1 || true)"
+    if [ -n "$_iw_cc" ] && [ "$_iw_cc" != "00" ]; then
+      printf '%s\n' "$_iw_cc"
+      return 0
+    fi
+  fi
+  if [ -r "$IMS_STATE_FILE" ]; then
+    _mcc="$(sed -n 's/^MCC=//p' "$IMS_STATE_FILE" 2>/dev/null | head -n1 | tr -d " '\r" || true)"
+    case "$_mcc" in
+      460) printf 'CN\n'; return 0 ;;
+      310|311|312|313|314|315|316) printf 'US\n'; return 0 ;;
+      234|235) printf 'GB\n'; return 0 ;;
+      255) printf 'UA\n'; return 0 ;;
+      262) printf 'DE\n'; return 0 ;;
+      208) printf 'FR\n'; return 0 ;;
+      222) printf 'IT\n'; return 0 ;;
+      214) printf 'ES\n'; return 0 ;;
+      204) printf 'NL\n'; return 0 ;;
+      240) printf 'SE\n'; return 0 ;;
+      250) printf 'RU\n'; return 0 ;;
+      440|441) printf 'JP\n'; return 0 ;;
+      450) printf 'KR\n'; return 0 ;;
+      404|405) printf 'IN\n'; return 0 ;;
+      505) printf 'AU\n'; return 0 ;;
+      302) printf 'CA\n'; return 0 ;;
+      724) printf 'BR\n'; return 0 ;;
+    esac
+  fi
+  printf 'US\n'
+}
+
+stop_pidfile() {
+  _pf="$1"
+  [ -r "$_pf" ] || return 0
+  _pid="$(head -n1 "$_pf" 2>/dev/null || true)"
+  case "$_pid" in
+    ''|*[!0-9]*)
+      rm -f "$_pf" 2>/dev/null || true
+      return 0
+      ;;
+  esac
+  if kill -0 "$_pid" 2>/dev/null; then
+    kill -TERM "$_pid" 2>/dev/null || true
+    _w=0
+    while kill -0 "$_pid" 2>/dev/null && [ "$_w" -lt 15 ]; do
+      nap 0.05
+      _w=$((_w + 1))
+    done
+    kill -0 "$_pid" 2>/dev/null && kill -KILL "$_pid" 2>/dev/null || true
+  fi
+  rm -f "$_pf" 2>/dev/null || true
+}
+
+other_forwarding_active() {
+  [ -e "$USB_TETHER_ACTIVE" ] && return 0
+  ip link show dev wg0 >/dev/null 2>&1 && return 0
+  ip link show dev tun0 >/dev/null 2>&1 && return 0
+  [ -e "$RUNDIR/privacy-tor.active" ] && return 0
+  return 1
+}
+
+upstream_ipv6_dev() {
+  for _dev in $(ip -6 route show default 2>/dev/null | awk '{
+    for (i = 1; i <= NF; i++) {
+      if ($i == "dev" && (i + 1) <= NF) {
+        print $(i + 1)
+      }
+    }
+  }' || true); do
+    case "$_dev" in
+      ''|wlan0|lo|wwan1|rmnet_data1) continue ;;
+    esac
+    if ip -6 -o addr show dev "$_dev" scope global 2>/dev/null | grep -q 'inet6 '; then
+      printf '%s\n' "$_dev"
+      return 0
+    fi
+  done
+  return 1
+}
+
+resolve_ipv6_active() {
+  IPV6_ACTIVE=0
+  case "$IPV6_MODE" in
+    off|0|false|no)
+      IPV6_ACTIVE=0
+      ;;
+    on|1|true|yes)
+      IPV6_ACTIVE=1
+      ;;
+    auto|'')
+      if upstream_ipv6_dev >/dev/null 2>&1; then
+        IPV6_ACTIVE=1
+      fi
+      ;;
+  esac
+}
+
+protect_upstream_accept_ra() {
+  mkdir -p "$RUNDIR" 2>/dev/null || true
+  for _p in "$PROC_SYS_NET"/ipv6/conf/*/accept_ra; do
+    [ -r "$_p" ] || continue
+    _if="${_p%/accept_ra}"
+    _if="${_if##*/}"
+    case "$_if" in
+      all|default|lo|wlan0|wwan1|rmnet_data1) continue ;;
+    esac
+    IFS= read -r _val < "$_p" 2>/dev/null || _val=""
+    if [ "$_val" = "1" ]; then
+      if [ ! -f "$V6_RA_DEV_FILE" ] || ! grep -Fxq "$_if" "$V6_RA_DEV_FILE" 2>/dev/null; then
+        printf '%s\n' "$_if" >> "$V6_RA_DEV_FILE" 2>/dev/null || true
+      fi
+      sysctl -w "net.ipv6.conf.${_if}.accept_ra=2" >/dev/null 2>&1 || true
+    fi
+  done
+}
+
+restore_upstream_accept_ra() {
+  [ -r "$V6_RA_DEV_FILE" ] || return 0
+  while IFS= read -r _if || [ -n "$_if" ]; do
+    [ -n "$_if" ] || continue
+    sysctl -w "net.ipv6.conf.${_if}.accept_ra=1" >/dev/null 2>&1 || true
+  done < "$V6_RA_DEV_FILE"
+  rm -f "$V6_RA_DEV_FILE" 2>/dev/null || true
+}
+
+apply_wlan0_ipv6() {
+  if [ "${IPV6_ACTIVE:-0}" = "1" ]; then
+    sysctl -w net.ipv6.conf.wlan0.accept_dad=0 >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.wlan0.accept_ra=0 >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.wlan0.disable_ipv6=0 >/dev/null 2>&1 || true
+    if ip -6 addr replace "${AP_IPV6}/${AP_IPV6_PREFIX}" dev wlan0 nodad >/dev/null 2>&1 || \
+       ip -6 addr add "${AP_IPV6}/${AP_IPV6_PREFIX}" dev wlan0 nodad >/dev/null 2>&1 || \
+       ip -6 addr replace "${AP_IPV6}/${AP_IPV6_PREFIX}" dev wlan0 >/dev/null 2>&1; then
+      protect_upstream_accept_ra
+      sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
+      sysctl -w net.ipv6.conf.wlan0.forwarding=1 >/dev/null 2>&1 || true
+      return 0
+    fi
+    IPV6_ACTIVE=0
+  fi
+
+  ip -6 addr flush dev wlan0 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.forwarding=0 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=1 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.accept_dad=1 >/dev/null 2>&1 || true
+  if ! other_forwarding_active; then
+    sysctl -w net.ipv6.conf.all.forwarding=0 >/dev/null 2>&1 || true
+    restore_upstream_accept_ra
+  fi
+}
+
+write_active_state() {
+  _cc_val="${1:-${_cc:-US}}"
+  printf 'SSID=%s\nCHANNEL=%s\nCOUNTRY=%s\nIPV6_ACTIVE=%s\n' \
+    "$SSID" "$CHANNEL" "$_cc_val" "${IPV6_ACTIVE:-0}" > "$HOTSPOT_ACTIVE" 2>/dev/null || true
+  chmod 0644 "$HOTSPOT_ACTIVE" 2>/dev/null || true
+}
+
+sync_resolv() {
+  mkdir -p "$RUNDIR" 2>/dev/null || true
+  _extract_ns() {
+    awk -v allow_v6="${IPV6_ACTIVE:-0}" '/^nameserver[ \t]+/ {
+      ip = $2
+      if (ip !~ /^127\./ && ip != "::1" && ip != "") {
+        if (allow_v6 != "1" && index(ip, ":") > 0) next
+        print "nameserver " ip
+      }
+    }' "$1" 2>/dev/null || true
+  }
+  _ns="$(_extract_ns "$RESOLV_MAIN")"
+  if [ -z "$_ns" ] && [ -r "$RESOLV_NM" ]; then
+    _ns="$(_extract_ns "$RESOLV_NM")"
+  fi
+  if [ -z "$_ns" ]; then
+    if [ "${IPV6_ACTIVE:-0}" = "1" ]; then
+      _ns="$(printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\nnameserver 2606:4700:4700::1111\n')"
+    else
+      _ns="$(printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n')"
+    fi
+  fi
+  _tmp="$DNS_RESOLV.tmp.$$"
+  printf '%s\n' "$_ns" > "$_tmp" 2>/dev/null && \
+    chmod 0644 "$_tmp" 2>/dev/null && \
+    mv -f "$_tmp" "$DNS_RESOLV" 2>/dev/null || rm -f "$_tmp" 2>/dev/null || true
+
+  if [ -r "$DNS_PID" ]; then
+    _dpid="$(head -n1 "$DNS_PID" 2>/dev/null || true)"
+    case "$_dpid" in
+      ''|*[!0-9]*) ;;
+      *) kill -HUP "$_dpid" 2>/dev/null || true ;;
+    esac
+  fi
+}
+
+write_and_start_dnsmasq() {
+  mkdir -p "$DNS_DATA" 2>/dev/null || true
+  if id dnsmasq >/dev/null 2>&1; then
+    chown dnsmasq "$DNS_DATA" 2>/dev/null || true
+  elif id nobody >/dev/null 2>&1; then
+    chown nobody "$DNS_DATA" 2>/dev/null || true
+  fi
+  chmod 0755 "$DNS_DATA" 2>/dev/null || true
+  sync_resolv
+
+  cat > "$DNS_CONF" <<EOF
+port=53
+except-interface=lo
+bind-interfaces
+pid-file=$DNS_PID
+dhcp-leasefile=$DNS_DATA/leases
+resolv-file=$DNS_RESOLV
+no-hosts
+dhcp-authoritative
+interface=wlan0
+listen-address=$AP_IP
+dhcp-range=tag:wlan0,$DHCP_START,$DHCP_END,255.255.255.0,12h
+dhcp-option=tag:wlan0,option:router,$AP_IP
+dhcp-option=tag:wlan0,option:dns-server,$AP_IP
+EOF
+
+  if [ "${IPV6_ACTIVE:-0}" = "1" ] && \
+     ip -6 addr show dev wlan0 scope global 2>/dev/null | grep -q 'inet6 '; then
+    cat >> "$DNS_CONF" <<EOF
+listen-address=$AP_IPV6
+enable-ra
+dhcp-range=tag:wlan0,::,constructor:wlan0,slaac,$AP_IPV6_PREFIX,12h
+dhcp-option=tag:wlan0,option6:dns-server,[$AP_IPV6]
+EOF
+  else
+    printf 'filter-AAAA\n' >> "$DNS_CONF"
+  fi
+
+  if [ ! -f "$USB_TETHER_ACTIVE" ] && pidof unudhcpd >/dev/null 2>&1; then
+    killall -q unudhcpd >/dev/null 2>&1 || true
+    nap 0.2
+  fi
+  if [ ! -f "$USB_TETHER_ACTIVE" ] && [ -e "$SYS_CLASS_NET/usb0" ] && \
+     ip -4 addr show dev usb0 2>/dev/null | grep -q "inet 172.16.42.1/"; then
+    cat >> "$DNS_CONF" <<'EOF'
+interface=usb0
+listen-address=172.16.42.1
+dhcp-range=tag:usb0,172.16.42.2,172.16.42.2,255.255.0.0,infinite
+dhcp-option=tag:usb0,3
+dhcp-option=tag:usb0,6
+EOF
+  fi
+
+  stop_pidfile "$DNS_PID"
+  "$DNSMASQ_BIN" --conf-file="$DNS_CONF" >/dev/null 2>&1
+}
+
+cleanup_network() {
+  stop_pidfile "$DNS_PID"
+  stop_pidfile "$HAPD_PID"
+  rm -f "$HAPD_CONF" "$DNS_CONF" "$DNS_RESOLV" "$HOTSPOT_ACTIVE" 2>/dev/null || true
+  nft delete table inet bananarchy_hotspot >/dev/null 2>&1 || true
+  ip -6 addr flush dev wlan0 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.forwarding=0 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=1 >/dev/null 2>&1 || true
+  sysctl -w net.ipv6.conf.wlan0.accept_dad=1 >/dev/null 2>&1 || true
+  ip addr flush dev wlan0 >/dev/null 2>&1 || true
+  if ! other_forwarding_active; then
+    sysctl -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.all.forwarding=0 >/dev/null 2>&1 || true
+    restore_upstream_accept_ra
+  fi
+  if [ ! -f "$USB_TETHER_ACTIVE" ] && [ -e "$SYS_CLASS_NET/usb0" ] && \
+     ip -4 addr show dev usb0 2>/dev/null | grep -q "inet 172.16.42.1/" && \
+     ! pidof unudhcpd >/dev/null 2>&1; then
+    (unudhcpd -i usb0 -s 172.16.42.1 -c 172.16.42.2 >/dev/null 2>&1) &
+  fi
+  command -v nmcli >/dev/null 2>&1 && nmcli dev set wlan0 managed yes >/dev/null 2>&1 || true
+  if [ ! -e "$AIRPLANE_FLAG" ]; then
+    command -v rc-service >/dev/null 2>&1 && rc-service wpa_supplicant start >/dev/null 2>&1 || true
+  fi
+}
+
+do_start() {
+  if [ -e "$AIRPLANE_FLAG" ]; then
+    die "Disable Airplane Mode first"
+  fi
+  load_conf
+  [ -n "$SSID" ] || die "SSID cannot be empty"
+  if [ "${#PASS}" -lt 8 ] || [ "${#PASS}" -gt 63 ]; then
+    die "Passphrase must be 8-63 characters"
+  fi
+  case "$CHANNEL" in
+    ''|*[!0-9]*) die "Invalid Wi-Fi channel: $CHANNEL" ;;
+  esac
+  case "$IPV6_MODE" in
+    auto|on|off|1|0|true|false|yes|no) ;;
+    *) die "Invalid IPV6_MODE: $IPV6_MODE" ;;
+  esac
+  case "$IPV6_MODE" in
+    off|0|false|no) ;;
+    *)
+      case "$AP_IPV6" in
+        *:*) ;;
+        *) die "Invalid AP_IPV6 address: $AP_IPV6" ;;
+      esac
+      case "$AP_IPV6_PREFIX" in
+        ''|*[!0-9]*) die "Invalid AP_IPV6_PREFIX: $AP_IPV6_PREFIX" ;;
+      esac
+      if [ "$AP_IPV6_PREFIX" -lt 1 ] || [ "$AP_IPV6_PREFIX" -gt 128 ]; then
+        die "Invalid AP_IPV6_PREFIX: $AP_IPV6_PREFIX"
+      fi
+      ;;
+  esac
+  _cc="$(resolve_country)"
+  case "$_cc" in
+    US|CA) _max_ch=11 ;;
+    *) _max_ch=13 ;;
+  esac
+  if [ "$CHANNEL" -lt 1 ] || [ "$CHANNEL" -gt "$_max_ch" ]; then
+    die "Invalid Wi-Fi channel $CHANNEL for $_cc"
+  fi
+  command -v "$HOSTAPD_BIN" >/dev/null 2>&1 || die "hostapd is not installed"
+  command -v "$DNSMASQ_BIN" >/dev/null 2>&1 || die "dnsmasq is not installed"
+
+  mkdir -p "$RUNDIR" 2>/dev/null || true
+  stop_pidfile "$HAPD_PID"
+  stop_pidfile "$DNS_PID"
+
+  command -v rfkill >/dev/null 2>&1 && rfkill unblock wlan >/dev/null 2>&1 || true
+  command -v nmcli >/dev/null 2>&1 && nmcli dev set wlan0 managed no >/dev/null 2>&1 || true
+  command -v rc-service >/dev/null 2>&1 && rc-service wpa_supplicant stop >/dev/null 2>&1 || true
+  nap 0.5
+  command -v iw >/dev/null 2>&1 && iw reg set "$_cc" >/dev/null 2>&1 || true
+
+  ip addr flush dev wlan0 >/dev/null 2>&1 || true
+  ip link set wlan0 up >/dev/null 2>&1 || true
+  ip addr replace "${AP_IP}/${AP_PREFIX}" dev wlan0 >/dev/null 2>&1 || \
+    ip addr add "${AP_IP}/${AP_PREFIX}" dev wlan0 >/dev/null 2>&1 || {
+      cleanup_network
+      die "Failed configuring wlan0 IP"
+    }
+
+  cat > "$HAPD_CONF" <<EOF
+interface=wlan0
+driver=nl80211
+ssid=$SSID
+hw_mode=g
+channel=$CHANNEL
+country_code=$_cc
+ieee80211d=1
+ieee80211n=1
+wmm_enabled=1
+ht_capab=[SHORT-GI-20]
+wpa=2
+wpa_passphrase=$PASS
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+EOF
+  chmod 0600 "$HAPD_CONF" 2>/dev/null || true
+
+  if [ -t 1 ] || [ "${HOTSPOT_VERBOSE:-0}" = "1" ]; then
+    "$HOSTAPD_BIN" -B -P "$HAPD_PID" "$HAPD_CONF" || {
+      cleanup_network
+      die "hostapd failed to start"
+    }
+  else
+    "$HOSTAPD_BIN" -B -P "$HAPD_PID" "$HAPD_CONF" >/dev/null 2>&1 || {
+      cleanup_network
+      die "hostapd failed to start"
+    }
+  fi
+  nap 0.5
+
+  resolve_ipv6_active
+  apply_wlan0_ipv6
+
+  if ! write_and_start_dnsmasq; then
+    cleanup_network
+    die "dnsmasq failed to start"
+  fi
+
+  sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+  nft delete table inet bananarchy_hotspot >/dev/null 2>&1 || true
+  nft -f - <<'NFTEOF' >/dev/null 2>&1 || {
+table inet bananarchy_hotspot {
+  chain forward {
+    type filter hook forward priority -5; policy accept;
+    iifname "wlan0" oifname != "wlan0" tcp flags syn / syn,rst tcp option maxseg size set rt mtu
+    oifname "wlan0" iifname != "wlan0" tcp flags syn / syn,rst tcp option maxseg size set rt mtu
+    iifname "wlan0" accept
+    oifname "wlan0" ct state established,related accept
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat + 5;
+    iifname "wlan0" oifname != "wlan0" masquerade
+  }
+}
+NFTEOF
+    cleanup_network
+    die "Failed applying nftables hotspot NAT"
+  }
+
+  write_active_state "$_cc"
+  msg "Hotspot started: SSID=$SSID channel=$CHANNEL country=$_cc gateway=$AP_IP ipv6=$IPV6_ACTIVE"
+}
+
+do_stop() {
+  cleanup_network
+  msg "Hotspot stopped"
+}
+
+do_sync_dns() {
+  [ -f "$HOTSPOT_ACTIVE" ] || return 0
+  _prev_v6="$(sed -n 's/^IPV6_ACTIVE=//p' "$HOTSPOT_ACTIVE" 2>/dev/null | head -n1 || true)"
+  [ -n "$_prev_v6" ] || _prev_v6=0
+  _prev_cc="$(sed -n 's/^COUNTRY=//p' "$HOTSPOT_ACTIVE" 2>/dev/null | head -n1 || true)"
+  load_conf
+  resolve_ipv6_active
+  if [ "$IPV6_ACTIVE" != "$_prev_v6" ]; then
+    apply_wlan0_ipv6
+    write_and_start_dnsmasq || true
+    write_active_state "$_prev_cc"
+  else
+    sync_resolv
+  fi
+}
+
+do_sync_usb() {
+  [ -f "$HOTSPOT_ACTIVE" ] || return 0
+  _prev_cc="$(sed -n 's/^COUNTRY=//p' "$HOTSPOT_ACTIVE" 2>/dev/null | head -n1 || true)"
+  load_conf
+  resolve_ipv6_active
+  apply_wlan0_ipv6
+  write_and_start_dnsmasq || true
+  write_active_state "$_prev_cc"
+}
+
+is_hotspot_active() {
+  _hapd_up=0
+  if [ -r "$HAPD_PID" ]; then
+    _hp="$(head -n1 "$HAPD_PID" 2>/dev/null || true)"
+    case "$_hp" in
+      ''|*[!0-9]*) ;;
+      *) kill -0 "$_hp" 2>/dev/null && _hapd_up=1 ;;
+    esac
+  fi
+  _dns_up=0
+  if [ -r "$DNS_PID" ]; then
+    _dp="$(head -n1 "$DNS_PID" 2>/dev/null || true)"
+    case "$_dp" in
+      ''|*[!0-9]*) ;;
+      *) kill -0 "$_dp" 2>/dev/null && _dns_up=1 ;;
+    esac
+  fi
+  [ -f "$HOTSPOT_ACTIVE" ] && [ "$_hapd_up" = "1" ] && [ "$_dns_up" = "1" ] && \
+     nft list table inet bananarchy_hotspot >/dev/null 2>&1
+}
+
+do_status() {
+  if is_hotspot_active; then
+    _ssid="$(sed -n 's/^SSID=//p' "$HOTSPOT_ACTIVE" 2>/dev/null | head -n1 || true)"
+    _v6="$(sed -n 's/^IPV6_ACTIVE=//p' "$HOTSPOT_ACTIVE" 2>/dev/null | head -n1 || true)"
+    printf 'ACTIVE=1\nSSID=%s\nIPV6=%s\n' "$_ssid" "${_v6:-0}"
+  else
+    printf 'ACTIVE=0\n'
+  fi
+}
+
+do_get_config() {
+  load_conf
+  _act=0
+  is_hotspot_active && _act=1
+  printf 'SSID=%s\nPASS=%s\nPSK=%s\nCHANNEL=%s\nIPV6_MODE=%s\nACTIVE=%s\n' \
+    "$SSID" "$PASS" "$PASS" "$CHANNEL" "$IPV6_MODE" "$_act"
+}
+
+do_set_config() {
+  [ $# -ge 2 ] || die "Usage: ${0##*/} set-config <ssid> <psk> [ipv6_mode]"
+  _new_ssid="$1"
+  _new_psk="$2"
+  load_conf
+  _new_v6="${3:-$IPV6_MODE}"
+  [ "${#_new_ssid}" -ge 1 ] && [ "${#_new_ssid}" -le 32 ] || die "SSID must be 1-32 characters"
+  if printf '%s' "$_new_ssid" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+    die "SSID must not contain control characters"
+  fi
+  [ "${#_new_psk}" -ge 8 ] && [ "${#_new_psk}" -le 63 ] || die "Password must be 8-63 characters"
+  if printf '%s' "$_new_psk" | LC_ALL=C grep -q '[^ -~]'; then
+    die "Password must be printable ASCII"
+  fi
+  case "$_new_v6" in
+    auto|on|off) ;;
+    *) die "IPv6 mode must be auto, on, or off" ;;
+  esac
+  _conf_dir="$(dirname "$CONF_FILE")"
+  mkdir -p "$_conf_dir" 2>/dev/null || die "Cannot create $_conf_dir"
+  _tmp_conf="$_conf_dir/.hotspot.conf.tmp.$$"
+  (
+    umask 077
+    printf '# Bananarchy Wi-Fi Hotspot configuration (/usr/bin/bananarchy-hotspot)\n'
+    printf 'SSID=%s\nPASS=%s\nCHANNEL=%s\nCOUNTRY=%s\nAP_IP=%s\nAP_PREFIX=%s\nDHCP_START=%s\nDHCP_END=%s\nIPV6_MODE=%s\nAP_IPV6=%s\nAP_IPV6_PREFIX=%s\n' \
+      "$_new_ssid" "$_new_psk" "$CHANNEL" "$COUNTRY" "$AP_IP" "$AP_PREFIX" \
+      "$DHCP_START" "$DHCP_END" "$_new_v6" "$AP_IPV6" "$AP_IPV6_PREFIX"
+  ) > "$_tmp_conf" || { rm -f "$_tmp_conf"; die "Failed to write hotspot config"; }
+  chmod 0600 "$_tmp_conf" 2>/dev/null || true
+  mv -f "$_tmp_conf" "$CONF_FILE" || { rm -f "$_tmp_conf"; die "Failed to install hotspot config"; }
+  if is_hotspot_active; then
+    _SET_SSID=""; _SET_PASS=""; _SET_IPV6_MODE=""
+    SSID="$_new_ssid"; PASS="$_new_psk"; IPV6_MODE="$_new_v6"
+    do_stop || true
+    do_start
+  fi
+  printf 'SAVED SSID=%s IPV6_MODE=%s\n' "$_new_ssid" "$_new_v6"
+}
+
+case "${1:-status}" in
+  start) do_start ;;
+  stop) do_stop ;;
+  sync-dns) do_sync_dns ;;
+  sync-usb) do_sync_usb ;;
+  status) do_status ;;
+  get-config) do_get_config ;;
+  set-config) shift; do_set_config "$@" ;;
+  *)
+    printf 'Usage: %s {start|stop|sync-dns|sync-usb|status|get-config|set-config <ssid> <psk> [ipv6_mode]}\n' "${0##*/}" >&2
+    exit 1
+    ;;
+esac

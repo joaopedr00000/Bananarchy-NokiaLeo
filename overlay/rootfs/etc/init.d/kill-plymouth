@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+
+name="Exit plymouthd"
+description="Stop plymouthd before running the graphical UI"
+
+depend() {
+  after dbus elogind
+  before display-manager
+  before tinydm
+}
+
+start() {
+  ebegin "Stopping boot splash"
+  /usr/bin/plymouth quit 2>/dev/null || true
+  eend 0
+}

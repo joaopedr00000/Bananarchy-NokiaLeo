@@ -1,0 +1,167 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Bananarchy UI language & locale configurator CLI (strict POSIX sh)
+set -eu
+
+resolve_home() {
+  if [ -e /tmp/bananarchy_duress_mode ]; then
+    printf '/tmp/duress_home\n'
+    return
+  fi
+  h="${BANANARCHY_HOME:-${HOME:-/home/user}}"
+  if [ -z "$h" ] || [ "$h" = "/" ] || [ "$h" = "/root" ]; then
+    [ -d /home/user ] && h="/home/user"
+  fi
+  printf '%s\n' "$h"
+}
+
+validate_locale() {
+  printf '%s\n' "$1" | awk '
+    /^[A-Za-z][A-Za-z0-9_.@-]*$/ {
+      if (length($0) <= 47 && index($0, "..") == 0) exit 0
+    }
+    { exit 1 }
+  '
+}
+
+map_locale_to_lang() {
+  case "$1" in
+    en|en_US|C|POSIX) printf 'en_US.UTF-8\n' ;;
+    es|es_ES) printf 'es_ES.UTF-8\n' ;;
+    de|de_DE) printf 'de_DE.UTF-8\n' ;;
+    fr|fr_FR) printf 'fr_FR.UTF-8\n' ;;
+    nl|nl_NL) printf 'nl_NL.UTF-8\n' ;;
+    pt|pt_PT) printf 'pt_PT.UTF-8\n' ;;
+    pt_BR) printf 'pt_BR.UTF-8\n' ;;
+    ru|ru_RU) printf 'ru_RU.UTF-8\n' ;;
+    uk|uk_UA) printf 'uk_UA.UTF-8\n' ;;
+    zh|zh_CN|zh-CN) printf 'zh_CN.UTF-8\n' ;;
+    ar|ar_SA) printf 'ar_SA.UTF-8\n' ;;
+    he|he_IL|iw) printf 'he_IL.UTF-8\n' ;;
+    fa|fa_IR) printf 'fa_IR.UTF-8\n' ;;
+    *.UTF-8|*.utf8) printf '%s\n' "$1" ;;
+    *) printf '%s.UTF-8\n' "$1" ;;
+  esac
+}
+
+list_locales() {
+  printf 'en\tEnglish\tEnglish\n'
+  printf 'es\tEspañol\tSpanish\n'
+  printf 'de\tDeutsch\tGerman\n'
+  printf 'fr\tFrançais\tFrench\n'
+  printf 'nl\tNederlands\tDutch\n'
+  printf 'pt\tPortuguês\tPortuguese\n'
+  printf 'ru\tРусский\tRussian\n'
+  printf 'uk\tУкраїнська\tUkrainian\n'
+  printf 'zh_CN\t简体中文\tChinese (Simplified)\n'
+  if [ -d /usr/share/locale ]; then
+    for mo in /usr/share/locale/*/LC_MESSAGES/bananarchy.mo; do
+      [ -r "$mo" ] || continue
+      d="${mo%/LC_MESSAGES/bananarchy.mo}"
+      d="${d##*/}"
+      case "$d" in
+        en|es|de|fr|nl|pt|ru|uk|zh_CN) ;;
+        ar) printf 'ar\tالعربية\tArabic (RTL)\n' ;;
+        he|iw) printf '%s\tעברית\tHebrew (RTL)\n' "$d" ;;
+        fa) printf 'fa\tفارسی\tPersian (RTL)\n' ;;
+        *) printf '%s\t%s\t%s\n' "$d" "$d" "$d" ;;
+      esac
+    done
+  fi
+}
+
+read_active_locale() {
+  home_dir="$1"
+  for cf in "$home_dir/.config/bananarchy/locale.conf" /etc/bananarchy/locale.conf; do
+    if [ -r "$cf" ]; then
+      val="$(awk -F= '
+        /^[ \t]*(locale|LANG_OVERRIDE)[ \t]*=/ {
+          v = substr($0, index($0, "=") + 1)
+          gsub(/^[ \t]+|[ \t\r\n]+$/, "", v)
+          gsub(/^["\047]|["\047]$/, "", v)
+          print v
+          exit
+        }
+      ' "$cf" 2>/dev/null || true)"
+      if [ -n "${val:-}" ] && validate_locale "$val"; then
+        [ "$val" = "auto" ] && val="en"
+        printf '%s\n' "$val"
+        return 0
+      fi
+    fi
+  done
+  printf 'en\n'
+}
+
+DO_GET=0
+DO_LIST=0
+DO_SIGNAL=1
+TARGET=""
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: bananarchy-apply-locale [--get | --list | LOCALE] [--no-signal]
+EOF
+      exit 0
+      ;;
+    --get) DO_GET=1 ;;
+    --list) DO_LIST=1 ;;
+    --no-signal) DO_SIGNAL=0 ;;
+    -*)
+      printf 'bananarchy-apply-locale: unknown option: %s\n' "$arg" >&2
+      exit 2
+      ;;
+    *) TARGET="$arg" ;;
+  esac
+done
+
+EFF_HOME="$(resolve_home)"
+if [ "$DO_LIST" = "1" ]; then
+  list_locales
+  exit 0
+fi
+if [ "$DO_GET" = "1" ] || [ -z "$TARGET" ]; then
+  read_active_locale "$EFF_HOME"
+  exit 0
+fi
+
+[ "$TARGET" = "auto" ] && TARGET="en"
+if ! validate_locale "$TARGET"; then
+  printf 'bananarchy-apply-locale: invalid locale code: %s\n' "$TARGET" >&2
+  exit 2
+fi
+
+LANG_VAL="$(map_locale_to_lang "$TARGET")"
+CONF_DIR="$EFF_HOME/.config/bananarchy"
+mkdir -p "$CONF_DIR"
+
+TMP_CONF="$CONF_DIR/.locale.conf.tmp.$$"
+printf 'locale=%s\n' "$TARGET" > "$TMP_CONF"
+chmod 0644 "$TMP_CONF" 2>/dev/null || true
+mv -f "$TMP_CONF" "$CONF_DIR/locale.conf"
+
+TMP_ENV="$CONF_DIR/.locale.env.tmp.$$"
+cat > "$TMP_ENV" <<EOF
+LANG=$LANG_VAL
+LC_MESSAGES=$LANG_VAL
+LC_TIME=$LANG_VAL
+LC_NUMERIC=C
+EOF
+chmod 0644 "$TMP_ENV" 2>/dev/null || true
+mv -f "$TMP_ENV" "$CONF_DIR/locale.env"
+
+if [ "$DO_SIGNAL" = "1" ]; then
+  for fifo in /tmp/dwm_plugin_*.fifo; do
+    [ -p "$fifo" ] || continue
+    timeout 0.2 sh -c 'printf "RELOAD_LOCALE\n" > "$1"' _ "$fifo" 2>/dev/null || true
+  done
+  if [ -n "${DISPLAY:-}" ] && command -v xprop >/dev/null 2>&1; then
+    xprop -root -f BANANARCHY_LOCALE 8s -set BANANARCHY_LOCALE "$TARGET" 2>/dev/null || true
+  fi
+  if [ -x /usr/bin/bananarchy-sync-dunst-theme ]; then
+    BANANARCHY_HOME="$EFF_HOME" /usr/bin/bananarchy-sync-dunst-theme >/dev/null 2>&1 &
+  fi
+fi
+exit 0

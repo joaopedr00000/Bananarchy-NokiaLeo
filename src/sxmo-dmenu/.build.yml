@@ -1,0 +1,15 @@
+image: alpine/edge
+packages:
+  - editorconfig-checker
+  - libxft-dev
+  - libx11-dev
+  - libxinerama-dev
+sources:
+  - https://git.sr.ht/~mil/sxmo-dmenu
+tasks:
+  - editorconfig-check: |
+      cd sxmo-dmenu
+      ec
+  - make: |
+      cd sxmo-dmenu
+      make

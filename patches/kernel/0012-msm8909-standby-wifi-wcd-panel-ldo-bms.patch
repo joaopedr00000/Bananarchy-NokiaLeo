@@ -1,0 +1,828 @@
+diff --git a/drivers/gpu/drm/tiny/panel-mipi-dbi.c b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+index f5d66cc5d..feaed79f1 100644
+--- a/drivers/gpu/drm/tiny/panel-mipi-dbi.c
++++ b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+@@ -272,6 +272,11 @@ static void panel_mipi_dbi_disable(struct drm_simple_display_pipe *pipe)
+ 	}
+ 
+ 	mipi_dbi_pipe_disable(pipe);
++
++	if (dbi->dc)
++		gpiod_set_value_cansleep(dbi->dc, 0);
++	if (dbi->reset)
++		gpiod_set_value_cansleep(dbi->reset, 0);
+ }
+ 
+ static const struct drm_simple_display_pipe_funcs panel_mipi_dbi_pipe_funcs = {
+diff --git a/drivers/mmc/host/sdhci-msm.c b/drivers/mmc/host/sdhci-msm.c
+--- a/drivers/mmc/host/sdhci-msm.c
++++ b/drivers/mmc/host/sdhci-msm.c
+@@ -1408,6 +1408,7 @@
+ 	if (IS_ERR(mmc->supply.vmmc))
+ 		return 0;
+ 
++	regulator_set_load(mmc->supply.vmmc, mmc->ios.vdd ? 200000 : 0);
+ 	return mmc_regulator_set_ocr(mmc, mmc->supply.vmmc, mmc->ios.vdd);
+ }
+ 
+@@ -1421,6 +1422,7 @@
+ 		return 0;
+ 
+ 	if (level) {
++		regulator_set_load(mmc->supply.vqmmc, 20000);
+ 		/* Set the IO voltage regulator to default voltage level */
+ 		if (msm_host->caps_0 & CORE_3_0V_SUPPORT)
+ 			ios.signal_voltage = MMC_SIGNAL_VOLTAGE_330;
+@@ -1438,6 +1440,8 @@
+ 		ret = regulator_enable(mmc->supply.vqmmc);
+ 	} else {
+ 		ret = regulator_disable(mmc->supply.vqmmc);
++		if (!ret)
++			regulator_set_load(mmc->supply.vqmmc, 0);
+ 	}
+ 
+ 	if (ret)
+@@ -2188,6 +2192,11 @@
+ 	if (ret)
+ 		return ret;
+ 
++	if (!IS_ERR(msm_host->mmc->supply.vmmc))
++		regulator_set_load(msm_host->mmc->supply.vmmc, 200000);
++	if (!IS_ERR(msm_host->mmc->supply.vqmmc))
++		regulator_set_load(msm_host->mmc->supply.vqmmc, 20000);
++
+ 	sdhci_msm_set_regulator_caps(msm_host);
+ 
+ 	return 0;
+@@ -2628,6 +2637,20 @@
+ 
+ 	msm_host->mmc->caps |= MMC_CAP_WAIT_WHILE_BUSY | MMC_CAP_NEED_RSP_BUSY;
+ 
++	/*
++	 * Enable aggressive runtime PM (power-off during idle) strictly on
++	 * removable SD slots. Never enable it on eMMC (mmc0 / 8-bit / no-sd /
++	 * HS200/HS400) because the rootfs lives on mmc0, and do not enable
++	 * MMC_CAP2_FULL_PWR_CYCLE because sdhci_set_power_noreg rejects 0x10.
++	 */
++	if (of_alias_get_id(node, "mmc") != 0 &&
++	    !(msm_host->mmc->caps & MMC_CAP_8_BIT_DATA) &&
++	    !(msm_host->mmc->caps2 & (MMC_CAP2_NO_SD |
++				      MMC_CAP2_HS200_1_8V_SDR |
++				      MMC_CAP2_HS400_1_8V))) {
++		msm_host->mmc->caps |= MMC_CAP_AGGRESSIVE_PM;
++	}
++
+ 	/* Set the timeout value to max possible */
+ 	host->max_timeout_count = 0xF;
+ 
+@@ -2673,12 +2696,13 @@
+ 	struct sdhci_host *host = platform_get_drvdata(pdev);
+ 	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+ 	struct sdhci_msm_host *msm_host = sdhci_pltfm_priv(pltfm_host);
+-	int dead = (readl_relaxed(host->ioaddr + SDHCI_INT_STATUS) ==
+-		    0xffffffff);
++	int dead;
+ 
++	pm_runtime_get_sync(&pdev->dev);
++	dead = (readl_relaxed(host->ioaddr + SDHCI_INT_STATUS) ==
++		0xffffffff);
+ 	sdhci_remove_host(host, dead);
+ 
+-	pm_runtime_get_sync(&pdev->dev);
+ 	pm_runtime_disable(&pdev->dev);
+ 	pm_runtime_put_noidle(&pdev->dev);
+ 
+@@ -2704,6 +2728,10 @@
+ 	dev_pm_opp_set_rate(dev, 0);
+ 	clk_bulk_disable_unprepare(ARRAY_SIZE(msm_host->bulk_clks),
+ 				   msm_host->bulk_clks);
++	if (!IS_ERR(host->mmc->supply.vmmc))
++		regulator_set_load(host->mmc->supply.vmmc, 2000);
++	if (!IS_ERR(host->mmc->supply.vqmmc))
++		regulator_set_load(host->mmc->supply.vqmmc, 0);
+ 
+ 	return sdhci_msm_ice_suspend(msm_host);
+ }
+@@ -2716,6 +2743,11 @@
+ 	unsigned long flags;
+ 	int ret;
+ 
++	if (!IS_ERR(host->mmc->supply.vmmc))
++		regulator_set_load(host->mmc->supply.vmmc, 200000);
++	if (!IS_ERR(host->mmc->supply.vqmmc))
++		regulator_set_load(host->mmc->supply.vqmmc, 20000);
++
+ 	ret = clk_bulk_prepare_enable(ARRAY_SIZE(msm_host->bulk_clks),
+ 				       msm_host->bulk_clks);
+ 	if (ret)
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+index 9e6853eda..6836b8eed 100644
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -46,6 +46,32 @@ static bool screen_off_offload;
+ static void wcn36xx_sync_screen_off_offload(struct wcn36xx *wcn, bool enable);
+ static void wcn36xx_exit_host_standby(struct wcn36xx *wcn, bool send_rpc);
+ 
++static void wcn36xx_offload_sync_work(struct work_struct *work)
++{
++	struct wcn36xx *wcn = container_of(work, struct wcn36xx,
++					   offload_sync_work);
++	struct wcn36xx_vif *vif_priv;
++
++	if (!READ_ONCE(screen_off_offload))
++		return;
++
++	mutex_lock(&wcn->conf_mutex);
++	if (wcn->started && READ_ONCE(screen_off_offload)) {
++		wcn->host_suspend_ind_sent = false;
++		wcn->power_params_offload = false;
++		list_for_each_entry(vif_priv, &wcn->vif_list, list)
++			vif_priv->ns_offload_active = false;
++		wcn36xx_sync_screen_off_offload(wcn, true);
++	}
++	mutex_unlock(&wcn->conf_mutex);
++}
++
++void wcn36xx_schedule_offload_sync(struct wcn36xx *wcn)
++{
++	if (READ_ONCE(screen_off_offload))
++		schedule_work(&wcn->offload_sync_work);
++}
++
+ static int wcn36xx_screen_off_offload_set(const char *val,
+ 					  const struct kernel_param *kp)
+ {
+@@ -335,6 +361,8 @@ static void wcn36xx_stop(struct ieee80211_hw *hw, bool suspend)
+ 
+ 	wcn36xx_dbg(WCN36XX_DBG_MAC, "mac stop\n");
+ 
++	cancel_work_sync(&wcn->offload_sync_work);
++
+ 	mutex_lock(&wcn->scan_lock);
+ 	if (wcn->scan_req) {
+ 		struct cfg80211_scan_info scan_info = {
+@@ -689,11 +717,65 @@ static int wcn36xx_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 	return ret;
+ }
+ 
++static bool wcn36xx_operating_rssi_healthy(struct wcn36xx *wcn)
++{
++	struct ieee80211_supported_band *sband;
++	int band, freq, i, idx = 0;
++	unsigned long flags;
++	bool found = false;
++	s8 rssi = 0;
++
++	if (!wcn->hw->conf.chandef.chan || !wcn->chan_survey)
++		return true;
++
++	band = WCN36XX_BAND(wcn);
++	freq = WCN36XX_CENTER_FREQ(wcn);
++	if (band < 0 || band >= NUM_NL80211_BANDS)
++		return true;
++
++	sband = wcn->hw->wiphy->bands[band];
++	if (!sband)
++		return true;
++
++	if (band == NL80211_BAND_5GHZ &&
++	    wcn->hw->wiphy->bands[NL80211_BAND_2GHZ])
++		idx = wcn->hw->wiphy->bands[NL80211_BAND_2GHZ]->n_channels;
++
++	for (i = 0; i < sband->n_channels; i++) {
++		if (sband->channels[i].center_freq == freq) {
++			idx += i;
++			found = true;
++			break;
++		}
++	}
++
++	if (!found)
++		return true;
++
++	spin_lock_irqsave(&wcn->survey_lock, flags);
++	rssi = wcn->chan_survey[idx].rssi;
++	spin_unlock_irqrestore(&wcn->survey_lock, flags);
++
++	return rssi == 0 || rssi >= -75;
++}
++
+ static int wcn36xx_hw_scan(struct ieee80211_hw *hw,
+ 			   struct ieee80211_vif *vif,
+ 			   struct ieee80211_scan_request *hw_req)
+ {
+ 	struct wcn36xx *wcn = hw->priv;
++	struct wcn36xx_vif *vif_priv = wcn36xx_vif_to_priv(vif);
++
++	if (READ_ONCE(screen_off_offload) && vif_priv->sta_assoc &&
++	    hw_req->req.n_channels > 1 &&
++	    wcn36xx_operating_rssi_healthy(wcn)) {
++		struct cfg80211_scan_info scan_info = {
++			.aborted = false,
++		};
++
++		ieee80211_scan_completed(wcn->hw, &scan_info);
++		return 0;
++	}
+ 
+ 	if (!wcn36xx_firmware_get_feat_caps(wcn->fw_feat_caps, SCAN_OFFLOAD)) {
+ 		/* fallback to mac80211 software scan */
+@@ -782,6 +864,7 @@ static void wcn36xx_sw_scan_complete(struct ieee80211_hw *hw,
+ 	}
+ 	wcn->sw_scan = false;
+ 	wcn->sw_scan_opchannel = 0;
++	wcn36xx_schedule_offload_sync(wcn);
+ }
+ 
+ static void wcn36xx_update_allowed_rates(struct ieee80211_sta *sta,
+@@ -1470,6 +1553,8 @@ static void wcn36xx_ipv6_addr_change(struct ieee80211_hw *hw,
+ 	read_unlock_bh(&idev->lock);
+ 
+ 	vif_priv->num_target_ipv6_addrs = idx;
++	if (vif_priv->sta_assoc)
++		wcn36xx_schedule_offload_sync(hw->priv);
+ }
+ #endif
+ 
+@@ -1783,6 +1868,7 @@ static int wcn36xx_probe(struct platform_device *pdev)
+ 	wcn->first_boot = true;
+ 	INIT_LIST_HEAD(&wcn->vif_list);
+ 	INIT_LIST_HEAD(&wcn->dev_node);
++	INIT_WORK(&wcn->offload_sync_work, wcn36xx_offload_sync_work);
+ 	mutex_init(&wcn->conf_mutex);
+ 	mutex_init(&wcn->hal_mutex);
+ 	mutex_init(&wcn->scan_lock);
+diff --git a/drivers/net/wireless/ath/wcn36xx/smd.c b/drivers/net/wireless/ath/wcn36xx/smd.c
+index a46a4e330..5383f7a4f 100644
+--- a/drivers/net/wireless/ath/wcn36xx/smd.c
++++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+@@ -2752,6 +2752,7 @@ static int wcn36xx_smd_hw_scan_ind(struct wcn36xx *wcn, void *buf, size_t len)
+ 			scan_info.aborted = true;
+ 		mutex_unlock(&wcn->scan_lock);
+ 		ieee80211_scan_completed(wcn->hw, &scan_info);
++		wcn36xx_schedule_offload_sync(wcn);
+ 		break;
+ 	case WCN36XX_HAL_SCAN_IND_STARTED:
+ 	case WCN36XX_HAL_SCAN_IND_FOREIGN_CHANNEL:
+diff --git a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+index 31348ab86..527f82ca2 100644
+--- a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
++++ b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+@@ -21,6 +21,7 @@
+ #include <linux/in6.h>
+ #include <linux/printk.h>
+ #include <linux/spinlock.h>
++#include <linux/workqueue.h>
+ #include <net/mac80211.h>
+ 
+ #include "hal.h"
+@@ -308,8 +309,11 @@ struct wcn36xx {
+ 
+ 	spinlock_t survey_lock;		/* protects chan_survey */
+ 	struct wcn36xx_chan_survey	*chan_survey;
++	struct work_struct	offload_sync_work;
+ };
+ 
++void wcn36xx_schedule_offload_sync(struct wcn36xx *wcn);
++
+ static inline bool wcn36xx_is_fw_version(struct wcn36xx *wcn,
+ 					 u8 major,
+ 					 u8 minor,
+diff --git a/drivers/power/supply/pm8916_bms_vm.c b/drivers/power/supply/pm8916_bms_vm.c
+index 2420699bc..eec73f8ab 100644
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -14,7 +14,10 @@
+ #include <linux/interrupt.h>
+ #include <linux/math64.h>
+ #include <linux/timekeeping.h>
++#include <linux/list.h>
+ #include <linux/mod_devicetable.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
+ 
+ #define PM8916_PERPH_TYPE 0x04
+ #define PM8916_BMS_VM_TYPE 0x020D
+@@ -63,8 +66,15 @@ struct pm8916_bms_vm_battery {
+ 	time64_t last_ocv_time;
+ 	unsigned int vbat_now;
+ 	unsigned int fake_ocv;
++	struct list_head node;
++	struct mutex mode_lock;
++	bool in_s3;
+ };
+ 
++static bool bms_screen_off;
++static DEFINE_MUTEX(pm8916_bms_list_lock);
++static LIST_HEAD(pm8916_bms_devices);
++
+ /* VADC raw codes outside this window are uninitialised reads (0xffff) or
+  * out-of-range samples; 16000 ~= 4.69 V, above any Li-ion VBAT. */
+ #define PM8916_BMS_VM_RAW_MIN 8000
+@@ -253,12 +263,112 @@ static irqreturn_t pm8916_bms_vm_fifo_update_done_irq(int irq, void *data)
+ 	return IRQ_HANDLED;
+ }
+ 
++static void pm8916_bms_vm_sync_mode(struct pm8916_bms_vm_battery *bat)
++{
++	int supplied, ret;
++	bool want_s3, notify = false;
++	unsigned int tmp = 0;
++
++	if (!bat->battery)
++		return;
++
++	supplied = power_supply_am_i_supplied(bat->battery);
++	if (supplied == -ENODEV)
++		supplied = 0;
++
++	mutex_lock(&bat->mode_lock);
++	want_s3 = READ_ONCE(bms_screen_off) && (supplied <= 0);
++	if (want_s3 && !bat->in_s3) {
++		ret = regmap_write(bat->regmap,
++				   bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
++		if (!ret)
++			ret = regmap_write(bat->regmap,
++					   bat->reg + PM8916_BMS_VM_MODE_CTL,
++					   PM8916_BMS_VM_MODE_FORCE_S3);
++		if (!ret)
++			bat->in_s3 = true;
++	} else if (!want_s3 && bat->in_s3) {
++		ret = regmap_bulk_read(bat->regmap,
++				       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0,
++				       &tmp, 2);
++		if (!ret) {
++			u16 raw = (u16)(tmp & 0xffff);
++
++			if (raw > PM8916_BMS_VM_RAW_MIN && raw <= PM8916_BMS_VM_RAW_MAX) {
++				unsigned int ocv_uv = pm8916_bms_vm_raw_to_uv(raw);
++
++				bat->last_ocv_time = ktime_get_seconds();
++				bat->last_ocv = ocv_uv;
++				bat->fake_ocv = ocv_uv;
++				notify = true;
++			}
++		}
++		ret = regmap_write(bat->regmap,
++				   bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
++		if (!ret)
++			ret = regmap_write(bat->regmap,
++					   bat->reg + PM8916_BMS_VM_MODE_CTL,
++					   PM8916_BMS_VM_MODE_NORMAL);
++		if (!ret)
++			bat->in_s3 = false;
++	}
++	mutex_unlock(&bat->mode_lock);
++
++	if (notify)
++		power_supply_changed(bat->battery);
++}
++
++static void pm8916_bms_vm_battery_external_power_changed(struct power_supply *psy)
++{
++	struct pm8916_bms_vm_battery *bat = power_supply_get_drvdata(psy);
++
++	pm8916_bms_vm_sync_mode(bat);
++}
++
++static int pm8916_bms_screen_off_set(const char *val,
++				     const struct kernel_param *kp)
++{
++	struct pm8916_bms_vm_battery *bat;
++	bool enable;
++	int ret;
++
++	ret = kstrtobool(val, &enable);
++	if (ret)
++		return ret;
++
++	mutex_lock(&pm8916_bms_list_lock);
++	WRITE_ONCE(bms_screen_off, enable);
++	list_for_each_entry(bat, &pm8916_bms_devices, node)
++		pm8916_bms_vm_sync_mode(bat);
++	mutex_unlock(&pm8916_bms_list_lock);
++
++	return 0;
++}
++
++static const struct kernel_param_ops pm8916_bms_screen_off_ops = {
++	.set = pm8916_bms_screen_off_set,
++	.get = param_get_bool,
++};
++module_param_cb(screen_off, &pm8916_bms_screen_off_ops, &bms_screen_off, 0644);
++MODULE_PARM_DESC(screen_off,
++		 "Put BMS-VM into S3 sleep OCV mode while panel is off and discharging");
++
++static void pm8916_bms_vm_unregister_dev(void *data)
++{
++	struct pm8916_bms_vm_battery *bat = data;
++
++	mutex_lock(&pm8916_bms_list_lock);
++	list_del_init(&bat->node);
++	mutex_unlock(&pm8916_bms_list_lock);
++}
++
+ static const struct power_supply_desc pm8916_bms_vm_battery_psy_desc = {
+ 	.name = "pm8916-bms-vm",
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+ 	.properties = pm8916_bms_vm_battery_properties,
+ 	.num_properties = ARRAY_SIZE(pm8916_bms_vm_battery_properties),
+ 	.get_property = pm8916_bms_vm_battery_get_property,
++	.external_power_changed = pm8916_bms_vm_battery_external_power_changed,
+ };
+ 
+ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+@@ -274,6 +384,12 @@ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	bat->dev = dev;
++	INIT_LIST_HEAD(&bat->node);
++	mutex_init(&bat->mode_lock);
++
++	ret = devm_add_action_or_reset(dev, pm8916_bms_vm_unregister_dev, bat);
++	if (ret)
++		return ret;
+ 
+ 	bat->regmap = dev_get_regmap(pdev->dev.parent, NULL);
+ 	if (!bat->regmap)
+@@ -353,6 +469,12 @@ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, bat);
+ 
++	mutex_lock(&pm8916_bms_list_lock);
++	list_add_tail(&bat->node, &pm8916_bms_devices);
++	if (READ_ONCE(bms_screen_off))
++		pm8916_bms_vm_sync_mode(bat);
++	mutex_unlock(&pm8916_bms_list_lock);
++
+ 	return 0;
+ 
+ comm_error:
+diff --git a/drivers/regulator/qcom_smd-regulator.c b/drivers/regulator/qcom_smd-regulator.c
+index 83bd81948..f78dd03e7 100644
+--- a/drivers/regulator/qcom_smd-regulator.c
++++ b/drivers/regulator/qcom_smd-regulator.c
+@@ -1428,7 +1428,9 @@ static int rpm_regulator_init_vreg(struct qcom_rpm_reg *vreg, struct device *dev
+ 	 * send RPM_KEY_SWEN = 0 when no consumer claims them.
+ 	 */
+ 	if (pmic_rpm_data == rpm_pm8909_regulators &&
+-	    (!strcmp(rpm_data->name, "l14") ||
++	    (!strcmp(rpm_data->name, "l1") ||
++	     !strcmp(rpm_data->name, "l4") ||
++	     !strcmp(rpm_data->name, "l14") ||
+ 	     !strcmp(rpm_data->name, "l15") ||
+ 	     !strcmp(rpm_data->name, "l18")))
+ 		vreg->is_enabled = 1;
+diff --git a/drivers/spi/spi-qup.c b/drivers/spi/spi-qup.c
+index 1a2f9cd92..d2d57149c 100644
+--- a/drivers/spi/spi-qup.c
++++ b/drivers/spi/spi-qup.c
+@@ -16,6 +16,7 @@
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_opp.h>
++#include <linux/pinctrl/consumer.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/spi/spi.h>
+ #include "internals.h"
+@@ -1227,6 +1228,7 @@ static int spi_qup_pm_suspend_runtime(struct device *device)
+ 	clk_disable_unprepare(controller->cclk);
+ 	spi_qup_vote_bw(controller, 0);
+ 	clk_disable_unprepare(controller->iclk);
++	pinctrl_pm_select_sleep_state(device);
+ 
+ 	return 0;
+ }
+@@ -1238,6 +1240,8 @@ static int spi_qup_pm_resume_runtime(struct device *device)
+ 	u32 config;
+ 	int ret;
+ 
++	pinctrl_pm_select_default_state(device);
++
+ 	ret = clk_prepare_enable(controller->iclk);
+ 	if (ret)
+ 		return ret;
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+index b0934faa7..257f78057 100644
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -5,6 +5,7 @@
+ #include <linux/err.h>
+ #include <linux/kernel.h>
+ #include <linux/delay.h>
++#include <linux/mutex.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/types.h>
+ #include <linux/of.h>
+@@ -19,6 +20,7 @@
+ 
+ #define CDC_D_REVISION1			(0xf000)
+ #define CDC_D_PERPH_SUBTYPE		(0xf005)
++#define CDC_D_INT_RT_STS		(0xf010)
+ #define CDC_D_INT_EN_SET		(0xf015)
+ #define CDC_D_INT_EN_CLR		(0xf016)
+ #define MBHC_SWITCH_INT			BIT(7)
+@@ -308,6 +310,10 @@ struct pm8916_wcd_analog_priv {
+ 	unsigned int micbias1_cap_mode;
+ 	unsigned int micbias2_cap_mode;
+ 	unsigned int micbias_mv;
++	struct mutex power_lock;
++	bool audio_active;
++	bool jack_inserted;
++	bool s2_enabled;
+ };
+ 
+ static const char *const adc2_mux_text[] = { "ZERO", "INP2", "INP3" };
+@@ -429,6 +435,66 @@ static int pm8916_wcd_analog_enable_micbias2(struct snd_soc_dapm_widget *w,
+ 
+ }
+ 
++static int pm8916_wcd_analog_update_power_locked(struct snd_soc_component *component)
++{
++	struct pm8916_wcd_analog_priv *priv = snd_soc_component_get_drvdata(component);
++	bool need_s2 = priv->audio_active || priv->jack_inserted;
++	int ret = 0;
++
++	if (need_s2 && !priv->s2_enabled) {
++		ret = regulator_enable(priv->supplies[1].consumer);
++		if (!ret) {
++			priv->s2_enabled = true;
++			usleep_range(1000, 1500);
++			snd_soc_component_write(component, CDC_A_MASTER_BIAS_CTL, 0x30);
++		} else {
++			dev_err(component->dev, "failed to enable vdd-cdc-tx-rx-cx (%d)\n", ret);
++		}
++	} else if (!need_s2 && priv->s2_enabled) {
++		snd_soc_component_update_bits(component, CDC_A_MBHC_FSM_CTL,
++					      CDC_A_MBHC_FSM_CTL_BTN_ISRC_CTRL_MASK |
++					      CDC_A_MBHC_FSM_CTL_MBHC_FSM_EN_MASK,
++					      0);
++		snd_soc_component_update_bits(component, CDC_D_CDC_DIG_CLK_CTL,
++					      DIG_CLK_CTL_D_MBHC_CLK_EN_MASK,
++					      0);
++		snd_soc_component_write(component, CDC_A_MASTER_BIAS_CTL, 0x00);
++		regulator_disable(priv->supplies[1].consumer);
++		priv->s2_enabled = false;
++	}
++
++	return ret;
++}
++
++static int pm8916_wcd_analog_set_bias_level(struct snd_soc_component *component,
++					    enum snd_soc_bias_level level)
++{
++	struct pm8916_wcd_analog_priv *priv = snd_soc_component_get_drvdata(component);
++	int ret = 0;
++
++	switch (level) {
++	case SND_SOC_BIAS_PREPARE:
++		if (snd_soc_component_get_bias_level(component) <= SND_SOC_BIAS_STANDBY) {
++			mutex_lock(&priv->power_lock);
++			priv->audio_active = true;
++			ret = pm8916_wcd_analog_update_power_locked(component);
++			mutex_unlock(&priv->power_lock);
++		}
++		break;
++	case SND_SOC_BIAS_STANDBY:
++	case SND_SOC_BIAS_OFF:
++		mutex_lock(&priv->power_lock);
++		priv->audio_active = false;
++		ret = pm8916_wcd_analog_update_power_locked(component);
++		mutex_unlock(&priv->power_lock);
++		break;
++	default:
++		break;
++	}
++
++	return ret;
++}
++
+ static int pm8916_mbhc_configure_bias(struct pm8916_wcd_analog_priv *priv,
+ 				      bool micbias2_enabled)
+ {
+@@ -436,6 +502,9 @@ static int pm8916_mbhc_configure_bias(struct pm8916_wcd_analog_priv *priv,
+ 	u32 coarse, fine, reg_val, reg_addr;
+ 	int *vrefs, i;
+ 
++	if (!priv->jack_inserted && !micbias2_enabled)
++		return 0;
++
+ 	if (!micbias2_enabled) { /* use internal 100uA Current source */
+ 		/* Enable internal 2.2k Internal Rbias Resistor */
+ 		snd_soc_component_update_bits(component, CDC_A_MICB_1_INT_RBIAS,
+@@ -728,6 +797,9 @@ static int pm8916_wcd_analog_probe(struct snd_soc_component *component)
+ 		dev_err(component->dev, "failed to enable regulators (%d)\n", err);
+ 		return err;
+ 	}
++	mutex_lock(&priv->power_lock);
++	priv->s2_enabled = true;
++	mutex_unlock(&priv->power_lock);
+ 
+ 	snd_soc_component_init_regmap(component,
+ 				  dev_get_regmap(component->dev->parent, NULL));
+@@ -752,6 +824,24 @@ static int pm8916_wcd_analog_probe(struct snd_soc_component *component)
+ 			    RST_CTL_DIG_SW_RST_N_REMOVE_RESET);
+ 
+ 	pm8916_wcd_setup_mbhc(priv);
++	usleep_range(1000, 1500);
++
++	mutex_lock(&priv->power_lock);
++	if (!priv->jack_inserted) {
++		u32 det_ctl = snd_soc_component_read(component, CDC_A_MBHC_DET_CTL_1);
++		u32 rt_sts = snd_soc_component_read(component, CDC_D_INT_RT_STS);
++
++		if (!(det_ctl & CDC_A_MBHC_DET_CTL_MECH_DET_TYPE_MASK) ||
++		    (rt_sts & MBHC_SWITCH_INT))
++			priv->jack_inserted = true;
++	}
++	if (!priv->jack_inserted && priv->mbhc_btn_enabled)
++		snd_soc_component_write(component, CDC_D_INT_EN_CLR,
++					MBHC_BUTTON_PRESS_DET | MBHC_BUTTON_RELEASE_DET);
++	err = pm8916_wcd_analog_update_power_locked(component);
++	mutex_unlock(&priv->power_lock);
++	if (err)
++		dev_warn(component->dev, "failed initial wcd power sync (%d)\n", err);
+ 
+ 	return 0;
+ }
+@@ -763,8 +853,13 @@ static void pm8916_wcd_analog_remove(struct snd_soc_component *component)
+ 	snd_soc_component_update_bits(component, CDC_D_CDC_RST_CTL,
+ 			    RST_CTL_DIG_SW_RST_N_MASK, 0);
+ 
+-	regulator_bulk_disable(ARRAY_SIZE(priv->supplies),
+-				      priv->supplies);
++	mutex_lock(&priv->power_lock);
++	if (priv->s2_enabled) {
++		regulator_disable(priv->supplies[1].consumer);
++		priv->s2_enabled = false;
++	}
++	mutex_unlock(&priv->power_lock);
++	regulator_disable(priv->supplies[0].consumer);
+ }
+ 
+ static const struct snd_soc_dapm_route pm8916_wcd_analog_audio_map[] = {
+@@ -1073,6 +1168,21 @@ static int pm8916_wcd_analog_switch_check(struct pm8916_wcd_analog_priv *priv, b
+ 	if (ins) { /* hs insertion */
+ 		bool micbias_enabled = false;
+ 
++		mutex_lock(&priv->power_lock);
++		priv->jack_inserted = true;
++		pm8916_wcd_analog_update_power_locked(component);
++		mutex_unlock(&priv->power_lock);
++
++		snd_soc_component_update_bits(component, CDC_D_CDC_DIG_CLK_CTL,
++					      DIG_CLK_CTL_D_MBHC_CLK_EN_MASK,
++					      DIG_CLK_CTL_D_MBHC_CLK_EN);
++		if (priv->mbhc_btn_enabled)
++			snd_soc_component_update_bits(component, CDC_D_INT_EN_SET,
++						      MBHC_BUTTON_PRESS_DET |
++						      MBHC_BUTTON_RELEASE_DET,
++						      MBHC_BUTTON_PRESS_DET |
++						      MBHC_BUTTON_RELEASE_DET);
++
+ 		if (snd_soc_component_read(component, CDC_A_MICB_2_EN) &
+ 				CDC_A_MICB_2_EN_ENABLE)
+ 			micbias_enabled = true;
+@@ -1096,6 +1206,14 @@ static int pm8916_wcd_analog_switch_check(struct pm8916_wcd_analog_priv *priv, b
+ 		report = 0;
+ 		priv->detect_accessory_type = true;
+ 		priv->mbhc_btn0_released = false;
++		if (priv->mbhc_btn_enabled)
++			snd_soc_component_write(component, CDC_D_INT_EN_CLR,
++						MBHC_BUTTON_PRESS_DET |
++						MBHC_BUTTON_RELEASE_DET);
++		mutex_lock(&priv->power_lock);
++		priv->jack_inserted = false;
++		pm8916_wcd_analog_update_power_locked(component);
++		mutex_unlock(&priv->power_lock);
+ 	}
+ 
+ 	return report;
+@@ -1155,13 +1273,14 @@ static const struct snd_soc_component_driver pm8916_wcd_analog = {
+ 	.probe			= pm8916_wcd_analog_probe,
+ 	.remove			= pm8916_wcd_analog_remove,
+ 	.set_jack		= pm8916_wcd_analog_set_jack,
++	.set_bias_level		= pm8916_wcd_analog_set_bias_level,
+ 	.controls		= pm8916_wcd_analog_snd_controls,
+ 	.num_controls		= ARRAY_SIZE(pm8916_wcd_analog_snd_controls),
+ 	.dapm_widgets		= pm8916_wcd_analog_dapm_widgets,
+ 	.num_dapm_widgets	= ARRAY_SIZE(pm8916_wcd_analog_dapm_widgets),
+ 	.dapm_routes		= pm8916_wcd_analog_audio_map,
+ 	.num_dapm_routes	= ARRAY_SIZE(pm8916_wcd_analog_audio_map),
+-	.idle_bias_on		= 1,
++	.idle_bias_on		= 0,
+ 	.use_pmdown_time	= 1,
+ 	.endianness		= 1,
+ };
+@@ -1230,6 +1349,8 @@ static int pm8916_wcd_analog_spmi_probe(struct platform_device *pdev)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 
++	mutex_init(&priv->power_lock);
++
+ 	ret = pm8916_wcd_analog_parse_dt(dev, priv);
+ 	if (ret < 0)
+ 		return ret;
+diff --git a/drivers/remoteproc/qcom_q6v5_mss.c b/drivers/remoteproc/qcom_q6v5_mss.c
+--- a/drivers/remoteproc/qcom_q6v5_mss.c
++++ b/drivers/remoteproc/qcom_q6v5_mss.c
+@@ -2359,12 +2359,12 @@
+ 	},
+ 	.proxy_clk_names = (char*[]){
+ 		"xo",
++		"mem",
+ 		NULL
+ 	},
+ 	.active_clk_names = (char*[]){
+ 		"iface",
+ 		"bus",
+-		"mem",
+ 		NULL
+ 	},
+ 	.proxy_pd_names = (char*[]){
+@@ -2404,12 +2404,12 @@
+ 	},
+ 	.proxy_clk_names = (char*[]){
+ 		"xo",
++		"mem",
+ 		NULL
+ 	},
+ 	.active_clk_names = (char*[]){
+ 		"iface",
+ 		"bus",
+-		"mem",
+ 		NULL
+ 	},
+ 	.proxy_pd_names = (char*[]){
+diff --git a/drivers/clk/qcom/gcc-msm8909.c b/drivers/clk/qcom/gcc-msm8909.c
+--- a/drivers/clk/qcom/gcc-msm8909.c
++++ b/drivers/clk/qcom/gcc-msm8909.c
+@@ -844,6 +844,7 @@
+ 		.parent_data = gcc_xo_gpll0_bimc_data,
+ 		.num_parents = ARRAY_SIZE(gcc_xo_gpll0_bimc_data),
+ 		.ops = &clk_rcg2_ops,
++		.flags = CLK_GET_RATE_NOCACHE,
+ 	},
+ };
+ 
+@@ -914,6 +915,7 @@
+ 		.parent_data = gcc_xo_gpll0_bimc_data,
+ 		.num_parents = ARRAY_SIZE(gcc_xo_gpll0_bimc_data),
+ 		.ops = &clk_rcg2_ops,
++		.flags = CLK_GET_RATE_NOCACHE,
+ 	},
+ };
+ 
+@@ -2151,10 +2153,8 @@
+ 		.enable_mask = BIT(0),
+ 		.hw.init = &(struct clk_init_data) {
+ 			.name = "gcc_mss_q6_bimc_axi_clk",
+-			.parent_hws = (const struct clk_hw*[]) {
+-				&bimc_ddr_clk_src.clkr.hw,
+-			},
+-			.num_parents = 1,
++			.parent_data = gcc_xo_data,
++			.num_parents = ARRAY_SIZE(gcc_xo_data),
+ 			.ops = &clk_branch2_ops,
+ 		}
+ 	}
+@@ -2716,7 +2716,22 @@
+ 
+ static int gcc_msm8909_probe(struct platform_device *pdev)
+ {
+-	return qcom_cc_probe(pdev, &gcc_msm8909_desc);
++	struct regmap *regmap;
++	int ret;
++
++	ret = qcom_cc_probe(pdev, &gcc_msm8909_desc);
++	if (ret)
++		return ret;
++
++	/*
++	 * Clear the bootloader APSS vote on bimc_pll_early (BIT(2)) so
++	 * BIMC PLL can gate when neither APSS nor MSS needs it.
++	 */
++	regmap = dev_get_regmap(&pdev->dev, NULL);
++	if (regmap)
++		regmap_update_bits(regmap, 0x45000, BIT(2), 0);
++
++	return 0;
+ }
+ 
+ static struct platform_driver gcc_msm8909_driver = {
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+--- a/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+@@ -137,6 +137,12 @@
+ 		 * 800 MHz. However, they are generated from GPLL0 which does
+ 		 * not run at exactly 800 MHz but rather 799999804 Hz.
+ 		 */
++		opp-99999975 {
++			opp-hz = /bits/ 64 <99999975>;
++			clock-latency-ns = <100000>;
++			required-opps = <&rpmpd_opp_ret>;
++			opp-supported-hw = <0xff>;
++		};
+ 		opp-199999951 {
+ 			opp-hz = /bits/ 64 <199999951>;
+ 			clock-latency-ns = <100000>;

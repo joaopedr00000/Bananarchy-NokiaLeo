@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# Nokia 2720 Flip hall-sensor lid handling (lock, blank, cover switch).
+
+description="Bananarchy flip lid handler"
+
+command="/usr/bin/bananarchy-lid"
+command_background=true
+pidfile="/run/bananarchy-lid.pid"
+
+depend() {
+  need udev
+  after udev-settle
+  before bananarchy-cover-display tinydm
+}
+
+start() {
+  if [ "$(cat /usr/share/bananarchy/lid-profile 2>/dev/null)" != "flip" ]; then
+    ebegin "Skipping flip lid handler (not a flip device)"
+    eend 0
+    return 0
+  fi
+  default_start
+}

@@ -1,0 +1,350 @@
+#!/bin/sh
+# Keep DRM DPMS and the schedutil rate limit in sync with the backlight state.
+# Invoked by the backlight udev rule (as root) and by sxmo_wm.sh display on
+# (via doas). The 2720 Flip shares one active-high PMIC MPP2 PWM backlight
+# between both panels; /run/bananarchy/cover-backlight marks cover ownership
+# ("0" = preparing GRAM with backlight dark, "1" = cover lit).
+#
+# The daemon calls this helper with "force" only on a real cover-state
+# transition. Plain udev events are idempotent and must never toggle bl_power,
+# or they create a feedback loop that flickers the active panel.
+set -u
+
+BR_PATH=/sys/class/backlight/backlight/brightness
+BL_POWER_PATH=/sys/class/backlight/backlight/bl_power
+KBD_PATH=/sys/class/leds/white:kbd_backlight/brightness
+CPU_GOV_PATH=/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
+RL_PATH=/sys/devices/system/cpu/cpufreq/schedutil/rate_limit_us
+GPU_GOV_PATH=/sys/class/devfreq/1c00000.gpu/governor
+WIFI_OFFLOAD_PATH=/sys/module/wcn36xx/parameters/screen_off_offload
+SPM_SCREEN_OFF_PATH=/sys/module/cpuidle_qcom_spm/parameters/screen_off
+SPM_RPM_SLEEP_PATH=/sys/module/cpuidle_qcom_spm/parameters/rpm_sleep
+BMS_SCREEN_OFF_PATH=/sys/module/pm8916_bms_vm/parameters/screen_off
+POWER_POLICY_SH=/usr/bin/bananarchy-power-policy.sh
+STANDBY_STATE_FILE=/run/bananarchy/display-standby-state
+AUDIO_ACTIVE_PIDFILE=/tmp/bananarchy_music_playing.pid
+ASOUND_DIR=/proc/asound
+COVER_MARKER=/run/bananarchy/cover-backlight
+FORCE_MARKER=/run/bananarchy/cover-bl-force
+STATE_CACHE=/run/bananarchy/cover-power-state
+LID_PROFILE="${BANANARCHY_LID_PROFILE:-/usr/share/bananarchy/lid-profile}"
+LID_STATE=/run/bananarchy/lid-state
+CONF=/etc/bananarchy/cover-display.conf
+RUNTIME_CONF=/run/bananarchy/cover-runtime.conf
+COVER_BL_LEVEL=14
+COVER_BL_INVERT=0
+FORCE=0
+
+[ "${1:-}" = "force" ] && FORCE=1
+
+# Nested udev events during a forced update or active flip open must not re-enter.
+if [ "$FORCE" -eq 0 ] && { [ -f "$FORCE_MARKER" ] || [ -f /run/bananarchy/lid-waking ]; }; then
+  exit 0
+fi
+
+for _cfg in "$CONF" "$RUNTIME_CONF"; do
+  if [ -r "$_cfg" ]; then
+    _level=$(awk -F= '/^[[:space:]]*kernel_backlight_level[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' "$_cfg" 2>/dev/null)
+    case "${_level:-}" in ''|*[!0-9]*) ;; *) COVER_BL_LEVEL="$_level" ;; esac
+    _invert=$(awk -F= '/^[[:space:]]*kernel_backlight_invert[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' "$_cfg" 2>/dev/null)
+    case "${_invert:-}" in 0|1) COVER_BL_INVERT="$_invert" ;; esac
+  fi
+done
+
+DPMS_PATH=
+for _dpms in /sys/class/drm/card*-*/dpms; do
+  [ -r "$_dpms" ] && DPMS_PATH="$_dpms" && break
+done
+
+[ -n "${BANANARCHY_BR_PATH:-}" ] && BR_PATH="$BANANARCHY_BR_PATH"
+[ -n "${BANANARCHY_BL_POWER_PATH:-}" ] && BL_POWER_PATH="$BANANARCHY_BL_POWER_PATH"
+[ -n "${BANANARCHY_KBD_PATH:-}" ] && KBD_PATH="$BANANARCHY_KBD_PATH"
+[ -n "${BANANARCHY_CPU_GOV_PATH:-}" ] && CPU_GOV_PATH="$BANANARCHY_CPU_GOV_PATH"
+[ -n "${BANANARCHY_RL_PATH:-}" ] && RL_PATH="$BANANARCHY_RL_PATH"
+[ -n "${BANANARCHY_GPU_GOV_PATH:-}" ] && GPU_GOV_PATH="$BANANARCHY_GPU_GOV_PATH"
+[ -n "${BANANARCHY_WIFI_OFFLOAD_PATH:-}" ] && WIFI_OFFLOAD_PATH="$BANANARCHY_WIFI_OFFLOAD_PATH"
+[ -n "${BANANARCHY_SPM_SCREEN_OFF_PATH:-}" ] && SPM_SCREEN_OFF_PATH="$BANANARCHY_SPM_SCREEN_OFF_PATH"
+[ -n "${BANANARCHY_SPM_RPM_SLEEP_PATH:-}" ] && SPM_RPM_SLEEP_PATH="$BANANARCHY_SPM_RPM_SLEEP_PATH"
+[ -n "${BANANARCHY_BMS_SCREEN_OFF_PATH:-}" ] && BMS_SCREEN_OFF_PATH="$BANANARCHY_BMS_SCREEN_OFF_PATH"
+[ -n "${BANANARCHY_POWER_POLICY_SH:-}" ] && POWER_POLICY_SH="$BANANARCHY_POWER_POLICY_SH"
+[ -n "${BANANARCHY_STANDBY_STATE_FILE:-}" ] && STANDBY_STATE_FILE="$BANANARCHY_STANDBY_STATE_FILE"
+[ -n "${BANANARCHY_LID_STATE:-}" ] && LID_STATE="$BANANARCHY_LID_STATE"
+[ -n "${BANANARCHY_COVER_MARKER:-}" ] && COVER_MARKER="$BANANARCHY_COVER_MARKER"
+[ -n "${BANANARCHY_FORCE_MARKER:-}" ] && FORCE_MARKER="$BANANARCHY_FORCE_MARKER"
+[ -n "${BANANARCHY_STATE_CACHE:-}" ] && STATE_CACHE="$BANANARCHY_STATE_CACHE"
+[ -n "${BANANARCHY_DPMS_PATH:-}" ] && DPMS_PATH="$BANANARCHY_DPMS_PATH"
+if [ -n "${BANANARCHY_CPU_GOV_PATH:-}" ]; then
+  AUDIO_ACTIVE_PIDFILE="${BANANARCHY_AUDIO_ACTIVE_PIDFILE:-}"
+  ASOUND_DIR="${BANANARCHY_ASOUND_DIR:-}"
+else
+  [ -n "${BANANARCHY_AUDIO_ACTIVE_PIDFILE:-}" ] && AUDIO_ACTIVE_PIDFILE="$BANANARCHY_AUDIO_ACTIVE_PIDFILE"
+  [ -n "${BANANARCHY_ASOUND_DIR:-}" ] && ASOUND_DIR="$BANANARCHY_ASOUND_DIR"
+fi
+
+audio_playback_active() {
+  if [ -n "$AUDIO_ACTIVE_PIDFILE" ] && [ -r "$AUDIO_ACTIVE_PIDFILE" ]; then
+    _apid=""
+    IFS= read -r _apid < "$AUDIO_ACTIVE_PIDFILE" 2>/dev/null || _apid=""
+    case "$_apid" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ "$_apid" -gt 1 ] 2>/dev/null && kill -0 "$_apid" 2>/dev/null; then
+          if [ -r "/proc/$_apid/stat" ]; then
+            _stline=""
+            IFS= read -r _stline < "/proc/$_apid/stat" 2>/dev/null || _stline=""
+            _rest="${_stline##*) }"
+            case "$_rest" in
+              Z*|X*) ;;
+              *) return 0 ;;
+            esac
+          else
+            return 0
+          fi
+        fi
+        ;;
+    esac
+  fi
+  if [ -n "$ASOUND_DIR" ] && [ -d "$ASOUND_DIR" ]; then
+    for _st in "$ASOUND_DIR"/card*/pcm*p/sub*/status; do
+      [ -r "$_st" ] || continue
+      case "$(cat "$_st" 2>/dev/null || true)" in
+        *"state: RUNNING"*|*"state: DRAINING"*) return 0 ;;
+      esac
+    done
+  fi
+  return 1
+}
+
+read_value() {
+  _path="$1"
+  _value=""
+  if [ -r "$_path" ]; then
+    IFS= read -r _value < "$_path" 2>/dev/null || [ -n "$_value" ] || _value=""
+  fi
+  printf '%s' "$_value"
+}
+
+set_if_changed() {
+  _path="$1"
+  _want="$2"
+  _cur="$(read_value "$_path")"
+  [ "$_cur" = "$_want" ] || printf '%s\n' "$_want" > "$_path" 2>/dev/null || true
+}
+
+sync_schedutil_rate_limit() {
+  _want="$1"
+  [ -w "$RL_PATH" ] && set_if_changed "$RL_PATH" "$_want"
+  for _rl in /sys/devices/system/cpu/cpufreq/policy*/schedutil/rate_limit_us; do
+    [ -w "$_rl" ] && set_if_changed "$_rl" "$_want"
+  done
+}
+
+sync_cpu_governor() {
+  _want="$1"
+  [ -w "$CPU_GOV_PATH" ] && set_if_changed "$CPU_GOV_PATH" "$_want"
+  if [ -z "${BANANARCHY_CPU_GOV_PATH:-}" ]; then
+    for _gov in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+      [ -w "$_gov" ] && set_if_changed "$_gov" "$_want"
+    done
+  fi
+}
+
+sync_standby_policy() {
+  _want="$1"
+  [ -x "$POWER_POLICY_SH" ] || return 0
+  _prev=""
+  [ -r "$STANDBY_STATE_FILE" ] && _prev="$(read_value "$STANDBY_STATE_FILE")"
+  [ "$_prev" = "$_want" ] && return 0
+  mkdir -p "$(dirname "$STANDBY_STATE_FILE")" 2>/dev/null || true
+  printf '%s\n' "$_want" > "$STANDBY_STATE_FILE" 2>/dev/null || true
+  "$POWER_POLICY_SH" "$_want" </dev/null >/dev/null 2>&1 &
+}
+
+sync_spm_screen_off() {
+  _want="$1"
+  [ -w "$SPM_SCREEN_OFF_PATH" ] || return 0
+  if [ "$_want" = "Y" ] && [ "$(read_value "$SPM_RPM_SLEEP_PATH")" = "Y" ]; then
+    set_if_changed "$SPM_SCREEN_OFF_PATH" "Y"
+  else
+    set_if_changed "$SPM_SCREEN_OFF_PATH" "N"
+  fi
+}
+
+sync_bms_screen_off() {
+  _want="$1"
+  [ -w "$BMS_SCREEN_OFF_PATH" ] || return 0
+  set_if_changed "$BMS_SCREEN_OFF_PATH" "$_want"
+}
+
+cleanup_force() {
+  rm -f "$FORCE_MARKER" 2>/dev/null || true
+}
+
+force_dpms() {
+  _want="$1"
+  _cur="$(read_value "$DPMS_PATH")"
+  [ "$_cur" = "$_want" ] && return 0
+  _mode="$(printf '%s' "$_want" | tr 'A-Z' 'a-z')"
+  DISPLAY=:0 timeout 1 xset dpms force "$_mode" >/dev/null 2>&1 || true
+}
+
+br="$(read_value "$BR_PATH")"
+case "$br" in ''|*[!0-9]*) br=1 ;; esac
+
+# Non-flip devices (e.g. nokia-argon slider) have a single panel with no cover
+# display or shared backlight: sync DRM DPMS, GPU devfreq and schedutil directly.
+if [ "$(read_value "$LID_PROFILE")" != "flip" ]; then
+  if [ "$br" -eq 0 ]; then
+    if audio_playback_active; then
+      sync_cpu_governor "schedutil"
+      sync_schedutil_rate_limit "40000"
+    else
+      sync_cpu_governor "powersave"
+    fi
+    [ -w "$GPU_GOV_PATH" ] && set_if_changed "$GPU_GOV_PATH" "powersave"
+    [ -w "$WIFI_OFFLOAD_PATH" ] && set_if_changed "$WIFI_OFFLOAD_PATH" "Y"
+    sync_bms_screen_off "Y"
+    force_dpms "Off"
+    sync_spm_screen_off "Y"
+    sync_standby_policy "screenoff"
+  else
+    sync_spm_screen_off "N"
+    sync_cpu_governor "schedutil"
+    [ -w "$GPU_GOV_PATH" ] && set_if_changed "$GPU_GOV_PATH" "simple_ondemand"
+    [ -w "$WIFI_OFFLOAD_PATH" ] && set_if_changed "$WIFI_OFFLOAD_PATH" "N"
+    sync_bms_screen_off "N"
+    force_dpms "On"
+    sync_schedutil_rate_limit "40000"
+    sync_standby_policy "screenon"
+  fi
+  exit 0
+fi
+
+blp="$(read_value "$BL_POWER_PATH")"
+lid="$(read_value "$LID_STATE")"
+HAD_MARKER=0
+marker=""
+if [ -e "$COVER_MARKER" ]; then
+  HAD_MARKER=1
+  [ -r "$COVER_MARKER" ] && marker="$(read_value "$COVER_MARKER")"
+fi
+
+if [ "$COVER_BL_INVERT" -eq 1 ]; then
+  LIT_BR=0
+else
+  LIT_BR="$COVER_BL_LEVEL"
+fi
+DARK_BR=0
+DARK_BLP=4
+
+DESIRED_BR="$br"
+DESIRED_BLP="$blp"
+DESIRED_DPMS="On"
+DESIRED_KBD=""
+DESIRED_KEY="normal"
+
+if [ "$lid" = "open" ]; then
+  rm -f "$COVER_MARKER" 2>/dev/null || true
+  if [ "$FORCE" -eq 1 ] || [ "$HAD_MARKER" -eq 1 ]; then
+    OPEN_BR="$br"
+    [ "$OPEN_BR" -gt 0 ] 2>/dev/null || OPEN_BR="$COVER_BL_LEVEL"
+    DESIRED_KEY="open:$OPEN_BR:0:On:absent:$COVER_BL_INVERT"
+    DESIRED_BR="$OPEN_BR"
+    DESIRED_BLP="0"
+    DESIRED_DPMS="On"
+  elif [ "$br" -eq 0 ]; then
+    DESIRED_BR="0"
+    DESIRED_BLP="4"
+    DESIRED_DPMS="Off"
+    DESIRED_KEY="open:0:4:Off:absent:$COVER_BL_INVERT"
+  else
+    DESIRED_BLP="0"
+    DESIRED_DPMS="On"
+    DESIRED_KEY="open:$br:0:On:absent:$COVER_BL_INVERT"
+  fi
+elif [ "$marker" = "1" ]; then
+  DESIRED_KEY="lit:$LIT_BR:0:On:1:$COVER_BL_INVERT"
+  DESIRED_BR="$LIT_BR"
+  DESIRED_BLP="0"
+  DESIRED_DPMS="On"
+  DESIRED_KBD="0"
+elif [ "$marker" = "0" ]; then
+  DESIRED_KEY="prep:$DARK_BR:$DARK_BLP:On:0:$COVER_BL_INVERT"
+  DESIRED_BR="$DARK_BR"
+  DESIRED_BLP="$DARK_BLP"
+  DESIRED_DPMS="On"
+  DESIRED_KBD="0"
+elif [ "$lid" = "closed" ]; then
+  DESIRED_KEY="dark:$DARK_BR:$DARK_BLP:Off:absent:$COVER_BL_INVERT"
+  DESIRED_BR="$DARK_BR"
+  DESIRED_BLP="$DARK_BLP"
+  DESIRED_DPMS="Off"
+  DESIRED_KBD="0"
+elif ! "${BANANARCHY_LID_GATE:-/usr/bin/bananarchy-lid-gate.sh}"; then
+  DESIRED_KEY="closed:$DARK_BR:$DARK_BLP:Off:absent:$COVER_BL_INVERT"
+  DESIRED_BR="$DARK_BR"
+  DESIRED_BLP="$DARK_BLP"
+  DESIRED_DPMS="Off"
+  DESIRED_KBD="0"
+else
+  [ "$br" -eq 0 ] && DESIRED_DPMS="Off"
+  DESIRED_KEY="normal:$br:$blp:$DESIRED_DPMS:absent:$COVER_BL_INVERT"
+fi
+
+if [ "$FORCE" -eq 1 ]; then
+  cleanup_force
+  printf '1\n' > "$FORCE_MARKER" 2>/dev/null || true
+  trap cleanup_force EXIT INT TERM HUP
+  set_if_changed "$BL_POWER_PATH" "4"
+  printf '%s\n' "$DESIRED_BR" > "$BR_PATH" 2>/dev/null || true
+  set_if_changed "$BL_POWER_PATH" "$DESIRED_BLP"
+  printf '%s\n' "$DESIRED_BR" > "$BR_PATH" 2>/dev/null || true
+else
+  set_if_changed "$BL_POWER_PATH" "$DESIRED_BLP"
+  set_if_changed "$BR_PATH" "$DESIRED_BR"
+fi
+
+[ -n "$DESIRED_KBD" ] && set_if_changed "$KBD_PATH" "$DESIRED_KBD"
+if [ "$DESIRED_DPMS" = "Off" ]; then
+  [ -w "$GPU_GOV_PATH" ] && set_if_changed "$GPU_GOV_PATH" "powersave"
+else
+  [ -w "$GPU_GOV_PATH" ] && set_if_changed "$GPU_GOV_PATH" "simple_ondemand"
+fi
+if [ "$DESIRED_DPMS" = "Off" ] || [ "$marker" = "0" ] || [ "$marker" = "1" ]; then
+  if audio_playback_active; then
+    sync_cpu_governor "schedutil"
+    sync_schedutil_rate_limit "40000"
+  else
+    sync_cpu_governor "powersave"
+  fi
+  [ -w "$WIFI_OFFLOAD_PATH" ] && set_if_changed "$WIFI_OFFLOAD_PATH" "Y"
+else
+  sync_cpu_governor "schedutil"
+  [ -w "$WIFI_OFFLOAD_PATH" ] && set_if_changed "$WIFI_OFFLOAD_PATH" "N"
+fi
+if [ "$DESIRED_DPMS" = "Off" ] && [ "$marker" != "0" ] && [ "$marker" != "1" ]; then
+  sync_bms_screen_off "Y"
+else
+  sync_bms_screen_off "N"
+fi
+if [ "$DESIRED_DPMS" != "Off" ]; then
+  sync_spm_screen_off "N"
+fi
+force_dpms "$DESIRED_DPMS"
+if [ "$DESIRED_DPMS" = "Off" ]; then
+  sync_spm_screen_off "Y"
+fi
+if [ "$DESIRED_DPMS" = "Off" ] || [ "$marker" = "0" ] || [ "$marker" = "1" ]; then
+  sync_standby_policy "screenoff"
+else
+  sync_schedutil_rate_limit "40000"
+  sync_standby_policy "screenon"
+fi
+
+if [ "$FORCE" -eq 1 ]; then
+  printf '%s\n' "$DESIRED_KEY" > "$STATE_CACHE" 2>/dev/null || true
+  cleanup_force
+  trap - EXIT INT TERM HUP
+fi
+
+exit 0

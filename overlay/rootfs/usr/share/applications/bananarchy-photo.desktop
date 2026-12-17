@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Camera
+Comment=Bananarchy rear camera photo capture
+Exec=bananarchy-photo --menu
+Icon=camera-photo
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;

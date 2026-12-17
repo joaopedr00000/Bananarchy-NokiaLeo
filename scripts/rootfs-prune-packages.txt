@@ -1,0 +1,79 @@
+# Packages that must never be present in the final armv7 image.
+# Read by scripts/prune-rootfs-packages.sh, which removes only the entries
+# actually installed in the target rootfs.
+# One package per line; lines starting with '#' and blank lines are ignored.
+# Lines starting with '!' are negative etc/apk/world constraints: apk re-adds
+# install_if packages on every transaction, so apk del alone cannot remove them.
+
+# Wayland-purpose components (Bananarchy is pure X11). wayland-libs-* are
+# shared libraries linked by GTK3/WebKitGTK and are deliberately not listed:
+# removing them would break the Webarchy browser.
+grim
+imv-wayland
+libdecor
+libwpebackend-fdo
+slurp
+sxmo-utils-wayland
+wofi
+xwayland
+
+# Rust-based top-level packages replaced by C equivalents or retired daemons.
+# The remaining Rust libraries (libglycin, librsvg, rav1e-libs, libdovi,
+# generate-kernel-cmdline, py3-cryptography) are hard dependencies of GTK3,
+# FFmpeg, mpv, boot-deploy and yt-dlp and cannot be removed without regressions.
+hkdm
+postmarketos-base-sudo-rs
+sudo-rs
+
+# Optional Rust install_if helpers with no hard reverse dependency.
+gstreamer-ptp-helper
+libheif-rav1e
+
+# Retired, unused, or superseded packages.
+clickclack
+font-twemoji
+mesa-demos
+postmarketos-artwork-wallpapers
+ttyescape
+
+# Retired on-device compiler toolchain and Janet runtime. Native code is
+# cross-compiled with scripts/build-*.sh; Yabasic FFI stays fully functional.
+gcc
+g++
+musl-dev
+make
+janet
+janet-dev
+jpm
+
+# Retired scripting runtimes and optional extensions. The core tools
+# (curl, bc, ed, rlwrap, mandoc, nano, less, frotz) and the paramount
+# runtimes (yabasic, python3, bash, tcl, luajit, gawk, jq, gojq, quickjs)
+# stay in scripts/rootfs-packages.txt.
+perl
+perl-io-socket-ssl
+tcl-lib
+tcl-tls
+sqlite-tcl
+lua5.4
+lua5.4-dev
+lua5.5
+lua5.5-dev
+sqlite
+
+# Legacy pmbootstrap-era so: world constraints. @ lines are dropped from
+# etc/apk/world entirely: they are not packages and must not be passed to apk.
+# so:libperl.so in particular pins perl and blocks its removal; the other
+# three providers (elogind-common, expect, libpulse) are hard dependencies of
+# remaining world packages and stay installed.
+@so:libelogind-shared-255.24.so
+@so:libexpect5.45.4.so
+@so:libperl.so
+@so:libpulsecommon-17.0.so
+
+# Negative world constraints for install_if packages. apk del removes these
+# constraints, so the pruner restores them and runs apk fix after every purge.
+!imv-wayland
+!gstreamer-ptp-helper
+!libheif-rav1e
+!postmarketos-base-sudo-rs

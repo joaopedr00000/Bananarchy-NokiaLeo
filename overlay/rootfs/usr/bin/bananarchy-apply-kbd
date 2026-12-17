@@ -1,0 +1,268 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Bananarchy multi-layout keypad & external keyboard configurator CLI (POSIX sh)
+set -eu
+
+resolve_home() {
+  if [ -e /tmp/bananarchy_duress_mode ]; then
+    printf '/tmp/duress_home\n'
+    return
+  fi
+  h="${BANANARCHY_HOME:-${HOME:-/home/user}}"
+  if [ -z "$h" ] || [ "$h" = "/" ] || [ "$h" = "/root" ]; then
+    [ -d /home/user ] && h="/home/user"
+  fi
+  printf '%s\n' "$h"
+}
+
+list_layouts() {
+  cat <<'EOF'
+us	English (US)	us	0
+es	Español	es	0
+de	Deutsch	de	0
+fr	Français	fr	0
+nl	Nederlands	nl	0
+pt	Português (PT)	pt	0
+br	Português (BR)	br	0
+ru	Русский	ru	0
+ua	Українська	ua	0
+zh_pinyin	简体中文 (拼音)	us	0
+ara	العربية	ara	1
+il	עברית	il	1
+ir	فارسی	ir	1
+EOF
+}
+
+normalize_layout() {
+  case "$1" in
+    en|en_US|en-US) printf 'us\n' ;;
+    es|de|fr|nl|pt|br|ru|ua|zh_pinyin|ara|il|ir|us) printf '%s\n' "$1" ;;
+    pt_PT|pt-PT) printf 'pt\n' ;;
+    pt_BR|pt-BR) printf 'br\n' ;;
+    uk|uk_UA|uk-UA) printf 'ua\n' ;;
+    zh|zh_CN|zh-CN|pinyin) printf 'zh_pinyin\n' ;;
+    ar) printf 'ara\n' ;;
+    he|iw) printf 'il\n' ;;
+    fa) printf 'ir\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+layout_xkb() {
+  case "$1" in
+    zh_pinyin) printf 'us\n' ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+layout_badge() {
+  case "$1" in
+    us) printf '[abc]\n' ;;
+    es) printf '[ES:abc]\n' ;;
+    de) printf '[DE:abc]\n' ;;
+    fr) printf '[FR:abc]\n' ;;
+    nl) printf '[NL:abc]\n' ;;
+    pt) printf '[PT:abc]\n' ;;
+    br) printf '[BR:abc]\n' ;;
+    ru) printf '[RU:абв]\n' ;;
+    ua) printf '[UA:абв]\n' ;;
+    zh_pinyin) printf '[拼]\n' ;;
+    ara) printf '[ع]\n' ;;
+    il) printf '[עב]\n' ;;
+    ir) printf '[فا]\n' ;;
+    *) printf '[abc]\n' ;;
+  esac
+}
+
+EFF_HOME="$(resolve_home)"
+CONF_DIR="$EFF_HOME/.config/bananarchy"
+CONF_FILE="$CONF_DIR/keyboard.conf"
+
+CUR_LAYOUTS="us"
+CUR_ACTIVE=0
+CUR_XKB_OPTS=""
+load_conf() {
+  use_file=""
+  if [ -r "$CONF_FILE" ]; then
+    use_file="$CONF_FILE"
+  elif [ -r /etc/bananarchy/keyboard.conf ]; then
+    use_file="/etc/bananarchy/keyboard.conf"
+  fi
+  if [ -n "$use_file" ]; then
+    CUR_LAYOUTS="$(awk -F= '/^[ \t]*layouts=/{print $2; exit}' "$use_file" 2>/dev/null | tr -d '\r\n ' || true)"
+    CUR_ACTIVE="$(awk -F= '/^[ \t]*active=/{print $2; exit}' "$use_file" 2>/dev/null | tr -d '\r\n ' || true)"
+    CUR_XKB_OPTS="$(awk -F= '/^[ \t]*xkb_options=/{print $2; exit}' "$use_file" 2>/dev/null | tr -d '\r\n ' || true)"
+  fi
+  [ -n "${CUR_LAYOUTS:-}" ] || CUR_LAYOUTS="us"
+  case "${CUR_ACTIVE:-0}" in
+    ''|*[!0-9]*) CUR_ACTIVE=0 ;;
+  esac
+}
+
+get_active_layout() {
+  printf '%s\n' "$CUR_LAYOUTS" | awk -F, -v idx="$CUR_ACTIVE" '
+    {
+      n = NF
+      if (n < 1) { print "us"; exit }
+      if (idx < 0 || idx >= n) idx = 0
+      print $(idx + 1)
+    }
+  '
+}
+
+write_conf() {
+  mkdir -p "$CONF_DIR"
+  tmp="$CONF_DIR/.keyboard.conf.tmp.$$"
+  printf 'layouts=%s\nactive=%s\nxkb_options=%s\n' \
+    "$CUR_LAYOUTS" "$CUR_ACTIVE" "$CUR_XKB_OPTS" > "$tmp"
+  chmod 0644 "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$CONF_FILE"
+}
+
+signal_reload() {
+  active_lay="$(get_active_layout)"
+  xkb="$(layout_xkb "$active_lay")"
+  badge="$(layout_badge "$active_lay")"
+  rdir="${XDG_RUNTIME_DIR:-/run/user/10000}"
+  if [ -d "$rdir" ]; then
+    printf '%s\n' "$badge" > "$rdir/sxmo_t9_mode" 2>/dev/null || true
+    mkdir -p "$rdir/sxmo_status/default" 2>/dev/null || true
+    printf '%s\n' "$badge" > "$rdir/sxmo_status/default/005-input-method" 2>/dev/null || true
+    if [ -n "${DISPLAY:-}" ] && command -v sxmo_hook_statusbar.sh >/dev/null 2>&1; then
+      sxmo_hook_statusbar.sh inputmethod >/dev/null 2>&1 &
+    fi
+  fi
+  if [ -n "${DISPLAY:-}" ] && command -v setxkbmap >/dev/null 2>&1; then
+    setxkbmap "$xkb" 2>/dev/null || true
+  fi
+  for fifo in /tmp/dwm_plugin_*.fifo; do
+    [ -p "$fifo" ] || continue
+    timeout 0.2 sh -c 'printf "RELOAD_KBD\n" > "$1"' _ "$fifo" 2>/dev/null || true
+  done
+}
+
+ACTION="get"
+ARG=""
+DO_SIGNAL=1
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      cat <<'EOF'
+Usage: bananarchy-apply-kbd [--get | --list | --set ID | --toggle ID | --cycle] [--no-signal]
+EOF
+      exit 0
+      ;;
+    --get) ACTION="get" ;;
+    --list) ACTION="list" ;;
+    --cycle) ACTION="cycle" ;;
+    --set)
+      ACTION="set"
+      shift
+      [ "$#" -gt 0 ] || { printf 'bananarchy-apply-kbd: missing layout id\n' >&2; exit 2; }
+      ARG="$1"
+      ;;
+    --toggle)
+      ACTION="toggle"
+      shift
+      [ "$#" -gt 0 ] || { printf 'bananarchy-apply-kbd: missing layout id\n' >&2; exit 2; }
+      ARG="$1"
+      ;;
+    --no-signal) DO_SIGNAL=0 ;;
+    *)
+      printf 'bananarchy-apply-kbd: unknown argument: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+load_conf
+
+case "$ACTION" in
+  list)
+    list_layouts
+    exit 0
+    ;;
+  get)
+    get_active_layout
+    exit 0
+    ;;
+  set)
+    norm="$(normalize_layout "$ARG")" || {
+      printf 'bananarchy-apply-kbd: unknown layout: %s\n' "$ARG" >&2
+      exit 2
+    }
+    res="$(printf '%s\n' "$CUR_LAYOUTS" | awk -F, -v target="$norm" '
+      {
+        found = -1
+        for (i = 1; i <= NF; i++) {
+          if ($i == "") continue
+          arr[++n] = $i
+          if ($i == target) found = n - 1
+        }
+        if (found < 0) {
+          arr[++n] = target
+          found = n - 1
+        }
+        out = arr[1]
+        for (i = 2; i <= n; i++) out = out "," arr[i]
+        print out "|" found
+      }
+    ')"
+    CUR_LAYOUTS="${res%%|*}"
+    CUR_ACTIVE="${res##*|}"
+    write_conf
+    [ "$DO_SIGNAL" = "1" ] && signal_reload
+    ;;
+  toggle)
+    norm="$(normalize_layout "$ARG")" || {
+      printf 'bananarchy-apply-kbd: unknown layout: %s\n' "$ARG" >&2
+      exit 2
+    }
+    res="$(printf '%s\n' "$CUR_LAYOUTS" | awk -F, -v target="$norm" -v cur="$CUR_ACTIVE" '
+      {
+        found = 0
+        for (i = 1; i <= NF; i++) {
+          if ($i == "") continue
+          if ($i == target) { found = i; continue }
+          keep[++k] = $i
+        }
+        if (found > 0) {
+          if (k == 0) {
+            keep[++k] = target
+          }
+          if (cur >= k) cur = 0
+          out = keep[1]
+          for (i = 2; i <= k; i++) out = out "," keep[i]
+          print out "|" cur
+        } else {
+          for (i = 1; i <= NF; i++) if ($i != "") all[++m] = $i
+          all[++m] = target
+          out = all[1]
+          for (i = 2; i <= m; i++) out = out "," all[i]
+          print out "|" cur
+        }
+      }
+    ')"
+    CUR_LAYOUTS="${res%%|*}"
+    CUR_ACTIVE="${res##*|}"
+    write_conf
+    [ "$DO_SIGNAL" = "1" ] && signal_reload
+    ;;
+  cycle)
+    res="$(printf '%s\n' "$CUR_LAYOUTS" | awk -F, -v cur="$CUR_ACTIVE" '
+      {
+        n = 0
+        for (i = 1; i <= NF; i++) if ($i != "") n++
+        if (n < 2) nxt = 0
+        else nxt = (cur + 1) % n
+        print nxt
+      }
+    ')"
+    CUR_ACTIVE="$res"
+    write_conf
+    [ "$DO_SIGNAL" = "1" ] && signal_reload
+    ;;
+esac
+exit 0

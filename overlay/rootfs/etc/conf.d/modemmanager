@@ -1,0 +1,4 @@
+# /etc/conf.d/modemmanager: config file for modemmanager
+
+# Enable quick suspend/resume hooks with minimal logging to save power
+modemmanager_opts="--test-quick-suspend-resume --log-level=ERR --log-file=/dev/null"

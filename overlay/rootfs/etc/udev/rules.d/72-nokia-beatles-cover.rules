@@ -1,0 +1,6 @@
+# Let the user session drive the Nokia 2720 Flip external panel.
+# The daemon itself runs as root, but xcover and the Sxmo hooks talk to it
+# over /run/bananarchy/cover.sock (mode 0660, group user).
+SUBSYSTEM=="graphics", KERNEL=="fb1", GROUP="video", MODE="0660"
+SUBSYSTEM=="spidev", KERNEL=="spidev*", GROUP="video", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="video", MODE="0660"

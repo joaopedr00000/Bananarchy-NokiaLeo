@@ -1,0 +1,18 @@
+# XRPN Program
+# Title: Factorial Loop
+# Description: Stack X=n (integer >= 0) -> X=n!
+LBL 0
+STO 00
+1
+STO 01
+RCL 00
+X<=0?
+GTO 2
+LBL 1
+RCL 00
+STO* 01
+DSE 00
+GTO 1
+LBL 2
+RCL 01
+RTN

@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: GruvboxDark
+
+theme.name: GruvboxDark
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #282828
+theme.bgBar: #282828
+theme.bgHeader: #1d2021
+theme.bgFooter: #181a1b
+theme.bgOverlay: #141617
+theme.bgAltEven: #2e2c2b
+theme.bgAltOdd: #353230
+theme.bgInput: #1d2021
+theme.bgInputFocus: #5c3f14
+theme.bgButton: #32302f
+theme.bgSearch: #504945
+theme.bgBubbleIn: #333824
+theme.bgBubbleOut: #45341c
+theme.bgToast: #3d2e18
+
+theme.fgMain: #ebdbb2
+theme.fgBright: #fbf1c7
+theme.fgMuted: #928374
+
+theme.selBg: #b57614
+theme.selFg: #fbf1c7
+theme.accent: #fabd2f
+theme.accentAlt: #83a598
+theme.highlight: #fe8019
+theme.border: #504945
+theme.divider: #665c54
+
+theme.success: #b8bb26
+theme.info: #83a598
+theme.warning: #fe8019
+theme.danger: #fb4934
+theme.dangerBg: #9d0006
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #1d2021
+dmenu.foreground: #fbf1c7
+dmenu.selbackground: #b57614
+dmenu.selforeground: #fbf1c7
+dmenu.outbackground: #504945
+dmenu.outforeground: #fbf1c7
+dmenu.highlight: #fe8019
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #282828
+dwm.foreground: #ebdbb2
+dwm.border: #504945
+dwm.selbackground: #b57614
+dwm.selforeground: #fbf1c7
+dwm.selborder: #b57614
+dwm.normbgcolor: #282828
+dwm.normbordercolor: #504945
+dwm.normfgcolor: #ebdbb2
+dwm.selbgcolor: #b57614
+dwm.selbordercolor: #b57614
+dwm.selfgcolor: #fbf1c7
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #1d2021
+st.foreground: #ebdbb2
+st.cursorColor: #fabd2f
+
+svkbd.font: Fira Code:pixelsize=12

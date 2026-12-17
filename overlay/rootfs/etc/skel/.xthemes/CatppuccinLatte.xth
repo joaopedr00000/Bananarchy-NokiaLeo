@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: CatppuccinLatte
+
+theme.name: CatppuccinLatte
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #eff1f5
+theme.bgBar: #eff1f5
+theme.bgHeader: #e6e9ef
+theme.bgFooter: #dce0e8
+theme.bgOverlay: #d5d9e2
+theme.bgAltEven: #e9ecf1
+theme.bgAltOdd: #e2e5ec
+theme.bgInput: #ffffff
+theme.bgInputFocus: #d2d9f7
+theme.bgButton: #e4e7ee
+theme.bgSearch: #ccd0da
+theme.bgBubbleIn: #dcebd8
+theme.bgBubbleOut: #d6dcf5
+theme.bgToast: #3b4880
+
+theme.fgMain: #4c4f69
+theme.fgBright: #1e1e2e
+theme.fgMuted: #7c7f93
+
+theme.selBg: #7287fd
+theme.selFg: #ffffff
+theme.accent: #8839ef
+theme.accentAlt: #1e66f5
+theme.highlight: #df8e1d
+theme.border: #bcc0cc
+theme.divider: #9ca0b0
+
+theme.success: #40a02b
+theme.info: #04a5e5
+theme.warning: #fe640b
+theme.danger: #d20f39
+theme.dangerBg: #9e0b2b
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #e6e9ef
+dmenu.foreground: #1e1e2e
+dmenu.selbackground: #7287fd
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #ccd0da
+dmenu.outforeground: #1e1e2e
+dmenu.highlight: #df8e1d
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #eff1f5
+dwm.foreground: #4c4f69
+dwm.border: #bcc0cc
+dwm.selbackground: #7287fd
+dwm.selforeground: #ffffff
+dwm.selborder: #7287fd
+dwm.normbgcolor: #eff1f5
+dwm.normbordercolor: #bcc0cc
+dwm.normfgcolor: #4c4f69
+dwm.selbgcolor: #7287fd
+dwm.selbordercolor: #7287fd
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #e6e9ef
+st.foreground: #4c4f69
+st.cursorColor: #8839ef
+
+svkbd.font: Fira Code:pixelsize=12

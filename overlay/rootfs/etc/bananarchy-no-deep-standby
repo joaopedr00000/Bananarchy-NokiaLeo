@@ -1,0 +1,3 @@
+# Deep standby is disabled by default.  Remove this file to enable
+# suspend-to-idle after the screen has been off for 60 s.
+# See BATTERY-OPTIMIZATION-ANALYSIS.md (K1/U2).

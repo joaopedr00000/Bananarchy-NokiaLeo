@@ -1,0 +1,83 @@
+#!/bin/sh
+# Bananarchy GPS reception & coordinate detection CLI utility
+# Queries Qualcomm QDSP6 / ModemManager GNSS (gps-nmea + gps-raw + 3gpp-lac-ci).
+# The modem path is resolved by bananarchy-gps-modem.sh: "mmcli -m any" can
+# pick the wrong modem (or fail) on the dual-SIM 2720 Flip.
+set -u
+
+ACTION="${1:-status}"
+MMCLI="${BANANARCHY_MMCLI:-/usr/bin/mmcli}"
+GPS_MODEM="${BANANARCHY_GPS_MODEM:-/usr/bin/bananarchy-gps-modem.sh}"
+
+modem_path() {
+  m="$("$GPS_MODEM" path 2>/dev/null | head -n1)"
+  case "$m" in ''|*[!0-9a-zA-Z/_-]*) m=any ;; esac
+  printf '%s\n' "$m"
+}
+
+enable_gps() {
+  "$GPS_MODEM" enable >/dev/null 2>&1 || true
+}
+
+disable_gps() {
+  "$GPS_MODEM" disable >/dev/null 2>&1 || true
+}
+
+print_status() {
+  enable_gps
+  m="$(modem_path)"
+  RAW="$("$MMCLI" -m "$m" -K --location-get 2>/dev/null)"
+  if [ -z "$RAW" ]; then
+    echo "GPS Status: Modem not ready (modem=$m)"
+    "$GPS_MODEM" status 2>/dev/null || true
+    return 1
+  fi
+  MCC="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.3gpp\.mcc/{print $2}')"
+  MNC="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.3gpp\.mnc/{print $2}')"
+  TAC="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.3gpp\.tac/{print $2}')"
+  CID="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.3gpp\.cid/{print $2}')"
+  LAT="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.gps\.latitude/{print $2}')"
+  LON="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.gps\.longitude/{print $2}')"
+  ALT="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.gps\.altitude/{print $2}')"
+  UTC="$(printf '%s\n' "$RAW" | awk -F': ' '/location\.gps\.utc/{print $2}')"
+  echo "=== Bananarchy GNSS / GPS Reception Status ==="
+  echo "Modem    : $m"
+  echo "3GPP Cell : MCC=${MCC:--} MNC=${MNC:--} TAC=${TAC:--} CID=${CID:--}"
+  echo "GPS Fix   : Lat=${LAT:---} Lon=${LON:---} Alt=${ALT:---}m UTC=${UTC:---}"
+  echo "--- NMEA Sentences ---"
+  printf '%s\n' "$RAW" | awk -F': ' '/location\.gps\.nmea\.value/{print $2}'
+}
+
+case "$ACTION" in
+  enable)
+    enable_gps
+    echo "GPS enabled on $(modem_path) (2s refresh)"
+    ;;
+  disable)
+    disable_gps
+    echo "GPS disabled"
+    ;;
+  nmea)
+    enable_gps
+    "$MMCLI" -m "$(modem_path)" -K --location-get 2>/dev/null |
+      awk -F': ' '/location\.gps\.nmea\.value/{print $2}'
+    ;;
+  watch)
+    enable_gps
+    while true; do
+      clear
+      print_status
+      sleep 2
+    done
+    ;;
+  gui|open)
+    exec xgps
+    ;;
+  modem|status-detail)
+    "$GPS_MODEM" status
+    ;;
+  status|test|*)
+    print_status
+    ;;
+esac
+exit 0

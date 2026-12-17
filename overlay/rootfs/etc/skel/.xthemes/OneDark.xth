@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: OneDark
+
+theme.name: OneDark
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #282c34
+theme.bgBar: #282c34
+theme.bgHeader: #21252b
+theme.bgFooter: #1b1f24
+theme.bgOverlay: #181a1f
+theme.bgAltEven: #2c313a
+theme.bgAltOdd: #323842
+theme.bgInput: #21252b
+theme.bgInputFocus: #293d59
+theme.bgButton: #2f343e
+theme.bgSearch: #3e4451
+theme.bgBubbleIn: #28362e
+theme.bgBubbleOut: #253447
+theme.bgToast: #202f42
+
+theme.fgMain: #abb2bf
+theme.fgBright: #ffffff
+theme.fgMuted: #5c6370
+
+theme.selBg: #2c5380
+theme.selFg: #ffffff
+theme.accent: #61afef
+theme.accentAlt: #c678dd
+theme.highlight: #e5c07b
+theme.border: #3e4451
+theme.divider: #5c6370
+
+theme.success: #98c379
+theme.info: #56b6c2
+theme.warning: #d19a66
+theme.danger: #e06c75
+theme.dangerBg: #823037
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #21252b
+dmenu.foreground: #ffffff
+dmenu.selbackground: #2c5380
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #3e4451
+dmenu.outforeground: #ffffff
+dmenu.highlight: #e5c07b
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #282c34
+dwm.foreground: #abb2bf
+dwm.border: #3e4451
+dwm.selbackground: #2c5380
+dwm.selforeground: #ffffff
+dwm.selborder: #2c5380
+dwm.normbgcolor: #282c34
+dwm.normbordercolor: #3e4451
+dwm.normfgcolor: #abb2bf
+dwm.selbgcolor: #2c5380
+dwm.selbordercolor: #2c5380
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #21252b
+st.foreground: #abb2bf
+st.cursorColor: #61afef
+
+svkbd.font: Fira Code:pixelsize=12

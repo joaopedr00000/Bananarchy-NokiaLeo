@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: LinuxConsole
+
+theme.name: LinuxConsole
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #000000
+theme.bgBar: #000000
+theme.bgHeader: #000000
+theme.bgFooter: #080808
+theme.bgOverlay: #050505
+theme.bgAltEven: #0a0a0a
+theme.bgAltOdd: #121212
+theme.bgInput: #050505
+theme.bgInputFocus: #002b55
+theme.bgButton: #141414
+theme.bgSearch: #1f1f1f
+theme.bgBubbleIn: #0a240a
+theme.bgBubbleOut: #001f3f
+theme.bgToast: #001a33
+
+theme.fgMain: #aaaaaa
+theme.fgBright: #ffffff
+theme.fgMuted: #686868
+
+theme.selBg: #0055aa
+theme.selFg: #ffffff
+theme.accent: #55ff55
+theme.accentAlt: #55ffff
+theme.highlight: #ffff55
+theme.border: #333333
+theme.divider: #555555
+
+theme.success: #55ff55
+theme.info: #55ffff
+theme.warning: #ffff55
+theme.danger: #ff5555
+theme.dangerBg: #880000
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #000000
+dmenu.foreground: #ffffff
+dmenu.selbackground: #0055aa
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #1f1f1f
+dmenu.outforeground: #ffffff
+dmenu.highlight: #ffff55
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #000000
+dwm.foreground: #aaaaaa
+dwm.border: #333333
+dwm.selbackground: #0055aa
+dwm.selforeground: #ffffff
+dwm.selborder: #0055aa
+dwm.normbgcolor: #000000
+dwm.normbordercolor: #333333
+dwm.normfgcolor: #aaaaaa
+dwm.selbgcolor: #0055aa
+dwm.selbordercolor: #0055aa
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #000000
+st.foreground: #aaaaaa
+st.cursorColor: #55ff55
+
+svkbd.font: Fira Code:pixelsize=12

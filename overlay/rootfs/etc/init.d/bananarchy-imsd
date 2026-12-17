@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+description="Bananarchy event-driven IMS / VoLTE / VoWiFi / MBN daemon"
+supervisor=supervise-daemon
+command="/usr/bin/bananarchy-imsd"
+respawn_delay=3
+respawn_max=5
+retry="TERM/3/KILL/1"
+
+depend() {
+  after rmtfs msm-modem-uim-selection modemmanager networkmanager
+}

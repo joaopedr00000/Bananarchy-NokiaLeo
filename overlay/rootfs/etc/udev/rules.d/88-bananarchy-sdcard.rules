@@ -1,0 +1,4 @@
+# Bananarchy microSD card automount on insertion & cleanup on removal
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="mmcblk[1-9]p[1-9]", RUN+="/bin/sh -c '/usr/bin/sxmo_sdcard.sh automount add %k >/dev/null 2>&1 &'"
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="mmcblk[1-9]", ENV{DEVTYPE}=="disk", RUN+="/bin/sh -c 'sleep 1; /usr/bin/sxmo_sdcard.sh automount add %k >/dev/null 2>&1 &'"
+ACTION=="remove", SUBSYSTEM=="block", KERNEL=="mmcblk[1-9]*", RUN+="/bin/sh -c '/usr/bin/sxmo_sdcard.sh automount remove %k >/dev/null 2>&1 &'"

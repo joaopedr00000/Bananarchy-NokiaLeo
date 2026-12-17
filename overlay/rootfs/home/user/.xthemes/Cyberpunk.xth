@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: Cyberpunk
+
+theme.name: Cyberpunk
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #000000
+theme.bgBar: #000000
+theme.bgHeader: #000000
+theme.bgFooter: #000000
+theme.bgOverlay: #000000
+theme.bgAltEven: #050a10
+theme.bgAltOdd: #09121c
+theme.bgInput: #000000
+theme.bgInputFocus: #002b4d
+theme.bgButton: #08121e
+theme.bgSearch: #0d1f33
+theme.bgBubbleIn: #00241a
+theme.bgBubbleOut: #002240
+theme.bgToast: #001d36
+
+theme.fgMain: #e0f7ff
+theme.fgBright: #ffffff
+theme.fgMuted: #4d88a8
+
+theme.selBg: #0066cc
+theme.selFg: #ffffff
+theme.accent: #00f0ff
+theme.accentAlt: #0088ff
+theme.highlight: #fcee0a
+theme.border: #004477
+theme.divider: #006699
+
+theme.success: #00ff9f
+theme.info: #00f0ff
+theme.warning: #fcee0a
+theme.danger: #ff0055
+theme.dangerBg: #8a002e
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #000000
+dmenu.foreground: #ffffff
+dmenu.selbackground: #0066cc
+dmenu.selforeground: #ffffff
+dmenu.outbackground: #0d1f33
+dmenu.outforeground: #ffffff
+dmenu.highlight: #fcee0a
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #000000
+dwm.foreground: #e0f7ff
+dwm.border: #004477
+dwm.selbackground: #0066cc
+dwm.selforeground: #ffffff
+dwm.selborder: #0066cc
+dwm.normbgcolor: #000000
+dwm.normbordercolor: #004477
+dwm.normfgcolor: #e0f7ff
+dwm.selbgcolor: #0066cc
+dwm.selbordercolor: #0066cc
+dwm.selfgcolor: #ffffff
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #000000
+st.foreground: #e0f7ff
+st.cursorColor: #00f0ff
+
+svkbd.font: Fira Code:pixelsize=12

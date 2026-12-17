@@ -1,0 +1,72 @@
+! Space to setup configversion
+! configversion: 7bff124b2de16292fe6e7a7e5d3322ae
+! Bananarchy Unified Theme: LynxLair
+
+theme.name: LynxLair
+theme.fontFace: Fira Code
+theme.iconFontFace: DejaVuSansM Nerd Font
+theme.baseFontSize: 15
+
+theme.bgMain: #000000
+theme.bgBar: #000000
+theme.bgHeader: #000000
+theme.bgFooter: #000000
+theme.bgOverlay: #000000
+theme.bgAltEven: #080705
+theme.bgAltOdd: #121212
+theme.bgInput: #000000
+theme.bgInputFocus: #4d3008
+theme.bgButton: #121212
+theme.bgSearch: #2b1c07
+theme.bgBubbleIn: #0f211f
+theme.bgBubbleOut: #382308
+theme.bgToast: #2e1d06
+
+theme.fgMain: #efe5c0
+theme.fgBright: #fff8dc
+theme.fgMuted: #a89984
+
+theme.selBg: #9e6210
+theme.selFg: #fff8dc
+theme.accent: #e0a044
+theme.accentAlt: #ffb84d
+theme.highlight: #e3dc82
+theme.border: #5c3b0c
+theme.divider: #9e6210
+
+theme.success: #00d67d
+theme.info: #588883
+theme.warning: #e0a044
+theme.danger: #d62828
+theme.dangerBg: #5f0f1e
+
+dmenu.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+dmenu.background: #000000
+dmenu.foreground: #efe5c0
+dmenu.selbackground: #9e6210
+dmenu.selforeground: #fff8dc
+dmenu.outbackground: #4d3008
+dmenu.outforeground: #fff8dc
+dmenu.highlight: #ffb84d
+
+dwm.font: Fira Code, DejaVuSansM Nerd Font 15px
+dwm.background: #000000
+dwm.foreground: #efe5c0
+dwm.border: #5c3b0c
+dwm.selbackground: #9e6210
+dwm.selforeground: #fff8dc
+dwm.selborder: #e0a044
+dwm.normbgcolor: #000000
+dwm.normbordercolor: #5c3b0c
+dwm.normfgcolor: #efe5c0
+dwm.selbgcolor: #9e6210
+dwm.selbordercolor: #e0a044
+dwm.selfgcolor: #fff8dc
+
+st.font: Fira Code:pixelsize=18:style=Regular:antialias=true:autohint=true
+st.termname: xterm-256color
+st.background: #000000
+st.foreground: #efe5c0
+st.cursorColor: #e0a044
+
+svkbd.font: Fira Code:pixelsize=12

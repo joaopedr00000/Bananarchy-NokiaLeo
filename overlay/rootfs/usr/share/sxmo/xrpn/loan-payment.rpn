@@ -1,0 +1,34 @@
+# XRPN Program
+# Title: Monthly Loan Payment
+# Description: Stack Z=principal Y=rate% X=months -> X=payment
+LBL 0
+STO 02
+RDN
+1200
+/
+STO 01
+RDN
+STO 00
+RCL 01
+X=0?
+GTO 1
+1
++
+RCL 02
+POW
+STO 03
+1
+-
+RCL 00
+RCL 01
+*
+RCL 03
+*
+SWAP
+/
+RTN
+LBL 1
+RCL 00
+RCL 02
+/
+RTN

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Bananarchy Spin
+Description=Bananarchy Linux boot splash with rotating banana circle
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pmos-spin
+ScriptFile=/usr/share/plymouth/themes/pmos-spin/pmos-spin.script

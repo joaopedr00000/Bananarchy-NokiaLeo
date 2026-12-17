@@ -1,0 +1,6 @@
+# Bananarchy: pin the PAM-enabled sshd binary explicitly. The stock init
+# script picks /usr/sbin/sshd.pam only when its "sshd -G | grep UsePAM yes"
+# probe succeeds; if that probe is skipped (e.g. a service manager invoking
+# sshd directly) the default /usr/sbin/sshd is used and it *rejects* the
+# postmarketOS "UsePAM yes" drop-in as an unsupported option.
+SSHD_BINARY="/usr/sbin/sshd.pam"

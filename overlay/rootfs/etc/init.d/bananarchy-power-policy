@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+name="Bananarchy power policy"
+description="Apply Wi-Fi, modem DRX and DSDS runtime power policy"
+
+depend() {
+  need rmtfs
+  after modemmanager msm-modem-uim-selection msm8909-modem-wwan-port
+}
+
+start() {
+  ebegin "Applying Bananarchy power policy"
+  /usr/bin/bananarchy-power-policy.sh boot >/dev/null 2>&1 || true
+  eend 0
+}

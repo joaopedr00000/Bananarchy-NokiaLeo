@@ -1,0 +1,5 @@
+# <file system> <mount point> <type> <options> <dump> <pass>
+UUID=a1b2c3d4-8110-4000-8000-000000000002 / ext4 defaults 0 0
+UUID=a1b2c3d4-8110-4000-8000-000000000001 /boot ext2 nodev,nosuid,noexec 0 0
+# U12: keep /tmp in RAM instead of writing to the eMMC rootfs.
+tmpfs /tmp tmpfs rw,nosuid,nodev,size=64m 0 0

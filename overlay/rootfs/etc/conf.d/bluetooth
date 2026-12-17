@@ -1,0 +1,5 @@
+supervisor=supervise-daemon
+# Keep Experimental=true in main.conf for Device1.PreferredBearer, while excluding
+# unused/broken experimental audio, telephony, MIDI, and NFC plugins.
+command_args="--noplugin=hfp,bap,bass,mcp,vcp,micp,csip,ccp,tmap,gmap,asha,midi,neard"
+retry="TERM/3/KILL/1"

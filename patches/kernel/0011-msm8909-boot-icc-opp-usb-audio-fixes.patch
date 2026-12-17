@@ -1,0 +1,204 @@
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts b/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts
+index aa8013376..89183f941 100644
+--- a/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts
++++ b/arch/arm/boot/dts/qcom/qcom-msm8905-nokia-argon.dts
+@@ -305,6 +305,7 @@ cpu {
+ 
+ 	dai-link-multimedia3 {
+ 		link-name = "MultiMedia3";
++		status = "disabled";
+ 		cpu {
+ 			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>;
+ 		};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi
+index 58c23eb54..3ea1efae6 100644
+--- a/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909-nokia-leo-common.dtsi
+@@ -267,6 +267,7 @@ cpu {
+ 
+ 	dai-link-multimedia3 {
+ 		link-name = "MultiMedia3";
++		status = "disabled";
+ 		cpu {
+ 			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>;
+ 		};
+diff --git a/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+index 52bbf7aed..af87a9a92 100644
+--- a/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
++++ b/arch/arm/boot/dts/qcom/qcom-msm8909.dtsi
+@@ -139,42 +139,50 @@ cpu_opp_table: cpu-opp-table {
+ 		 */
+ 		opp-199999951 {
+ 			opp-hz = /bits/ 64 <199999951>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_ret>;
+ 			opp-supported-hw = <0xff>;
+ 		};
+ 		opp-399999902 {
+ 			opp-hz = /bits/ 64 <399999902>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_svs_soc>;
+ 			opp-supported-hw = <0xff>;
+ 		};
+ 		opp-533333202 {
+ 			opp-hz = /bits/ 64 <533333202>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_svs_soc>;
+ 			opp-supported-hw = <0xff>;
+ 		};
+ 		opp-799999804 {
+ 			opp-hz = /bits/ 64 <799999804>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_nom>;
+ 			opp-supported-hw = <0xff>;
+ 		};
+ 		/* Higher CPU frequencies are generated with the A7PLL */
+ 		opp-998400000 {
+ 			opp-hz = /bits/ 64 <998400000>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_nom>;
+ 			opp-supported-hw = <0x5>;
+ 		};
+ 		opp-1094400000 {
+ 			opp-hz = /bits/ 64 <1094400000>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_super_turbo>;
+ 			opp-supported-hw = <0x5>;
+ 		};
+ 		opp-1248000000 {
+ 			opp-hz = /bits/ 64 <1248000000>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_super_turbo>;
+ 			opp-supported-hw = <0x1>;
+ 		};
+ 		opp-1267200000 {
+ 			opp-hz = /bits/ 64 <1267200000>;
++			clock-latency-ns = <100000>;
+ 			required-opps = <&rpmpd_opp_super_turbo>;
+ 			opp-supported-hw = <0x1>;
+ 		};
+diff --git a/drivers/cpufreq/qcom-cpufreq-nvmem.c b/drivers/cpufreq/qcom-cpufreq-nvmem.c
+index 703308fb8..cecbd1e61 100644
+--- a/drivers/cpufreq/qcom-cpufreq-nvmem.c
++++ b/drivers/cpufreq/qcom-cpufreq-nvmem.c
+@@ -531,7 +531,7 @@ static int qcom_cpufreq_probe(struct platform_device *pdev)
+ 			drv->cpus[cpu].opp_token = dev_pm_opp_set_config(cpu_dev, &config);
+ 			if (drv->cpus[cpu].opp_token < 0) {
+ 				ret = drv->cpus[cpu].opp_token;
+-				dev_err(cpu_dev, "Failed to set OPP config\n");
++				dev_err_probe(cpu_dev, ret, "Failed to set OPP config\n");
+ 				goto free_opp;
+ 			}
+ 		}
+diff --git a/drivers/interconnect/qcom/msm8909.c b/drivers/interconnect/qcom/msm8909.c
+index cebbab357..059c3c8d1 100644
+--- a/drivers/interconnect/qcom/msm8909.c
++++ b/drivers/interconnect/qcom/msm8909.c
+@@ -237,6 +237,8 @@ static struct qcom_icc_node mas_spdm = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = 50,
+ 	.slv_rpm_id = -1,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ 	.num_links = ARRAY_SIZE(mas_spdm_links),
+ 	.links = mas_spdm_links,
+ };
+@@ -251,6 +253,8 @@ static struct qcom_icc_node mas_dehr = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = 48,
+ 	.slv_rpm_id = -1,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ 	.num_links = ARRAY_SIZE(mas_dehr_links),
+ 	.links = mas_dehr_links,
+ };
+@@ -931,6 +935,8 @@ static struct qcom_icc_node slv_spdm = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+ 	.slv_rpm_id = 60,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ };
+ 
+ static struct qcom_icc_node slv_sdcc_2 = {
+@@ -955,6 +961,8 @@ static struct qcom_icc_node slv_dehr_cfg = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+ 	.slv_rpm_id = 61,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ };
+ 
+ static struct qcom_icc_node slv_snoc_cfg = {
+@@ -971,6 +979,8 @@ static struct qcom_icc_node slv_qdss_cfg = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+ 	.slv_rpm_id = 63,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ };
+ 
+ static struct qcom_icc_node slv_usb_phy = {
+@@ -1035,6 +1045,8 @@ static struct qcom_icc_node slv_imem_cfg = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+ 	.slv_rpm_id = 54,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ };
+ 
+ static struct qcom_icc_node slv_bimc_cfg = {
+@@ -1043,6 +1055,8 @@ static struct qcom_icc_node slv_bimc_cfg = {
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+ 	.slv_rpm_id = 56,
++	.qos.ap_owned = true,
++	.qos.qos_mode = NOC_QOS_MODE_INVALID,
+ };
+ 
+ static struct qcom_icc_node slv_pmic_arb = {
+diff --git a/drivers/phy/qualcomm/phy-qcom-usb-hs.c b/drivers/phy/qualcomm/phy-qcom-usb-hs.c
+index 98a18987f..69e70d6d0 100644
+--- a/drivers/phy/qualcomm/phy-qcom-usb-hs.c
++++ b/drivers/phy/qualcomm/phy-qcom-usb-hs.c
+@@ -128,8 +128,11 @@ static int qcom_usb_hs_phy_power_on(struct phy *phy)
+ 	if (ret)
+ 		goto err_1p8;
+ 
+-	ret = regulator_set_voltage_triplet(uphy->v3p3, 3050000, 3300000,
+-					    3300000);
++	if (regulator_is_supported_voltage(uphy->v3p3, 3300000, 3300000) > 0)
++		ret = regulator_set_voltage_triplet(uphy->v3p3, 3050000,
++						    3300000, 3300000);
++	else
++		ret = regulator_set_voltage(uphy->v3p3, 3050000, 3300000);
+ 	if (ret)
+ 		goto err_3p3;
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
+index 06a802f9d..ed03435de 100644
+--- a/sound/soc/qcom/qdsp6/q6asm.c
++++ b/sound/soc/qcom/qdsp6/q6asm.c
+@@ -644,6 +644,7 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 		case ASM_DATA_CMD_MEDIA_FMT_UPDATE_V2:
+ 		case ASM_DATA_CMD_REMOVE_INITIAL_SILENCE:
+ 		case ASM_DATA_CMD_REMOVE_TRAILING_SILENCE:
++		case ASM_DATA_CMD_EOS:
+ 			if (result->status != 0) {
+ 				dev_err(ac->dev,
+ 					"cmd = 0x%x returned error = 0x%x\n",
+@@ -654,6 +655,14 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 				goto done;
+ 			}
+ 			break;
++		case ASM_DATA_CMD_WRITE_V2:
++		case ASM_DATA_CMD_READ_V2:
++			if (result->status != 0)
++				dev_dbg(ac->dev,
++					"cmd = 0x%x returned status = 0x%x\n",
++					result->opcode, result->status);
++			ret = 0;
++			goto done;
+ 		default:
+ 			dev_err(ac->dev, "command[0x%x] not expecting rsp\n",
+ 				result->opcode);

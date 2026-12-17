@@ -1,0 +1,1 @@
+KERNEL=="q6voice_pcm", GROUP="audio", MODE="0660"

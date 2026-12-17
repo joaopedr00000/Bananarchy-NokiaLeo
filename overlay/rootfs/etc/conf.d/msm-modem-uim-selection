@@ -1,0 +1,3 @@
+# Maximum time to wait for SIM card to appear after starting the modem.
+sim_wait_time=8
+preferred_sim_slot=1

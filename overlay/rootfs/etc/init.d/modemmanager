@@ -1,0 +1,25 @@
+#!/sbin/openrc-run
+
+supervisor=supervise-daemon
+command=/usr/sbin/ModemManager
+command_args="${modemmanager_opts}"
+
+description="ModemManager Daemon"
+
+depend() {
+  need dbus
+  use polkit
+  after msm8909-modem-wwan-port
+  after msm-modem-uim-selection
+}
+
+start_pre() {
+  killall -q ModemManager 2>/dev/null || true
+  if [ -r /usr/lib/libmm-wds-bind.so ]; then
+    export LD_PRELOAD="/usr/lib/libmm-wds-bind.so${LD_PRELOAD:+:$LD_PRELOAD}"
+  fi
+}
+
+stop_post() {
+  killall -q ModemManager 2>/dev/null || true
+}

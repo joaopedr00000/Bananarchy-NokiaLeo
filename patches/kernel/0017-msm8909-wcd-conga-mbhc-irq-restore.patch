@@ -1,0 +1,178 @@
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -21,6 +21,12 @@
+ #define CDC_D_REVISION1			(0xf000)
+ #define CDC_D_PERPH_SUBTYPE		(0xf005)
+ #define CDC_D_INT_RT_STS		(0xf010)
++#define CDC_D_INT_SET_TYPE		(0xf011)
++#define CDC_D_INT_POLARITY_HIGH		(0xf012)
++#define CDC_D_INT_POLARITY_LOW		(0xf013)
++#define CDC_D_INT_LATCHED_CLR		(0xf014)
++#define CDC_D_INT_MID_SEL		(0xf01A)
++#define CDC_D_INT_PRIORITY		(0xf01B)
+ #define CDC_D_INT_EN_SET		(0xf015)
+ #define CDC_D_INT_EN_CLR		(0xf016)
+ #define MBHC_SWITCH_INT			BIT(7)
+@@ -617,11 +623,11 @@
+ 	u32 plug_type = 0;
+ 	u32 int_en_mask = 0;
+ 
+-	snd_soc_component_write(component, CDC_A_MBHC_DET_CTL_1,
+-		      CDC_A_MBHC_DET_CTL_L_DET_EN |
+-		      CDC_A_MBHC_DET_CTL_MECH_DET_TYPE_INSERTION |
+-		      CDC_A_MBHC_DET_CTL_MIC_CLAMP_CTL_AUTO |
+-		      CDC_A_MBHC_DET_CTL_MBHC_BIAS_EN);
++	/* enable MBHC debounce clock and master bias before arming comparator */
++	snd_soc_component_update_bits(component, CDC_D_CDC_DIG_CLK_CTL,
++			    DIG_CLK_CTL_D_MBHC_CLK_EN_MASK,
++			    DIG_CLK_CTL_D_MBHC_CLK_EN);
++	snd_soc_component_write(component, CDC_A_MASTER_BIAS_CTL, 0x30);
+ 
+ 	if (wcd->hphl_jack_type_normally_open)
+ 		plug_type |= CDC_A_HPHL_PLUG_TYPE_NO;
+@@ -635,15 +641,16 @@
+ 		      plug_type |
+ 		      CDC_A_MBHC_DET_CTL_HPHL_100K_TO_GND_EN);
+ 
+-
+ 	snd_soc_component_write(component, CDC_A_MBHC_DBNC_TIMER,
+ 		      CDC_A_MBHC_DBNC_TIMER_INSREM_DBNC_T_256_MS |
+ 		      CDC_A_MBHC_DBNC_TIMER_BTN_DBNC_T_16MS);
+ 
+-	/* enable MBHC clock */
+-	snd_soc_component_update_bits(component, CDC_D_CDC_DIG_CLK_CTL,
+-			    DIG_CLK_CTL_D_MBHC_CLK_EN_MASK,
+-			    DIG_CLK_CTL_D_MBHC_CLK_EN);
++	snd_soc_component_write(component, CDC_A_MBHC_DET_CTL_1,
++		      CDC_A_MBHC_DET_CTL_L_DET_EN |
++		      CDC_A_MBHC_DET_CTL_MECH_DET_TYPE_INSERTION |
++		      CDC_A_MBHC_DET_CTL_MIC_CLAMP_CTL_AUTO |
++		      CDC_A_MBHC_DET_CTL_MBHC_BIAS_EN);
++	usleep_range(1000, 1500);
+ 
+ 	if (snd_soc_component_read(component, CDC_A_MICB_2_EN) & CDC_A_MICB_2_EN_ENABLE)
+ 		micbias_enabled = true;
+@@ -655,8 +662,15 @@
+ 	if (wcd->mbhc_btn_enabled)
+ 		int_en_mask |= MBHC_BUTTON_PRESS_DET | MBHC_BUTTON_RELEASE_DET;
+ 
+-	snd_soc_component_update_bits(component, CDC_D_INT_EN_CLR, int_en_mask, 0);
+-	snd_soc_component_update_bits(component, CDC_D_INT_EN_SET, int_en_mask, int_en_mask);
++	/* Ensure dual-edge trigger polarity, clear reset latches, then unmask */
++	snd_soc_component_update_bits(component, CDC_D_INT_SET_TYPE,
++				      int_en_mask, int_en_mask);
++	snd_soc_component_update_bits(component, CDC_D_INT_POLARITY_HIGH,
++				      int_en_mask, int_en_mask);
++	snd_soc_component_update_bits(component, CDC_D_INT_POLARITY_LOW,
++				      int_en_mask, int_en_mask);
++	snd_soc_component_write(component, CDC_D_INT_LATCHED_CLR, int_en_mask);
++	snd_soc_component_write(component, CDC_D_INT_EN_SET, int_en_mask);
+ 	wcd->mbhc_btn0_released = false;
+ 	wcd->detect_accessory_type = true;
+ }
+@@ -1040,12 +1054,15 @@
+ 	{CDC_D_PERPH_RESET_CTL3, 0x0F},
+ 	{CDC_A_SEC_ACCESS, 0xA5},
+ 	{CDC_A_PERPH_RESET_CTL3, 0x0F},
++	{CDC_A_SEC_ACCESS, 0xA5},
++	{CDC_A_PERPH_SUBTYPE, CDC_A_PERPH_SUBTYPE_CAJON},
+ 	{CDC_A_TX_1_2_OPAMP_BIAS, 0x4C},
+ 	{CDC_A_NCP_FBCTRL, 0x28},
+ 	{CDC_A_SPKR_DRV_CTL, 0x69},
+ 	{CDC_A_SPKR_DRV_DBG, 0x01},
+ 	{CDC_A_SPKR_DAC_CTL, 0x03},
+ 	{CDC_A_SPKR_OCP_CTL, 0xE1},
++	{CDC_D_CDC_RST_CTL, RST_CTL_DIG_SW_RST_N_REMOVE_RESET},
+ 	{CDC_A_MASTER_BIAS_CTL, 0x30},
+ };
+ 
+@@ -1090,6 +1107,9 @@
+ {
+ 	struct pm8916_wcd_analog_priv *priv = dev_get_drvdata(component->dev);
+ 	int err;
++	int d_int_type, d_int_hi, d_int_lo, d_int_mid, d_int_prio, d_int_en;
++	int a_int_type, a_int_hi, a_int_lo, a_int_mid, a_int_prio, a_int_en;
++	u8 d_mid, d_prio, a_mid, a_prio;
+ 
+ 	err = regulator_bulk_enable(ARRAY_SIZE(priv->supplies), priv->supplies);
+ 	if (err != 0) {
+@@ -1114,6 +1134,23 @@
+ 		 priv->pmic_rev, priv->codec_version,
+ 		 priv->is_conga ? " (CONGA)" : (priv->is_cajon ? " (CAJON)" : ""));
+ 
++	/*
++	 * spmi_probe() requested IRQs via spmi-pmic-arb before ASoC probe.
++	 * Preserve QPNPINT trigger/routing/enable registers across PERPH_RESET_CTL4.
++	 */
++	d_int_type = snd_soc_component_read(component, CDC_D_INT_SET_TYPE);
++	d_int_hi = snd_soc_component_read(component, CDC_D_INT_POLARITY_HIGH);
++	d_int_lo = snd_soc_component_read(component, CDC_D_INT_POLARITY_LOW);
++	d_int_mid = snd_soc_component_read(component, CDC_D_INT_MID_SEL);
++	d_int_prio = snd_soc_component_read(component, CDC_D_INT_PRIORITY);
++	d_int_en = snd_soc_component_read(component, CDC_D_INT_EN_SET);
++	a_int_type = snd_soc_component_read(component, CDC_A_INT_SET_TYPE);
++	a_int_hi = snd_soc_component_read(component, CDC_A_INT_POLARITY_HIGH);
++	a_int_lo = snd_soc_component_read(component, CDC_A_INT_POLARITY_LOW);
++	a_int_mid = snd_soc_component_read(component, CDC_A_INT_MID_SEL);
++	a_int_prio = snd_soc_component_read(component, CDC_A_INT_PRIORITY);
++	a_int_en = snd_soc_component_read(component, CDC_A_INT_EN_SET);
++
+ 	snd_soc_component_write(component, CDC_D_SEC_ACCESS, 0xA5);
+ 	snd_soc_component_write(component, CDC_D_PERPH_RESET_CTL4, 0x01);
+ 	snd_soc_component_write(component, CDC_A_SEC_ACCESS, 0xA5);
+@@ -1125,6 +1162,33 @@
+ 	snd_soc_component_write(component, CDC_A_PERPH_RESET_CTL4, 0x00);
+ 	usleep_range(500, 1000);
+ 
++	if (d_int_type >= 0)
++		snd_soc_component_write(component, CDC_D_INT_SET_TYPE, d_int_type);
++	if (d_int_hi >= 0)
++		snd_soc_component_write(component, CDC_D_INT_POLARITY_HIGH, d_int_hi);
++	if (d_int_lo >= 0)
++		snd_soc_component_write(component, CDC_D_INT_POLARITY_LOW, d_int_lo);
++	d_mid = d_int_mid >= 0 ? (u8)d_int_mid : 0;
++	d_prio = d_int_prio >= 0 ? (u8)d_int_prio : 0;
++	snd_soc_component_write(component, CDC_D_INT_MID_SEL, d_mid);
++	snd_soc_component_write(component, CDC_D_INT_PRIORITY, d_prio);
++	snd_soc_component_write(component, CDC_D_INT_LATCHED_CLR, 0xFF);
++	if (d_int_en > 0)
++		snd_soc_component_write(component, CDC_D_INT_EN_SET, d_int_en);
++	if (a_int_type >= 0)
++		snd_soc_component_write(component, CDC_A_INT_SET_TYPE, a_int_type);
++	if (a_int_hi >= 0)
++		snd_soc_component_write(component, CDC_A_INT_POLARITY_HIGH, a_int_hi);
++	if (a_int_lo >= 0)
++		snd_soc_component_write(component, CDC_A_INT_POLARITY_LOW, a_int_lo);
++	a_mid = a_int_mid >= 0 ? (u8)a_int_mid : 0;
++	a_prio = a_int_prio >= 0 ? (u8)a_int_prio : 0;
++	snd_soc_component_write(component, CDC_A_INT_MID_SEL, a_mid);
++	snd_soc_component_write(component, CDC_A_INT_PRIORITY, a_prio);
++	snd_soc_component_write(component, CDC_A_INT_LATCHED_CLR, 0xFF);
++	if (a_int_en > 0)
++		snd_soc_component_write(component, CDC_A_INT_EN_SET, a_int_en);
++
+ 	pm8916_wcd_analog_apply_defaults(component, false);
+ 
+ 	priv->component = component;
+@@ -1541,12 +1605,14 @@
+ 		if (priv->mbhc_btn0_released ||
+ 		    (rt_sts >= 0 && !(rt_sts & MBHC_BUTTON_PRESS_DET))) {
+ 			report = SND_JACK_HEADSET;
+-			if (priv->mbhc_btn_enabled)
+-				snd_soc_component_update_bits(component, CDC_D_INT_EN_SET,
+-							      MBHC_BUTTON_PRESS_DET |
+-							      MBHC_BUTTON_RELEASE_DET,
+-							      MBHC_BUTTON_PRESS_DET |
+-							      MBHC_BUTTON_RELEASE_DET);
++			if (priv->mbhc_btn_enabled) {
++				snd_soc_component_write(component, CDC_D_INT_LATCHED_CLR,
++							MBHC_BUTTON_PRESS_DET |
++							MBHC_BUTTON_RELEASE_DET);
++				snd_soc_component_write(component, CDC_D_INT_EN_SET,
++							MBHC_BUTTON_PRESS_DET |
++							MBHC_BUTTON_RELEASE_DET);
++			}
+ 		} else {
+ 			report = SND_JACK_HEADPHONE;
+ 			pm8916_mbhc_disable_btn_bias(component);

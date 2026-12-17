@@ -1,0 +1,14 @@
+# /etc/inittab
+
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+
+# Keep a single console getty on tty1
+tty1::respawn:/sbin/getty 38400 tty1
+
+# Stuff to do for the 3-finger salute
+::ctrlaltdel:/sbin/reboot
+
+# Stuff to do before rebooting
+::shutdown:/bin/sh -c 'timeout 8 /sbin/openrc shutdown || true'

@@ -1,0 +1,7 @@
+[Unit]
+Description=fcitx5 input support
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bananarchy-fcitx5.sh
+Restart=always

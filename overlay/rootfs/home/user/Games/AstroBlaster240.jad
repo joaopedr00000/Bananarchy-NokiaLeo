@@ -1,0 +1,10 @@
+MIDlet-Name: Astro Blaster 240
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: Bananarchy
+MIDlet-Description: 240x320 MIDP 2.0 GameCanvas vertical space shooter with RMS & MMAPI
+MIDlet-Icon: /icon.png
+MIDlet-1: Astro Blaster 240, /icon.png, AstroMIDlet
+MIDlet-Jar-URL: AstroBlaster240.jar
+MIDlet-Jar-Size: 3673
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1

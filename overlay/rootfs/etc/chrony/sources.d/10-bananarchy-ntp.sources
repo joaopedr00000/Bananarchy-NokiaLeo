@@ -1,0 +1,2 @@
+pool pool.ntp.org iburst offline minpoll 12 maxpoll 16
+pool time.cloudflare.com iburst offline minpoll 12 maxpoll 16

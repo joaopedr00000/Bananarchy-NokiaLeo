@@ -1,0 +1,9 @@
+============================================================
+ BANANARCHY LINUX @BANANARCHY_VERSION@ "@BANANARCHY_CODENAME@"
+ Qualcomm MSM8905 / MSM8909  *  240x320 Native Sxmo
+ T9 Input  *  QDSP6 Voice  *  SmallWeb  *  NeoUI
+------------------------------------------------------------
+ * Keypad '#' cycles T9 modes: abc / Abc / ABC / Sym / Ctl / 123
+ * Keypad '*' is Space (hold 450ms for Ctrl+ latch)
+ * Run 'bantam' for the Bantam DIY AI agent
+============================================================

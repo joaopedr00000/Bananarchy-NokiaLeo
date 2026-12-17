@@ -1,0 +1,4 @@
+#!/bin/sh
+# Publish a notification on the 2720 Flip cover display via the daemon IPC.
+set -eu
+exec /usr/bin/bananarchy-coverctl -s /run/bananarchy/cover.sock NOTIFY "$*"

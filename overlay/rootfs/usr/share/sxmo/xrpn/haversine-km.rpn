@@ -1,0 +1,42 @@
+# XRPN Program
+# Title: Haversine Distance (km)
+# Description: Stack T=lat1 Z=lon1 Y=lat2 X=lon2 -> X=km
+MODE DEG
+LBL 0
+DEG
+STO 03
+RDN
+STO 02
+RDN
+STO 01
+RDN
+STO 00
+RCL 02
+RCL 00
+-
+2
+/
+SIN
+SQ
+RCL 03
+RCL 01
+-
+2
+/
+SIN
+SQ
+RCL 00
+COS
+*
+RCL 02
+COS
+*
++
+SQRT
+ASIN
+->RAD
+2
+*
+6371.0088
+*
+RTN

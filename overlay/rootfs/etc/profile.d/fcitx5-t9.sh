@@ -1,0 +1,9 @@
+export GTK_IM_MODULE=fcitx
+export QT_IM_MODULE=fcitx
+export XMODIFIERS=@im=fcitx
+export SXMO_WM=dwm
+export SXMO_MENU=dmenu
+export SXMO_TERMINAL=st
+export DMENU_WRAP_AROUND=1
+export SXMO_DMENU_PORTRAIT_LINES=10
+export SXMO_DMENU_LANDSCAPE_LINES=8

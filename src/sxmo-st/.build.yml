@@ -1,0 +1,17 @@
+image: alpine/edge
+packages:
+  - editorconfig-checker
+  - fontconfig-dev
+  - freetype-dev
+  - libx11-dev
+  - libxext-dev
+  - libxft-dev
+sources:
+  - https://git.sr.ht/~mil/sxmo-st
+tasks:
+  - editorconfig-check: |
+      cd sxmo-st
+      ec
+  - make: |
+      cd sxmo-st
+      make
