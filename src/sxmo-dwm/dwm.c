@@ -343,6 +343,9 @@ static struct HoldKey *holdkeyroot = NULL;
 static int input_fds[MAX_INPUT_FDS];
 static int num_input_fds = 0;
 static long long last_wake_ms = 0;
+static long long leo_up_deadline = 0;
+static unsigned int leo_up_keycode = 0;
+static int leo_up_fired = 0;
 /* U1: dwm-native idle blanking.  The sxmo_idle.sh/xprintidle path races
  * with evdev input because dwm consumes key events before X sees them,
  * which made the screen turn back off immediately after a wake. */
@@ -2750,6 +2753,14 @@ wake_phone(void)
 	spawn(&oncmd);
 }
 
+static void
+leo_up_torch(void)
+{
+	if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) return;
+	const Arg torch = SHCMD("sxmo_flashtoggle.sh");
+	spawn(&torch);
+}
+
 void
 keypress(XEvent *e)
 {
@@ -2884,6 +2895,15 @@ keypress(XEvent *e)
 		return;
 	}
 
+	/* Home-screen Up: release before 2s opens quick settings; hold toggles once. */
+	if (!selmon->sel && !is_phone_locked() && CLEANMASK(ev->state) == 0 && keysym == XK_Up) {
+		if (!leo_up_keycode) {
+			leo_up_keycode = ev->keycode;
+			leo_up_deadline = dwm_now_ms() + 2000;
+			leo_up_fired = 0;
+		}
+		return;
+	}
 	if (!selmon->sel && !is_phone_locked()) {
 		if (dispatch_plugin_idle_key(keysym, ev->keycode, CLEANMASK(ev->state)))
 			return;
@@ -2937,6 +2957,24 @@ keyrelease(XEvent *e)
 		dwm_cursor_set_visible(0);
 
 	markreleased(keysym);
+	if (leo_up_keycode && ev->keycode == leo_up_keycode) {
+		/* X11 legacy autorepeat emits matching release/press pairs. */
+		if (XEventsQueued(dpy, QueuedAfterReading) > 0) {
+			XEvent next;
+			XPeekEvent(dpy, &next);
+			if (next.type == KeyPress && next.xkey.keycode == ev->keycode &&
+			    next.xkey.time == ev->time) return;
+		}
+		int valid = selmon && !selmon->sel && !is_phone_locked() && !is_screen_off();
+		if (valid && !leo_up_fired) {
+			if (dwm_now_ms() >= leo_up_deadline) leo_up_torch();
+			else if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "quick");
+		}
+		leo_up_keycode = 0;
+		leo_up_deadline = 0;
+		leo_up_fired = 0;
+		return;
+	}
 
 	if (is_phone_locked() || (dwm_now_ms() - last_wake_ms) < 350)
 		return;
@@ -3458,6 +3496,24 @@ run(void)
 			nfds++;
 		}
 		int timeout_ms = -1;
+		if (leo_up_keycode) {
+			if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) {
+				leo_up_keycode = 0; leo_up_deadline = 0; leo_up_fired = 0;
+			} else if (!leo_up_fired) {
+				long long rem = leo_up_deadline - dwm_now_ms();
+				if (rem <= 0) {
+					char km[32];
+					if (XQueryKeymap(dpy, km) && leo_up_keycode < 256 &&
+					    (km[leo_up_keycode / 8] & (1 << (leo_up_keycode % 8)))) {
+						leo_up_torch();
+						leo_up_fired = 1;
+					} else {
+						/* Release is queued; let the release handler classify it. */
+						timeout_ms = 20;
+					}
+				} else timeout_ms = (int)rem;
+			}
+		}
 		if (softkey_pending && softkey_deadline_ms > 0) {
 			long long now = dwm_now_ms();
 			int hw_down = query_softkeys_down();
@@ -3471,7 +3527,7 @@ run(void)
 				flush_pending_softkey();
 				continue;
 			} else {
-				timeout_ms = (int)rem;
+				if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
 			}
 		}
 		if (starpound_pending && starpound_deadline_ms > 0) {
