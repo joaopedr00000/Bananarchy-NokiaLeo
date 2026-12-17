@@ -296,6 +296,7 @@ def main():
   if "/sys/module/input_core/parameters/key_debounce_ms" not in ps_txt or \
      "nokia,(argon|sparkler|leo)" not in ps_txt or \
      "_kdb_ms=55" not in ps_txt or \
+     "_kdb_ms=120" not in ps_txt or \
      "_kdb_ms=150" in ps_txt or \
      "/etc/bananarchy/key-debounce.conf" not in ps_txt:
     return fail("10-power-save.start missing per-target key_debounce_ms tuning")
