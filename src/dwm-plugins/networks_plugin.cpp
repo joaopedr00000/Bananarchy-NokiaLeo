@@ -432,7 +432,7 @@ bool isWifiEnabledFast() {
       out.find("Hard blocked: yes") != std::string::npos) {
     return false;
   }
-  std::string nm = trimStr(runCaptureCmd("nmcli radio wifi 2>/dev/null"));
+  std::string nm = trimStr(runCaptureCmd("LC_ALL=C nmcli radio wifi 2>/dev/null"));
   if (nm == "disabled") return false;
   return true;
 }
@@ -2641,7 +2641,8 @@ int runNetworksApp(int argc, char** argv) {
           runCaptureCmd("nmcli device wifi connect " + shellQuote(targetAp.ssid) +
                         " >/dev/null 2>&1", &rc);
         }
-        refreshCurrentTab(false);
+        refreshCurrentTab(true);
+        if (!wifiOn && !airplaneMode) setBanner(_("Wi-Fi is OFF"));
         runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
         setBanner(rc == 0 ? trFmt(_("Connected: %s"), targetAp.ssid.c_str())
                           : std::string(_("Connection failed")));
@@ -2901,7 +2902,7 @@ int runNetworksApp(int argc, char** argv) {
         }
         setBanner(wifiOn ? _("Turning Wi-Fi OFF...") : _("Turning Wi-Fi ON..."));
         render();
-        runCaptureCmd("doas -n sxmo_wifitoggle.sh " +
+        runCaptureCmd("doas -n /usr/bin/sxmo_wifitoggle.sh " +
                       std::string(wifiOn ? "off" : "on") + " >/dev/null 2>&1");
         refreshCurrentTab(false);
         runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
@@ -3208,11 +3209,7 @@ int runNetworksApp(int argc, char** argv) {
           continue;
         }
 
-        if (isPowerKey(sym, kc)) {
-          hideWindow();
-          openPowerMenuFromPlugin(dpy);
-          continue;
-        }
+        if (isPowerKey(sym, kc) || sym == XK_F9 || sym == XK_F10 || sym == XK_F11) continue; // LEO central evdev dispatch
 
         if (sym == XF86XK_HangupPhone || sym == XK_Cancel) {
           if (modal == NetModal::ObexIncomingPrompt) {
