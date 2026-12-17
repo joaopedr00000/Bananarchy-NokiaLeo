@@ -3374,7 +3374,9 @@ int callscreen_run_main(int argc, char** argv) {
         }
 
         // Physical Red End / Power button or Escape / BackSpace in SelectSim
-        if (sym == XK_Escape || sym == XF86XK_PowerOff || kc == 124 ||
+        if (sym == XK_F10) { hideWindow(false); continue; }
+        if (sym == XK_F11 || sym == XK_F9 || sym == XF86XK_PowerOff || kc == 124) continue; // DWM raw hardware dispatch
+        if (sym == XK_Escape ||
             (callState == CallState::SelectSim && sym == XK_BackSpace)) {
           writeSoftkeySuppress(nowMs() + 350);
           if (callState == CallState::Incoming || callState == CallState::Outgoing ||
