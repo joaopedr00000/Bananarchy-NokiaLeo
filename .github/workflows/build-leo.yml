@@ -36,8 +36,10 @@ jobs:
       - name: Recheck remaining telephony regressions before expensive cross-build
         run: |
           set -euo pipefail
-          python3 scripts/test-vowifi-swu-ims.py 2>&1 | tee vowifi-regression.log
-          python3 scripts/test-blackbox-ui.py 2>&1 | tee blackbox-regression.log
+          status=0
+          python3 -u scripts/test-vowifi-swu-ims.py 2>&1 | tee vowifi-regression.log || status=1
+          python3 -u scripts/test-blackbox-ui.py 2>&1 | tee blackbox-regression.log || status=1
+          exit "$status"
       - name: Rebuild affected ARMv7 libraries and daemons
         run: |
           set -euo pipefail
