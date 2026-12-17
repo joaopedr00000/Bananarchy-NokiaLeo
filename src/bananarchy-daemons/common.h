@@ -441,6 +441,19 @@ static BA_UNUSED void ba_refresh_tz(void)
     return;
   }
 
+  /* With a copied zoneinfo file, glibc can cache the reused inode even
+   * when the pathname spelling changes. Prefer the explicit IANA name
+   * written alongside the copy, if it resolves to a zoneinfo file. */
+  if (have_lt && linklen < 0 && tf_buf[0] && tf_buf[0] != '/' &&
+      !strstr(tf_buf, "..")) {
+    char zone_path[256];
+    snprintf(zone_path, sizeof(zone_path), "/usr/share/zoneinfo/%s", tf_buf);
+    if (access(zone_path, R_OK) == 0) {
+      setenv("TZ", tf_buf, 1);
+      tzset();
+      return;
+    }
+  }
   if (have_lt) {
     char tz_val[600];
     if (lt_path[0] == '/') {
