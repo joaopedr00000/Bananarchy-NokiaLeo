@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Nokia LEO experimental flash assistant. Linux first; no automatic unlock."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import queue
@@ -16,7 +17,17 @@ FILES = (
     "bootloader/lk2nd-msm8909.img",
     "bootloader/loaders/8k.mbn",
 )
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+
+def edl_devices():
+    import usb.core
+    kwargs = {}
+    if sys.platform == "win32":
+        import libusb_package
+        backend = libusb_package.get_libusb1_backend()
+        if backend is None: raise RuntimeError("Bundled libusb backend unavailable")
+        kwargs["backend"] = backend
+    return list(usb.core.find(find_all=True, idVendor=0x05c6, idProduct=0x9008, **kwargs))
 
 def verify_bundle(root):
     root = Path(root).resolve()
@@ -50,8 +61,8 @@ class Installer:
     def __init__(self, window):
         self.window = window
         self.window.title("Bananarchy • Nokia LEO Installer")
-        self.window.geometry("780x650")
-        self.window.minsize(680, 580)
+        self.window.geometry("920x720")
+        self.window.minsize(850, 650)
         self.bundle = tk.StringVar(value=str(ROOT))
         self.destination = tk.StringVar(value=str(Path.home() / "LEO-backups"))
         self.confirm = tk.BooleanVar()
@@ -74,19 +85,22 @@ class Installer:
             entry.pack(side="left", fill="x", expand=True)
             self.inputs.append(entry)
             ttk.Button(row, text="Browse…", command=lambda v=variable: self.choose(v)).pack(side="left", padx=(6,0))
-        ttk.Label(frame, text="1. Extract the ZIP.  2. Verify files.  3. Back up stock partitions.\n4. Reconnect the SAME phone in EDL.  5. Confirm experimental flash.\nCopy personal files separately; userdata will be overwritten.", wraplength=710).pack(anchor="w", pady=8)
-        self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO), backed up my personal files,\nand understand that flashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
+        ttk.Label(frame, text="1. Verify images (required only for flash).  2. Back up eMMC including stock OS + userdata.\n3. Reconnect the SAME phone in EDL.  4. Confirm experimental flash.\nKeep personal file copies separately; backup excludes RPMB and separate boot LUNs.", wraplength=710).pack(anchor="w", pady=8)
+        self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO) and understand that\nflashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
         self.confirm_box.pack(anchor="w", pady=(0,8))
         self.inputs.append(self.confirm_box)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=8)
         self.check_btn = ttk.Button(row, text="1  Verify bundle", command=self.check)
         self.detect_btn = ttk.Button(row, text="Detect EDL", command=self.detect)
-        self.backup_btn = ttk.Button(row, text="2  Backup", command=self.start_backup)
+        self.backup_btn = ttk.Button(row, text="2  Backup OS + data", command=self.start_backup)
         self.flash_btn = ttk.Button(row, text="3  Flash (experimental)", command=self.start_flash)
         for button in (self.check_btn,self.detect_btn,self.backup_btn,self.flash_btn):
             button.pack(side="left", padx=(0,6))
-        self.status = ttk.Label(frame, text="Extract the experimental ZIP to begin.")
+        if sys.platform == "win32":
+            self.driver_btn = ttk.Button(frame, text="Install included USB driver (WinUSB)", command=self.driver)
+            self.driver_btn.pack(anchor="w", pady=4)
+        self.status = ttk.Label(frame, text="Backup works independently of the flash images.")
         self.status.pack(anchor="w", pady=(2,6))
         self.log = tk.Text(frame, wrap="word", height=15, state="disabled", font=("TkFixedFont",10))
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.log.yview)
@@ -111,9 +125,11 @@ class Installer:
         if not hasattr(self,"flash_btn"): return
         for item in self.inputs:
             item.configure(state="disabled" if self.busy else "normal")
+        if hasattr(self,"driver_btn"):
+            self.driver_btn.configure(state="disabled" if self.busy else "normal")
         for button in (self.check_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
-        self.backup_btn.configure(state="normal" if not self.busy and self.verified and self.confirm.get() else "disabled")
+        self.backup_btn.configure(state="normal" if not self.busy and self.confirm.get() and (ROOT/FILES[3]).is_file() else "disabled")
         self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and self.confirm.get() else "disabled")
 
     def append(self, text):
@@ -156,47 +172,58 @@ class Installer:
             self.refresh()
         self.window.after(80,self.poll)
 
+    def driver(self):
+        path=ROOT/"drivers"/"zadig-2.9.exe"
+        if not path.is_file():
+            messagebox.showerror("Driver missing","Included driver tool not found."); return
+        if messagebox.askyesno("Install WinUSB","Connect ONLY the Nokia in EDL. In Zadig choose the USB device with ID 05C6:9008, select WinUSB and install. Never replace a driver on another USB device. Continue?"):
+            os.startfile(str(path))
+
     def check(self):
-        self.invalidate()
+        self.verified=None
+        self.refresh()
         root=Path(self.bundle.get()).resolve()
         self.run("Verify bundle",lambda: (root, verify_bundle(root)))
 
     def detect(self):
         def task():
-            import usb.core
-            devices=list(usb.core.find(find_all=True,idVendor=0x05c6,idProduct=0x9008))
+            devices=edl_devices()
             self.events.put(("log",f"EDL 05c6:9008 devices: {len(devices)}. USB ID does NOT identify the phone model."))
             if len(devices)!=1: raise RuntimeError("Connect exactly one Qualcomm EDL device.")
         self.run("EDL detection",task)
 
     def command(self, root, backup, flags):
-        import usb.core
-        devices=list(usb.core.find(find_all=True,idVendor=0x05c6,idProduct=0x9008))
+        devices=edl_devices()
         if len(devices)!=1:
             raise RuntimeError("Connect exactly one Qualcomm EDL device in 9008 mode.")
-        cmd=[sys.executable,"-u",str(ROOT/"flash-edl.py"),"nokia-leo","--pid","0x9008","--timeout","30","--backup-dir",str(backup),"--image",str(root/FILES[0]),"--boot-image",str(root/FILES[1]),"--bootloader",str(root/FILES[2]),"--loader",str(root/FILES[3]),*flags]
+        if getattr(sys,"frozen",False):
+            cmd=[str(ROOT/"edl"/"LeoEDL.exe")]
+        else:
+            cmd=[sys.executable,"-u",str(ROOT/"flash-edl.py")]
+        cmd+=["nokia-leo","--pid","0x9008","--timeout","30","--backup-dir",str(backup),"--loader",str(ROOT/FILES[3])]
+        if "--full-backup" not in flags:
+            cmd+=["--image",str(root/FILES[0]),"--boot-image",str(root/FILES[1]),"--bootloader",str(root/FILES[2]),"--loader",str(root/FILES[3])]
+        cmd+=flags
         self.events.put(("log","Executing: "+" ".join(cmd)))
-        with subprocess.Popen(cmd,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",stdin=subprocess.DEVNULL) as proc:
+        with subprocess.Popen(cmd,cwd=ROOT,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",stdin=subprocess.DEVNULL) as proc:
             for line in proc.stdout:
                 self.events.put(("log",line))
             if proc.wait()!=0: raise RuntimeError("EDL tool returned an error; inspect log and keep backups.")
 
     def start_backup(self):
-        if not self.verified or not self.confirm.get(): return
-        root, expected=self.verified
+        if not self.confirm.get(): return
         dest=Path(self.destination.get()).expanduser().resolve()
         self.backup=None
         def task():
-            if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
             import tempfile
             dest.mkdir(parents=True,exist_ok=True)
             backup=Path(tempfile.mkdtemp(prefix="leo-stock-",dir=dest))
-            self.command(root,backup,["--only-backup","--force-backup","--backup-modem","--no-reset"])
-            for name in ("gpt.bin","boot-nokia-leo.img","recovery-nokia-leo.img","devinfo-nokia-leo.img"):
-                p=backup/name
-                if not p.is_file() or p.stat().st_size==0:
-                    raise RuntimeError("Required stock backup missing: "+name)
-            self.events.put(("log","Backups: "+str(backup)+"\nRe-enter EDL on the same phone before flashing. This is not a full userdata backup."))
+            self.command(ROOT,backup,["--full-backup","--no-reset"])
+            meta=json.loads((backup/"backup-manifest.json").read_text(encoding="utf-8"))
+            image=backup/"emmc-userarea.img"
+            if not image.is_file() or image.stat().st_size!=meta["bytes"]:
+                raise RuntimeError("Full eMMC backup is missing or truncated.")
+            self.events.put(("log","Full OS + userdata backup: "+str(backup)+"\nReconnect the SAME phone in EDL. Keep this private."))
             return backup
         self.run("Stock backup",task)
 
@@ -209,7 +236,7 @@ class Installer:
         self.backup=None
         def task():
             if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
-            self.command(root,backup/"flash-time",["--method","lk2nd","--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
+            self.command(root,backup/"flash-time",["--method","lk2nd","--require-backup",str(backup/"backup-manifest.json"),"--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
             self.events.put(("log","Flash command finished. Hardware boot remains unverified. Keep your backups."))
         self.run("Experimental flash",task)
 
