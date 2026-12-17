@@ -11,3 +11,5 @@ jobs:
         run: for f in ./*.sh scripts/*.sh; do sh -n "$f"; done
       - name: Test exclusive target and device assets
         run: python3 scripts/test-leo-target.py
+      - name: Compile and exercise Linux kernel keypad debounce harness
+        run: python3 scripts/test-keypad-debouncer.py
