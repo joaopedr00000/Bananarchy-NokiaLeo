@@ -84,6 +84,8 @@ jobs:
         if: inputs.with_images == true
         shell: pwsh
         run: |
+          $expected = ((Get-Content image-artifact/Bananarchy-NokiaLeo-experimental.zip.sha256) -split ' ')[0]
+          if ((Get-FileHash image-artifact/Bananarchy-NokiaLeo-experimental.zip).Hash -ne $expected) { throw 'Linux ZIP checksum mismatch' }
           Expand-Archive image-artifact/Bananarchy-NokiaLeo-experimental.zip -DestinationPath unpacked
           $src = 'unpacked/Bananarchy-NokiaLeo'
           Copy-Item -Recurse "$src/images" dist/Bananarchy-LEO/
@@ -101,7 +103,12 @@ jobs:
           # 7-Zip supports ZIP64 for multi-gigabyte image packages.
           & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=1 "dist/$name" './dist/Bananarchy-LEO'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          (Get-FileHash "dist/$name" -Algorithm SHA256).Hash | Set-Content "dist/$name.sha256"
+          $digest = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash
+          $digest | Set-Content "dist/$name.sha256"
+          Write-Host "$digest  $name"
+          & 'C:\Program Files\7-Zip\7z.exe' t "dist/$name"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash "dist/$name").Hash -ne (Get-Content "dist/$name.sha256")) { throw 'Windows ZIP checksum mismatch' }
       - uses: actions/upload-artifact@v4
         with:
           name: Bananarchy-LEO-Windows-${{ inputs.with_images && 'Offline' || 'Installer-Update' }}

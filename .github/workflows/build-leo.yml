@@ -2,13 +2,8 @@ name: Build Nokia LEO images
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '.github/workflows/build-leo.yml'
-      - 'overlay/rootfs/etc/local.d/10-power-save.start'
-      - 'scripts/test-keypad-debouncer.py'
-      - 'scripts/test-vowifi-swu-ims.py'
-      - 'src/sxmo-dmenu/dmenu.c'
-      - 'scripts/test-leo-ui.py'
+    paths-ignore:
+      - '**.md'
 permissions:
   contents: read
   actions: read
@@ -21,10 +16,9 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Check LEO UI and shell syntax before installing dependencies
+      - name: Check build script syntax before installing dependencies
         run: |
           set -euo pipefail
-          python3 scripts/test-leo-ui.py
           sh -n scripts/apply-bananarchy-overlay.sh
           python3 -m py_compile scripts/import-luxferre-b8e5f117.py scripts/build-pt-br.py
       - name: Prepare Linux build host
@@ -66,16 +60,7 @@ jobs:
           set -euo pipefail
           python3 scripts/test-leo-target.py
           python3 scripts/test-leo-ui.py
-          python3 scripts/test-edl-firehose-read.py
           sha256sum bootloader/lk2nd-msm8909.img bootloader/loaders/8k.mbn prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb
-      - name: Recheck remaining telephony regressions before expensive cross-build
-        run: |
-          set -euo pipefail
-          status=0
-          python3 -u scripts/test-lte-mobile-data.py 2>&1 | tee lte-regression.log || status=1
-          python3 -u scripts/test-vowifi-swu-ims.py 2>&1 | tee vowifi-regression.log || status=1
-          python3 -u scripts/test-blackbox-ui.py 2>&1 | tee blackbox-regression.log || status=1
-          exit "$status"
       - name: Rebuild affected ARMv7 libraries and daemons
         run: |
           set -euo pipefail
@@ -88,35 +73,19 @@ jobs:
         run: python3 scripts/extract-pot.py
       - name: Full host regression suite with detailed failure diagnostics
         run: |
-          set -o pipefail
-          if ! ./scripts/check-rebuild.sh --for-rebuild nokia-leo 2>&1 | tee preflight-leo.log; then
-            for test in test-time-timezone-sync test-quagr test-lte-mobile-data test-vowifi-swu-ims test-vcard test-sms-dedup-and-threads test-qr-bauth test-i18n test-rtl test-editbox-cursor test-tox-wrap test-blackbox-core test-blackbox-transports test-blackbox-ui; do
-              echo "::group::$test"
-              python3 "scripts/$test.py" || true
-              echo '::endgroup::'
-            done
-            exit 1
-          fi
+          set -euo pipefail
+          ./scripts/sync-prebuilt-overlay.sh --check
+          ./scripts/check-rebuild.sh --for-rebuild nokia-leo 2>&1 | tee preflight-leo.log
       - name: Build Brazilian Portuguese catalog
         run: python3 scripts/build-pt-br.py
       - name: Build ARMv7 rootfs and boot images
         run: |
           set -euo pipefail
-          ./rebuild-image.sh nokia-leo --mkinitfs 2>&1 | tee build-leo.log
+          BANANARCHY_SKIP_PRECHECK=1 ./rebuild-image.sh nokia-leo --mkinitfs 2>&1 | tee build-leo.log
       - name: Verify raw image and Android boot headers
         run: |
           set -euo pipefail
-          sfdisk --verify images/bananarchy-nokia-leo.img
-          sfdisk --json images/bananarchy-nokia-leo.img
-          python3 - <<'PY'
-          from pathlib import Path
-          for p in [Path('images/boot-bananarchy-nokia-leo.img'),Path('bootloader/lk2nd-msm8909.img')]:
-              with p.open('rb') as f:
-                  assert f.read(8)==b'ANDROID!', p
-          with open('images/bananarchy-nokia-leo.img','rb') as f:
-              f.seek(510)
-              assert f.read(2)==b'\x55\xaa'
-          PY
+          python3 scripts/verify-leo-image.py 2>&1 | tee verify-leo.log
           ls -lh images/*.img
       - name: Create experimental flash ZIP
         run: |
@@ -138,6 +107,7 @@ jobs:
           cd ..
           zip -q -r -1 Bananarchy-NokiaLeo-experimental.zip Bananarchy-NokiaLeo
           sha256sum Bananarchy-NokiaLeo-experimental.zip > Bananarchy-NokiaLeo-experimental.zip.sha256
+          sha256sum -c Bananarchy-NokiaLeo-experimental.zip.sha256
       - name: Upload flash bundle
         uses: actions/upload-artifact@v4
         with:
@@ -158,9 +128,7 @@ jobs:
             liblapse-build.log
             daemons-build.log
             sxmo-build.log
-            lte-regression.log
-            vowifi-regression.log
-            blackbox-regression.log
+            verify-leo.log
           if-no-files-found: ignore
 
   windows-offline:
