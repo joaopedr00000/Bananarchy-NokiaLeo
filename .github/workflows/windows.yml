@@ -1,0 +1,95 @@
+name: Windows offline Nokia LEO installer
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      with_images:
+        type: boolean
+        default: false
+  push:
+    paths:
+      - 'installer/**'
+      - 'flash-edl.py'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build-only dependencies
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.16.0 pyusb==1.3.1 libusb-package==1.0.30.1 pyserial==3.5
+          python -m unittest discover -s installer -v
+          python -m py_compile flash-edl.py installer/leo_installer.py installer/windows_edl_entry.py
+      - name: Freeze GUI and console helper
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name Bananarchy-LEO --collect-all libusb_package --collect-submodules usb installer/leo_installer.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --clean --onedir --console --name LeoEDL --collect-all libusb_package --collect-submodules usb installer/windows_edl_entry.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $root = 'dist/Bananarchy-LEO'
+          Move-Item dist/LeoEDL "$root/edl"
+          Copy-Item flash-edl.py "$root/"
+          Copy-Item -Recurse vendor "$root/"
+          New-Item -ItemType Directory -Force "$root/bootloader/loaders" | Out-Null
+          Copy-Item bootloader/loaders/8k.mbn "$root/bootloader/loaders/"
+          Copy-Item bootloader/lk2nd-msm8909.img "$root/bootloader/"
+          Copy-Item installer/README.md "$root/README.md"
+          & "$root/edl/LeoEDL.exe" --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$root/edl/LeoEDL.exe" --list-loaders
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Bundle pinned official Zadig and matching source for offline WinUSB setup
+        shell: pwsh
+        run: |
+          $dir = 'dist/Bananarchy-LEO/drivers'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest 'https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe' -OutFile "$dir/zadig-2.9.exe"
+          $expected = '4ecaa95df3da3621486a043aef8b3050b8bafe7c901402871e816229ef82039b'
+          if ((Get-FileHash "$dir/zadig-2.9.exe" -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'Zadig checksum mismatch' }
+          $sig = Get-AuthenticodeSignature "$dir/zadig-2.9.exe"
+          if ($sig.Status -ne 'Valid') { throw "Zadig signature validation failed: $($sig.Status)" }
+          Invoke-WebRequest 'https://github.com/pbatard/libwdi/archive/refs/tags/v1.5.1.zip' -OutFile "$dir/libwdi-v1.5.1-source.zip"
+          @('Zadig 2.9 / libwdi v1.5.1 by Pete Batard and contributors.', 'GPL / LGPL licensing: matching source archive included.', 'Select only USB VID 05C6 PID 9008, then WinUSB. Administrator approval may be required.') | Set-Content "$dir/README.txt"
+      - name: Download validated experimental images from Linux job
+        if: inputs.with_images == true
+        uses: actions/download-artifact@v4
+        with:
+          name: Bananarchy-NokiaLeo-flash-experimental
+          path: image-artifact
+      - name: Include firmware images in offline Windows package
+        if: inputs.with_images == true
+        shell: pwsh
+        run: |
+          Expand-Archive image-artifact/Bananarchy-NokiaLeo-experimental.zip -DestinationPath unpacked
+          $src = 'unpacked/Bananarchy-NokiaLeo'
+          Copy-Item -Recurse "$src/images" dist/Bananarchy-LEO/
+          Copy-Item "$src/SHA256SUMS" dist/Bananarchy-LEO/
+          Copy-Item "$src/STATUS.txt" dist/Bananarchy-LEO/
+          Copy-Item "$src/BUILD-COMMIT.txt" dist/Bananarchy-LEO/
+          python -c "import sys; sys.path.insert(0,'installer'); from leo_installer import verify_bundle; verify_bundle('dist/Bananarchy-LEO')"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Zip portable application
+        shell: pwsh
+        run: |
+          $name = if ('${{ inputs.with_images }}' -eq 'true') { 'Bananarchy-LEO-Windows-Offline.zip' } else { 'Bananarchy-LEO-Windows-Backup-Installer.zip' }
+          # 7-Zip supports ZIP64 for multi-gigabyte image packages.
+          & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=1 "dist/$name" './dist/Bananarchy-LEO'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          (Get-FileHash "dist/$name" -Algorithm SHA256).Hash | Set-Content "dist/$name.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bananarchy-LEO-Windows-${{ inputs.with_images && 'Offline' || 'Backup-Installer' }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          compression-level: 0
+          if-no-files-found: error
