@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/build-leo.yml'
+      - 'overlay/rootfs/etc/local.d/10-power-save.start'
+      - 'scripts/test-keypad-debouncer.py'
 permissions:
   contents: read
   actions: read
