@@ -1552,7 +1552,10 @@ set_hw_backlight(int on)
 	char cur[16] = "", cfgpath[256];
 
 	if (on) {
+		/* Exit the low-power screen state before accessing the panel. */
+		write_sysfs_str("/sys/module/cpuidle_qcom_spm/parameters/screen_off", "N");
 		write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil");
+		write_sysfs_str("/sys/class/devfreq/1c00000.gpu/governor", "simple_ondemand");
 		read_sysfs_str("/tmp/sxmo_saved_brightness", cur, sizeof(cur));
 		if (atoi(cur) < 1) {
 			get_brightness_cfg_path(cfgpath, sizeof(cfgpath), "brightness");
@@ -1613,7 +1616,9 @@ is_screen_off(void)
 	char buf[32];
 
 	read_sysfs_str("/sys/class/backlight/backlight/brightness", buf, sizeof(buf));
-	return (buf[0] != '\0' && atoi(buf) <= 0) ? 1 : 0;
+	if (buf[0] != '\0' && atoi(buf) <= 0) return 1;
+	read_sysfs_str("/sys/class/backlight/backlight/bl_power", buf, sizeof(buf));
+	return (buf[0] != '\0' && atoi(buf) != 0) ? 1 : 0;
 }
 
 static int
@@ -2710,6 +2715,14 @@ wake_phone(void)
 	lid_close_deadline_ms = 0;
 	last_wake_ms = now;
 	last_input_ms = now;
+	/* Publish wake before asynchronous idle/display hooks can reblank. */
+	int wakefd = open("/tmp/bananarchy_last_wake", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (wakefd >= 0) {
+		char ts[32];
+		int n = snprintf(ts, sizeof(ts), "%lld\n", (long long)time(NULL));
+		if (n > 0) (void)write(wakefd, ts, (size_t)n);
+		close(wakefd);
+	}
 	idle_blanked = 0;
 	softkey_pending = 0;
 	softkey_first_ms = 0;
@@ -2728,6 +2741,8 @@ wake_phone(void)
 		set_sxmo_state_str("lock");
 		host_spawn_plugin("locker", "wake");
 		set_hw_backlight(1);
+		const Arg displaycmd = SHCMD("sxmo_wm.sh display on");
+		spawn(&displaycmd);
 		return;
 	}
 	set_hw_backlight(1);
