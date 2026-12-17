@@ -383,7 +383,8 @@ def verify_partition(fh, lun, part, source_path):
     with tempfile.NamedTemporaryFile(prefix="verify-partition-",
                                      delete=False) as tf:
       tmp_path = tf.name
-    res = fh.cmd_read(lun, part.sector, part.sectors, tmp_path, Display=False)
+    print(f"[*] Verifying '{part.name}' by readback...")
+    res = fh.cmd_read(lun, part.sector, part.sectors, tmp_path, Display=os.environ.get('LEO_GUI_PROGRESS') == '1')
     if res == "" or not os.path.exists(tmp_path):
       return False, "read-back failed"
     with open(source_path, "rb") as src, open(tmp_path, "rb") as got:
