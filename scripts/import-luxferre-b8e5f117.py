@@ -35,6 +35,16 @@ def main():
         for path, payload in pending:
             dst = ROOT / path
             dst.parent.mkdir(parents=True, exist_ok=True)
+            if path.endswith("/msm-modem-uim-selection"):
+                # systemd-notify exists on CI hosts even outside a systemd unit.
+                # Never let its optional notification override the real boot result.
+                old = b'if command -v systemd-notify >/dev/null 2>&1; then'
+                new = b'if [ -n "${NOTIFY_SOCKET:-}" ] && command -v systemd-notify >/dev/null 2>&1; then'
+                if old not in payload:
+                    raise RuntimeError("upstream notification anchor changed: " + path)
+                payload = payload.replace(old, new)
+                payload = payload.replace(b"trap '[ $? -eq 0 ] && systemd-notify --ready' EXIT",
+                                          b"trap 'rc=$?; if [ \"$rc\" -eq 0 ]; then systemd-notify --ready || true; fi; exit \"$rc\"' EXIT")
             dst.write_bytes(payload)
             print("Verified upstream:", path)
     print("Imported", REV)
