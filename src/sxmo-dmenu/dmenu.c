@@ -4747,7 +4747,8 @@ process_x11_events(void)
       int is_enter = (ks == XK_Return || ks == XK_KP_Enter ||
                       ks == XF86XK_Phone || ks == XF86XK_PickupPhone ||
                       ev.xkey.keycode == 36 || ev.xkey.keycode == 104);
-      int is_power = (ks == XF86XK_PowerOff || ev.xkey.keycode == 124 || ks == XF86XK_Stop || ev.xkey.keycode == 136);
+      if (ks == XF86XK_PowerOff || ev.xkey.keycode == 124 || ks == XK_F9 || ks == XK_F11) continue; // central LEO evdev handler
+      int is_power = (ks == XF86XK_Stop || ev.xkey.keycode == 136);
       if (is_left || is_right) {
         long long now = dmenu_now_ms();
         int which = (is_left ? 1 : 0) | (is_right ? 2 : 0);
