@@ -902,11 +902,13 @@ sync_pipewire_profile() {
     sink_name="alsa_output.platform-7702000.sound.HiFi__${out_dev}__sink"
     if [ -d /proc/asound/card0 ] && command -v pactl >/dev/null 2>&1; then
       _sw=0
-      while [ "$_sw" -lt 10 ]; do
+      while [ "$_sw" -lt 25 ]; do
+        _actual="$(pactl list short sinks 2>/dev/null | awk -v port="$out_dev" '$2 ~ /^alsa_output\./ && index($2, "__" port "__") {print $2; exit}')"
+        if [ -n "$_actual" ]; then sink_name="$_actual"; break; fi
         if pactl list short sinks 2>/dev/null | grep -Fq "$sink_name"; then
           break
         fi
-        sleep 0.05
+        sleep 0.08
         _sw=$(( _sw + 1 ))
       done
     fi
