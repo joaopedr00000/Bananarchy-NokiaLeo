@@ -94,7 +94,7 @@ class Installer:
         self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO) and understand that\nflashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
         self.confirm_box.pack(anchor="w", pady=(0,8))
         self.inputs.append(self.confirm_box)
-        self.override_box=ttk.Checkbutton(frame, text="Expert mode: allow experimental EDL flash even if bootloader is locked/unknown",
+        self.override_box=ttk.Checkbutton(frame, text="Expert mode: direct EDL flash (full backup optional; userdata will be lost)",
             variable=self.allow_locked, command=self.refresh)
         self.override_box.pack(anchor="w", pady=(0,6))
         self.inputs.append(self.override_box)
@@ -120,6 +120,8 @@ class Installer:
             self.driver_btn.pack(anchor="w", pady=4)
         self.status = ttk.Label(frame, text="Backup works independently of the flash images.")
         self.status.pack(anchor="w", pady=(2,6))
+        self.flash_status = ttk.Label(frame, text="", wraplength=870)
+        self.flash_status.pack(anchor="w", pady=(0,6))
         self.log = tk.Text(frame, wrap="word", height=15, state="disabled", font=("TkFixedFont",10))
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
@@ -137,7 +139,7 @@ class Installer:
     def invalidate(self,*_):
         self.verified = None
         self.backup = None
-        if hasattr(self,"flash_btn"): self.refresh()
+        if hasattr(self,"flash_status"): self.refresh()
 
     def refresh(self):
         if not hasattr(self,"flash_btn"): return
@@ -152,7 +154,22 @@ class Installer:
         self.prepare_btn.configure(state="normal" if not self.busy and preflight and self.backup and self.confirm.get() and not ready_for_flash(self.adb_report) else "disabled")
         self.fastboot_btn.configure(state="normal" if not self.busy and preflight else "disabled")
         self.backup_btn.configure(state="normal" if not self.busy and self.confirm.get() and (ROOT/FILES[3]).is_file() else "disabled")
-        self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and ready_for_flash(self.adb_report,self.allow_locked.get()) and self.confirm.get() else "disabled")
+        blockers = self.flash_blockers()
+        self.flash_btn.configure(state="disabled" if blockers else "normal")
+        self.flash_status.configure(text="Flash: " + ("; ".join(blockers) if blockers else "ready to attempt EDL installation"))
+
+    def flash_blockers(self):
+        blockers=[]
+        if self.busy: blockers.append("operation in progress")
+        if not self.verified: blockers.append("Verify bundle")
+        if not self.confirm.get(): blockers.append("confirm Nokia LEO")
+        if self.allow_locked.get():
+            if self.adb_report and self.adb_report.get("model")=="unsupported":
+                blockers.append("unsupported phone detected")
+        else:
+            if not self.backup: blockers.append("full EDL backup")
+            if not ready_for_flash(self.adb_report): blockers.append("ADB model/root/GPT/unlock verification")
+        return blockers
 
     def append(self, text):
         self.log.configure(state="normal")
@@ -229,7 +246,7 @@ class Installer:
             if report.get("emmc_sectors_512"):
                 self.events.put(("log",f"eMMC: {report['emmc_sectors_512']} sectors of 512 bytes; SELinux={report.get('selinux','unknown')}"))
             if not ready_for_flash(report):
-                self.events.put(("log","Standard flash blocked. If LEO/root/GPT are confirmed, Expert mode permits a locked/unknown bootloader after full EDL backup and image verification."))
+                self.events.put(("log","Standard flash blocked. Expert mode permits direct EDL installation with verified images and automatic critical backup. EDL will check the LEO layout before writes."))
             else:
                 self.events.put(("log","ADB preflight passed. Reconnect SAME phone in EDL. Boot remains experimentally unverified."))
             return report
@@ -325,27 +342,41 @@ class Installer:
         self.run("Stock Fastboot verification",task)
 
     def start_flash(self):
-        override=self.allow_locked.get()
-        if self.busy or not self.verified or not self.backup or not ready_for_flash(self.adb_report,override) or not self.confirm.get(): return
-        unconfirmed=not ready_for_flash(self.adb_report)
-        if unconfirmed:
-            if not messagebox.askyesno("Expert mode — bootloader not confirmed",
-                "EDL may accept the write even if the stock bootloader later rejects lk2nd. "
-                "The phone may stop booting KaiOS and Linux. Recovery has not been tested. "
-                "This writes boot and userdata, without modifying unlock flags. Accept this risk?"):
-                return
-        if not messagebox.askyesno("Confirm destructive flash","Only proceed with the SAME Nokia LEO. This replaces boot and userdata and can brick it. The tool will NOT change unlock flags. Continue?"):
-            return
-        root, expected=self.verified
-        backup=self.backup
+        if self.flash_blockers(): return
+        expert=self.allow_locked.get()
         report=self.adb_report
+        backup=self.backup
+        root, expected=self.verified
+        if expert:
+            if not messagebox.askyesno("Expert EDL — destructive installation",
+                "Only connect your international Nokia 6300 4G (LEO). EDL will check the recorded partition layout and back up critical partitions, including boot, before writes. "
+                "A full backup is optional in this mode. Without it, personal data in userdata cannot be restored. "
+                "EDL may accept the write but the bootloader can still reject Linux. Recovery is not hardware-tested. "
+                "Boot and userdata will be replaced. Continue?"):
+                return
+        elif not messagebox.askyesno("Confirm destructive flash",
+                "Only proceed with the SAME Nokia LEO. This replaces boot and userdata and can brick it. Continue?"):
+            return
+        dest=Path(self.destination.get()).expanduser().resolve()
         self.backup=None
         def task():
-            verify_backup_identity(report,backup,require_unlocked=not unconfirmed)
-            if unconfirmed:
-                self.events.put(("log","EXPERT FLASH: bootloader not confirmed; EDL acceptance does not prove boot compatibility."))
+            import tempfile
             if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
-            self.command(root,backup/"flash-time",["--method","lk2nd","--require-backup",str(backup/"backup-manifest.json"),"--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
+            flags=["--method","lk2nd","--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"]
+            if expert:
+                flags+=["--expert-edl"]
+                if report and report.get("gpt"):
+                    flags+=["--expected-gpt-sha256",report["gpt"]["gpt_sha256"]]
+                if backup:
+                    flags+=["--require-backup",str(backup/"backup-manifest.json")]
+                dest.mkdir(parents=True,exist_ok=True)
+                folder=Path(tempfile.mkdtemp(prefix="leo-expert-",dir=dest))
+                self.events.put(("log","Expert flash. Automatic critical backup location: "+str(folder)))
+            else:
+                verify_backup_identity(report,backup)
+                flags+=["--require-backup",str(backup/"backup-manifest.json")]
+                folder=backup/"flash-time"
+            self.command(root,folder,flags)
             self.events.put(("log","Flash command finished. Hardware boot remains unverified. Keep your backups."))
         self.run("Experimental flash",task)
 
