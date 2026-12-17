@@ -2928,12 +2928,12 @@ static void g1_expand_segs_to_frames(
         }
     }
 
-    int c2[4];
+    int c2[4] = {0};
     for (int s = 0; s < K; s++) {
         c2[s] = sa[s] + sb[s];
     }
 
-    if (prev_sf_end_v && seg_v[0] && sb[0] > 0) {
+    if (K > 0 && prev_sf_end_v && seg_v[0] && sb[0] > 0) {
         int den = c2[0] + 2;
         for (int k = 0; k <= sb[0] && (2 * k) <= c2[0]; k++) {
             int num = 2 * k + 2;
