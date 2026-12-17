@@ -2642,7 +2642,6 @@ int runNetworksApp(int argc, char** argv) {
                         " >/dev/null 2>&1", &rc);
         }
         refreshCurrentTab(true);
-        if (!wifiOn && !airplaneMode) setBanner(_("Wi-Fi is OFF"));
         runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
         setBanner(rc == 0 ? trFmt(_("Connected: %s"), targetAp.ssid.c_str())
                           : std::string(_("Connection failed")));
