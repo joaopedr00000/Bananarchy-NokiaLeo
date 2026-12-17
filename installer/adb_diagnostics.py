@@ -177,3 +177,29 @@ def verify_backup_identity(report, backup, require_unlocked=True):
     if actual != report["gpt"] or meta.get("disk_guid") != actual["disk_guid"]:
         raise ValueError("ADB and EDL backup GPT differ; flash blocked")
     return True
+
+
+def reboot_to_edl(adb, prior=None, run=subprocess.run):
+    """Explicitly reboot one authorized LEO into EDL; never write partitions."""
+    def call(*args):
+        proc = run([str(adb), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                   timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if proc.returncode:
+            detail = proc.stderr.decode("utf-8", "replace").strip()[:300]
+            raise RuntimeError("ADB command failed: " + (detail or "check USB/debug authorization"))
+        return proc.stdout.decode("utf-8", "replace").strip()
+    devices = [line.split() for line in call("devices").splitlines() if "\t" in line]
+    if len(devices) != 1 or len(devices[0]) < 2 or devices[0][1] != "device":
+        raise RuntimeError("Connect exactly one authorized phone booted in KaiOS.")
+    serial = devices[0][0]
+    keys = ("ro.product.model", "ro.product.device", "ro.product.name",
+            "ro.product.board", "ro.boot.hardware.sku", "ro.product.model.id")
+    props = {key: call("-s", serial, "shell", "getprop " + key) for key in keys}
+    model, _ = classify(props, {})
+    if model != "leo":
+        raise RuntimeError("ADB did not identify a supported international Nokia LEO.")
+    serial_hash = hashlib.sha256(serial.encode()).hexdigest()
+    if prior and prior.get("adb_serial_sha256") != serial_hash:
+        raise RuntimeError("ADB device differs from the prior diagnosis; run ADB diagnosis again.")
+    call("-s", serial, "reboot", "edl")
+    return serial_hash
