@@ -2836,6 +2836,21 @@ keypress(XEvent *e)
 		return;
 	}
 
+	/* Dedicated red handset key: hang up a call first, otherwise close foreground. */
+	if (CLEANMASK(ev->state) == 0 && (keysym == XF86XK_Stop || ev->keycode == 136)) {
+		XUngrabKeyboard(dpy, CurrentTime);
+		XFlush(dpy);
+		if (access("/tmp/sxmo_call_ringing", F_OK) == 0 ||
+		    access("/tmp/sxmo_active_call", F_OK) == 0) {
+			int fd = open("/tmp/dwm_plugin_callscreen.fifo", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+			if (fd >= 0) { (void)write(fd, "HANGUP\n", 7); close(fd); }
+			return;
+		}
+		if (dispatch_plugin_global_key(XF86XK_PowerOff, 124, 0, 1))
+			return;
+		killclient(NULL);
+		return;
+	}
 	if (!is_phone_locked() &&
 	    dispatch_plugin_global_key(keysym, ev->keycode, CLEANMASK(ev->state), 1)) {
 		return;
