@@ -3221,6 +3221,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     LEO_MENU(ICON_DIR, neoui_tr("Files"), "@plugin:files", 0);
     LEO_MENU(ICON_CAL, LEO_LOCAL("Organizador", "Organizer"), "@menu:leo_tools", 1);
     LEO_MENU(ICON_GRD, neoui_tr("Apps"), "@menu:applications", 1);
+    if (!duress) LEO_MENU(ICON_GRD, LEO_LOCAL("Loja de aplicativos", "App store"), "sh /usr/bin/leo-app-store.sh", 0);
     LEO_MENU(ICON_GAM, neoui_tr("Games"), "@menu:games", 1);
     LEO_MENU(ICON_BEL, neoui_tr("Notifications"), "@menu:notifications", 1);
     LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
@@ -3302,6 +3303,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     }
   } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
     reset_session_defaults(1, neoui_tr("System"));
+    if (!duress) LEO_MENU(ICON_CFG, LEO_LOCAL("Governors da CPU", "CPU governors"), "sh /usr/bin/leo-cpu-governor-menu.sh", 0);
     LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "sxmo_terminal.sh htop", 0);
     LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; read -r _'", 0);
     LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
