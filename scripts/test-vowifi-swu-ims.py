@@ -255,6 +255,7 @@ class MockEpdgAndPcscf:
     self.bye_seen = False
     self.rtp_frames_rx = []
     self.sms_submit_rx = []
+    self.blocked_sms_ack = threading.Event()
     self.thread = threading.Thread(target=self._loop, daemon=True)
 
   def start(self):
@@ -360,7 +361,7 @@ class MockEpdgAndPcscf:
     hdr = (f"MESSAGE sip:user@{self.tun_ip}:5062 SIP/2.0\r\n"
            f"Via: SIP/2.0/UDP {self.pcscf_ip}:5060;branch=z9hG4bKsms1\r\n"
            f"From: <sip:{sender}@{self.domain}>;tag=smstag1\r\n"
-           f"To: <sip:user@{self.domain}>\r\nCall-ID: sms-in-1\r\nCSeq: 1 MESSAGE\r\n"
+           f"To: <sip:user@{self.domain}>\r\nCall-ID: sms-in-{digits}\r\nCSeq: 1 MESSAGE\r\n"
            f"Content-Type: application/vnd.3gpp.sms\r\nContent-Length: {len(rp)}\r\n\r\n").encode()
     self.send_esp_udp(5062, hdr + bytes(rp))
 
@@ -384,7 +385,9 @@ class MockEpdgAndPcscf:
            + f"Content-Length: {len(sdp)}\r\n\r\n{sdp}").encode()
       self.send_esp_udp(src_p, r)
 
-    if first.startswith("REGISTER "):
+    if first.startswith("SIP/2.0 200 ") and hdrs.get("call-id") == "sms-in-46700000000":
+      self.blocked_sms_ack.set()
+    elif first.startswith("REGISTER "):
       auth = hdrs.get("authorization", "")
       if not auth:
         # Step 1: Challenge with lower SQN=1 to force client AUTS resync test (initial sqn in mock=10? wait: client starts at sqn=0 -> sqn=5 passes)
@@ -933,7 +936,12 @@ def main():
       dial_bb = vowifi_sock_cmd(sock_path, "BLACKBOX STATUS")
       if "state=HANDSHAKE" not in dial_bb:
         return fail(f"expected forced call BLACKBOX STATUS=HANDSHAKE, got: {dial_bb!r}")
-      fifo_txt = drain_fifo_text(fifo_rfd)
+      handshake_parts = []
+      def handshake_notified():
+        handshake_parts.append(drain_fifo_text(fifo_rfd))
+        return "BLACKBOX HANDSHAKE" in "".join(handshake_parts)
+      wait_until(handshake_notified)
+      fifo_txt = "".join(handshake_parts)
       if "BLACKBOX HANDSHAKE" not in fifo_txt:
         return fail(f"expected BLACKBOX HANDSHAKE notification on FIFO, got: {fifo_txt!r}")
       subprocess.run([str(ctl_bin), "call-hangup"], env=env, check=True)
@@ -981,7 +989,9 @@ def main():
 
       # Blocked number SMS must be ignored
       epdg.inject_incoming_sms("+46700000000", "Blocked Spam")
-      time.sleep(0.15)
+      # The daemon replies only after checking the blocklist and logging.
+      if not epdg.blocked_sms_ack.wait(timeout=10):
+        return fail("no SIP acknowledgement for blocked SMS")
       if (sxmo_logs / "+46700000000/sms.txt").exists():
         return fail("blocked number SMS should not be written")
     finally:

@@ -254,7 +254,7 @@ for f in vendor/edl/LICENSE scripts/test-edl-firehose-read.py; do
     fail "missing $f"
   fi
 done
-if ! python3 "$BASE_DIR/scripts/test-edl-firehose-read.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-edl-firehose-read.py"; then
   fail "Firehose rawmode read regression tests failed"
 fi
 if ! grep -q '^from Library\.sahara import qualcomm_sahara$' "$BASE_DIR/flash-edl.py"; then
@@ -1437,7 +1437,7 @@ if check_target nokia-beatles; then
     fail "the cover hardware sign-off probe, 9-bit mode or KEY_POWER watch is missing"
   fi
   if [ ! -x "$BASE_DIR/scripts/test-lid-gate.py" ] || \
-     ! "$BASE_DIR/scripts/test-lid-gate.py" >/dev/null 2>&1; then
+     ! "$BASE_DIR/scripts/test-lid-gate.py"; then
     fail "host instant-lid / closed-flip gate test failed"
   fi
   LID_WRAPPER="$BASE_DIR/overlay/rootfs/usr/bin/bananarchy-lid-state.sh"
@@ -1749,7 +1749,7 @@ for no_pkill in \
 done
 if [ -x "$BASE_DIR/scripts/test-dns-resolution.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! python3 -B "$BASE_DIR/scripts/test-dns-resolution.py" >/dev/null 2>&1; then
+   ! python3 -B "$BASE_DIR/scripts/test-dns-resolution.py"; then
   fail "scripts/test-dns-resolution.py failed"
 fi
 echo "[check] Boot ICC/OPP/USB/Q6ASM kernel patch 0011 and DTS guards..."
@@ -1951,7 +1951,7 @@ if [ ! -x "$BASE_DIR/scripts/test-webarchy-renderer.py" ]; then
   fail "missing host unit test scripts/test-webarchy-renderer.py"
 fi
 if command -v g++ >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-webarchy-renderer.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-webarchy-renderer.py"; then
   fail "host webarchy renderer profile test failed"
 fi
 
@@ -1969,7 +1969,7 @@ fi
 if [ ! -x "$BASE_DIR/scripts/test-webkit-gsettings.py" ]; then
   fail "missing host unit test scripts/test-webkit-gsettings.py"
 fi
-if ! "$BASE_DIR/scripts/test-webkit-gsettings.py" >/dev/null 2>&1; then
+if ! "$BASE_DIR/scripts/test-webkit-gsettings.py"; then
   fail "host WebKit GSettings schema test failed"
 fi
 
@@ -2001,7 +2001,7 @@ if ! grep -q 'bananarchy-idle-lock.sh' "$BASE_DIR/scripts/apply-bananarchy-overl
 fi
 if [ -x "$BASE_DIR/scripts/test-idle-blank-lock.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-idle-blank-lock.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-idle-blank-lock.py"; then
   fail "host idle-blank screenlock integration test failed"
 fi
 
@@ -2023,7 +2023,7 @@ if [ ! -x "$BASE_DIR/scripts/test-bluetooth-scan.py" ]; then
   fail "missing host unit test scripts/test-bluetooth-scan.py"
 fi
 if command -v g++ >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-bluetooth-scan.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-bluetooth-scan.py"; then
   fail "host Bluetooth scan parser test failed"
 fi
 
@@ -2079,7 +2079,7 @@ fi
 if [ ! -x "$BASE_DIR/scripts/test-bluetooth-live-scan.py" ]; then
   fail "missing host unit test scripts/test-bluetooth-live-scan.py"
 fi
-if ! "$BASE_DIR/scripts/test-bluetooth-live-scan.py" >/dev/null 2>&1; then
+if ! "$BASE_DIR/scripts/test-bluetooth-live-scan.py"; then
   fail "host live Bluetooth discovery test failed"
 fi
 
@@ -2192,7 +2192,7 @@ if ! grep -q 'bananarchy-battery-charge-event.sh' \
 fi
 if [ -x "$BASE_DIR/scripts/test-battery-charge-event.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-battery-charge-event.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-battery-charge-event.py"; then
   fail "host charger plug/unplug event test failed"
 fi
 
@@ -2240,12 +2240,12 @@ if ! grep -q 'bananarchy-gps-time-sync.sh' "$BASE_DIR/scripts/apply-bananarchy-o
 fi
 if [ -x "$BASE_DIR/scripts/test-gps-time-sync.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-gps-time-sync.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-gps-time-sync.py"; then
   fail "host GPS-only time source test failed"
 fi
 if [ -x "$BASE_DIR/scripts/test-time-timezone-sync.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! "$BASE_DIR/scripts/test-time-timezone-sync.py" >/dev/null 2>&1; then
+   ! "$BASE_DIR/scripts/test-time-timezone-sync.py"; then
   fail "host network time and live timezone sync test failed"
 fi
 
@@ -2307,7 +2307,7 @@ if check_target nokia-beatles; then
     fail "missing host integration test scripts/test-cover-idle.py"
   fi
   if command -v gcc >/dev/null 2>&1 && \
-     ! "$BASE_DIR/scripts/test-cover-idle.py" >/dev/null 2>&1; then
+     ! "$BASE_DIR/scripts/test-cover-idle.py"; then
     fail "host cover display behaviour test failed"
   fi
 
@@ -2371,14 +2371,14 @@ if check_target nokia-beatles; then
   if [ ! -x "$BASE_DIR/scripts/test-cover-kernel.py" ]; then
     fail "missing host test scripts/test-cover-kernel.py"
   elif command -v gcc >/dev/null 2>&1 && \
-       ! "$BASE_DIR/scripts/test-cover-kernel.py" >/dev/null 2>&1; then
+       ! "$BASE_DIR/scripts/test-cover-kernel.py"; then
     fail "host kernel-owned cover panel test failed"
   fi
   if [ ! -x "$BASE_DIR/scripts/test-cover-spidev.py" ]; then
     fail "missing host test scripts/test-cover-spidev.py"
   fi
   if command -v gcc >/dev/null 2>&1 && \
-     ! "$BASE_DIR/scripts/test-cover-spidev.py" >/dev/null 2>&1; then
+     ! "$BASE_DIR/scripts/test-cover-spidev.py"; then
     fail "host closed-flip external panel backend test failed"
   fi
   for f in "$BASE_DIR/prebuilt/bananarchy-daemons/usr/bin/bananarchy-cover-idle" \
@@ -2407,7 +2407,7 @@ if check_target nokia-beatles; then
     fi
     COVER_DT_ARGS=""
     [ "$SKIP_PINNED_HASHES" -eq 1 ] && COVER_DT_ARGS="--for-rebuild"
-    if ! "$BASE_DIR/scripts/test-cover-dt.py" $COVER_DT_ARGS >/dev/null 2>&1; then
+    if ! "$BASE_DIR/scripts/test-cover-dt.py" $COVER_DT_ARGS; then
       fail "host 2720 Flip DT wiring validation failed"
     fi
   fi
@@ -2532,7 +2532,7 @@ if ! grep -qF 'msm8905_cam_spmi_restore' "$BASE_DIR/src/msm8905-cam/msm8905-cam.
 fi
 if [ ! -x "$BASE_DIR/scripts/test-standby-power-policy.py" ]; then
   fail "missing host test scripts/test-standby-power-policy.py"
-elif ! "$BASE_DIR/scripts/test-standby-power-policy.py" >/dev/null 2>&1; then
+elif ! "$BASE_DIR/scripts/test-standby-power-policy.py"; then
   fail "host standby power policy test failed"
 fi
 
@@ -2546,7 +2546,7 @@ if [ ! -f "$BASE_DIR/patches/kernel/0014-input-core-keypad-debouncer.patch" ] ||
 fi
 if [ ! -x "$BASE_DIR/scripts/test-keypad-debouncer.py" ]; then
   fail "missing executable host test scripts/test-keypad-debouncer.py"
-elif ! "$BASE_DIR/scripts/test-keypad-debouncer.py" >/dev/null 2>&1; then
+elif ! "$BASE_DIR/scripts/test-keypad-debouncer.py"; then
   fail "host keypad debouncer test failed"
 fi
 
@@ -2557,7 +2557,7 @@ if [ ! -f "$BASE_DIR/patches/kernel/0017-msm8909-wcd-conga-mbhc-irq-restore.patc
 fi
 if [ ! -x "$BASE_DIR/scripts/test-audio-quality.py" ]; then
   fail "missing executable host test scripts/test-audio-quality.py"
-elif ! "$BASE_DIR/scripts/test-audio-quality.py" >/dev/null 2>&1; then
+elif ! "$BASE_DIR/scripts/test-audio-quality.py"; then
   fail "host audio quality test failed"
 fi
 
@@ -2743,7 +2743,7 @@ if ! grep -qF 'timer_menu_state' "$DMENU_SRC" || \
    ! grep -qF '/usr/bin/sxmo_timer.sh stop_ringing' "$BASE_DIR/overlay/rootfs/usr/share/sxmo/default_hooks/sxmo_hook_discard.sh"; then
   fail "dmenu or ring mute/discard hooks are missing timer stop integration"
 fi
-if ! python3 "$BASE_DIR/scripts/test-timer.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-timer.py"; then
   fail "scripts/test-timer.py failed"
 fi
 
@@ -2777,7 +2777,7 @@ if ! grep -qF 'shouldAutostartQuagr' "$BASE_DIR/src/dwm-plugins/quagr_plugin.cpp
 fi
 if [ -x "$BASE_DIR/scripts/test-quagr.py" ] && \
    command -v python3 >/dev/null 2>&1 && \
-   ! python3 "$BASE_DIR/scripts/test-quagr.py" >/dev/null 2>&1; then
+   ! python3 "$BASE_DIR/scripts/test-quagr.py"; then
   fail "scripts/test-quagr.py failed"
 fi
 
@@ -2911,7 +2911,7 @@ if command -v python3 >/dev/null 2>&1; then
     scripts/test-xrpn.py \
     scripts/test-adaptive-menu.py \
     scripts/test-yabasic-ide.py; do
-    if ! python3 "$BASE_DIR/$tst" >/dev/null 2>&1; then
+    if ! python3 "$BASE_DIR/$tst"; then
       fail "$tst failed"
     fi
   done
@@ -3202,10 +3202,10 @@ fi
 if ! "$BASE_DIR/scripts/build-i18n.sh" --check >/dev/null 2>&1; then
   fail "scripts/build-i18n.sh --check failed"
 fi
-if ! python3 "$BASE_DIR/scripts/test-i18n.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-i18n.py"; then
   fail "multilingual i18n regression tests failed"
 fi
-if ! python3 "$BASE_DIR/scripts/test-rtl.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-rtl.py"; then
   fail "RTL / Dunst / UTF-8 regression tests failed"
 fi
 
@@ -3217,10 +3217,10 @@ for f in \
     fail "missing or non-executable regression test: $f"
   fi
 done
-if ! python3 "$BASE_DIR/scripts/test-editbox-cursor.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-editbox-cursor.py"; then
   fail "edit-box mid-text cursor movement regression tests failed"
 fi
-if ! python3 "$BASE_DIR/scripts/test-tox-wrap.py" >/dev/null 2>&1; then
+if ! python3 "$BASE_DIR/scripts/test-tox-wrap.py"; then
   fail "Tox chat line wrapping regression tests failed"
 fi
 
@@ -3260,7 +3260,7 @@ for t in \
   scripts/test-blackbox-ui.py; do
   if [ ! -x "$BASE_DIR/$t" ]; then
     fail "missing or non-executable Blackbox test: $t"
-  elif ! python3 "$BASE_DIR/$t" >/dev/null 2>&1; then
+  elif ! python3 "$BASE_DIR/$t"; then
     fail "Blackbox regression test failed: $t"
   fi
 done

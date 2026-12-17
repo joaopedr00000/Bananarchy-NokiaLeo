@@ -68,3 +68,14 @@ for name in ["sxmo_wifitoggle.sh","sxmo_sdcard.sh","sxmo_audio.sh"]:
 wifi=(root/"overlay/rootfs/usr/bin/sxmo_wifitoggle.sh").read_text()
 assert "rfkill unblock wlan" in wifi and "radio wifi on" in wifi and "radio wifi off" in wifi
 print("[ok] LEO dedicated hardware controls, scrolling and radio wiring")
+
+# The grid must follow the actual item order after a toggle refresh.
+quick = menu.split('if (strcmp(menu_name, "quick") == 0) {', 1)[1].split('} else if (strcmp(menu_name, "sys")', 1)[0]
+actions = ["@toggle:leo_wifi", "@toggle:bluetooth", "@plugin:gps", "@toggle:flashlight",
+           "@toggle:airplane", "@menu:config", "@toggle:bright_up", "@toggle:bright_down",
+           "@toggle:leo_vol_up", "@toggle:leo_vol_down", "@close"]
+positions = [quick.index(action) for action in actions]
+assert positions == sorted(positions)
+assert 'leo_quick_order[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8, 10}' in menu
+assert 'leo_quick_icon(i,' in menu
+print("[ok] LEO tile order, native X11 icons and +/- action order")

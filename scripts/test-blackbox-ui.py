@@ -169,16 +169,18 @@ def test_config_and_socket_cli(bin_path: pathlib.Path, tmpdir: pathlib.Path) -> 
         def accept_one() -> None:
             ready.set()
             conn, _ = srv.accept()
-            with conn:
-                data = conn.recv(256)
+            with conn, conn.makefile('rb') as reader:
+                conn.settimeout(3)
+                data = reader.readline(256)
                 received.append(data.decode("utf-8", errors="replace"))
                 conn.sendall(b"OK\n")
 
         t = threading.Thread(target=accept_one, daemon=True)
         t.start()
-        ready.wait(timeout=1.0)
+        assert ready.wait(timeout=3), f'{sock_case} listener did not start'
         res = run_bb(bin_path, ctl_args, env_ctl)
-        t.join(timeout=2.0)
+        t.join(timeout=4.0)
+        assert not t.is_alive(), f'{sock_case} listener did not finish'
         srv.close()
         assert res.returncode == 0, f"--ctl failed for {sock_case}: {res.stderr}"
         assert received == [f"{expected_cmd}\n"], f"{sock_case} got {received!r}"

@@ -68,8 +68,6 @@ fi
 
 echo "[bootstrap] Building a complete rootfs at $ROOTFS_HOST for $TARGET_DEVICE..."
 exec docker run --rm --network=host \
-  -e HOST_UID="$(id -u)" \
-  -e HOST_GID="$(id -g)" \
   -e TARGET_DEVICE="$TARGET_DEVICE" \
   -e BANANARCHY_USER_PASSWORD="${BANANARCHY_USER_PASSWORD:-147147}" \
   -e BOOTSTRAP_VERSION="$BOOTSTRAP_VERSION" \

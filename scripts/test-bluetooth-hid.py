@@ -77,7 +77,7 @@ def main():
           "LE helper no longer enables the LE setting")
   require("bananarchy-bt-le-enable.sh" in read(DOAS_RULE),
           "doas rule no longer permits the narrow LE helper")
-  require('cp -af "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"' in
+  require('copy_overlay "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"' in
           read(APPLY_OVERLAY),
           "overlay application no longer installs etc/bluetooth configs")
   print("[ok] Bluetooth HID profile configuration")

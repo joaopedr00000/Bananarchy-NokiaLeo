@@ -115,19 +115,10 @@ fi
 # Create a complete armv7 rootfs from scratch when it is missing or stale.
 "$BANANARCHY_DIR/scripts/bootstrap-rootfs.sh" "$ROOTFS_HOST" "$TARGET_DEVICE"
 
-docker run --rm -v "$ROOTFS_HOST:/rootfs" alpine:3.24 chown -R "$(id -u):$(id -g)" /rootfs
-
-if [ -x "$BANANARCHY_DIR/scripts/apply-bananarchy-overlay.sh" ]; then
-  "$BANANARCHY_DIR/scripts/apply-bananarchy-overlay.sh" "$ROOTFS_HOST" "$TARGET_DEVICE"
-fi
-
 BANANARCHY_VERSION="$("$BANANARCHY_DIR/scripts/version.sh" --print)"
 BANANARCHY_CODENAME="$("$BANANARCHY_DIR/scripts/version.sh" --print-codename)"
-"$BANANARCHY_DIR/scripts/version.sh" "$ROOTFS_HOST" >/dev/null
 
 exec docker run --rm --network=host \
-  -e HOST_UID="$(id -u)" \
-  -e HOST_GID="$(id -g)" \
   -e TARGET_DEVICE="$TARGET_DEVICE" \
   -e RUN_MKINITFS="$RUN_MKINITFS" \
   -e BANANARCHY_VERSION="$BANANARCHY_VERSION" \
@@ -167,6 +158,9 @@ EOF
     zstd >/dev/null
 
   ROOTFS="/rootfs"
+  # Refresh cached trees with the same privileges and tools as a fresh bootstrap.
+  # The overlay also renders the version templates using the exported version.
+  /bananarchy/scripts/apply-bananarchy-overlay.sh "$ROOTFS" "$TARGET_DEVICE"
   BOOT_UUID="a1b2c3d4-8110-4000-8000-000000000001"
   ROOT_UUID="a1b2c3d4-8110-4000-8000-000000000002"
 
@@ -275,12 +269,13 @@ EOF
   fi
 
   echo "[1/5] Normalizing rootfs permissions and UIDs/GIDs..."
-  chown -R 0:0 "$ROOTFS"
-  chmod 755 "$ROOTFS" 2>/dev/null || true
-  chmod 700 "$ROOTFS/root" 2>/dev/null || true
-  chmod 1777 "$ROOTFS/tmp" "$ROOTFS/var/tmp" 2>/dev/null || true
-  chmod 555 "$ROOTFS/var/empty" 2>/dev/null || true
-  chmod 750 "$ROOTFS/etc/doas.d" "$ROOTFS/etc/polkit-1/rules.d" 2>/dev/null || true
+  chown 0:0 "$ROOTFS"
+  chmod 755 "$ROOTFS"
+  chmod 700 "$ROOTFS/root"
+  chmod 1777 "$ROOTFS/tmp" "$ROOTFS/var/tmp"
+  mkdir -p "$ROOTFS/var/empty"
+  chmod 555 "$ROOTFS/var/empty"
+  chmod 750 "$ROOTFS/etc/doas.d"
   if [ -e "$ROOTFS/etc/shadow" ]; then
     chown 0:42 "$ROOTFS/etc/shadow"
     chmod 640 "$ROOTFS/etc/shadow"
@@ -346,6 +341,7 @@ EOF
     "$ROOTFS/usr/bin/expiry" \
     "$ROOTFS/usr/bin/bananarchy-engmenu-exec"; do
     if [ -e "$suid_bin" ] && [ ! -L "$suid_bin" ]; then
+      chown 0:0 "$suid_bin"
       chmod 4755 "$suid_bin"
     fi
   done
@@ -486,9 +482,10 @@ SFEOF
   cp -a "$ROOTFS/boot/boot.img" "/images/boot-bananarchy-$TARGET_DEVICE.img"
   echo "[+] Exported standalone boot image: /images/boot-bananarchy-$TARGET_DEVICE.img"
 
-  echo "[5/5] Restoring host user ownership on $ROOTFS for easy host editing..."
-  chown -R "$HOST_UID:$HOST_GID" "$ROOTFS" "/images"
-  chmod -R u+rwX "$ROOTFS"
+  echo "[5/5] Exporting only the two images to the owner of the output directory..."
+  # Numeric host IDs are not the same inside rootless Docker.
+  chown --reference=/images "$RAW_IMG" "/images/boot-bananarchy-$TARGET_DEVICE.img"
+  chmod 0644 "$RAW_IMG" "/images/boot-bananarchy-$TARGET_DEVICE.img"
 
   echo "Built Bananarchy image for $TARGET_DEVICE:"
   ls -lh "$RAW_IMG"

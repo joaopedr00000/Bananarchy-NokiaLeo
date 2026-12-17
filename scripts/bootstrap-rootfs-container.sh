@@ -10,8 +10,6 @@ PKGS_FILE="$REPO/scripts/rootfs-packages.txt"
 DEVICE="${TARGET_DEVICE:-nokia-leo}"
 [ "$DEVICE" = nokia-leo ] || { echo "LEO only" >&2; exit 1; }
 PASSWORD="${BANANARCHY_USER_PASSWORD:-147147}"
-HOST_UID="${HOST_UID:-0}"
-HOST_GID="${HOST_GID:-0}"
 BOOTSTRAP_VERSION="${BOOTSTRAP_VERSION:-1}"
 PKG_HASH="${PKG_HASH:-unknown}"
 
@@ -36,7 +34,7 @@ cp /etc/apk/repositories "$ROOTFS/etc/apk/repositories"
 cp "$REPO"/keys/*.rsa.pub "$ROOTFS/etc/apk/keys/"
 
 echo "[2/8] Installing host helper tools..."
-apk add --no-cache python3 kmod openssl glib >/dev/null
+apk add --no-cache python3 kmod openssl glib coreutils >/dev/null
 
 echo "[3/8] Installing the Bananarchy armv7 package set..."
 PKGS="$(grep -v '^[[:space:]]*#' "$PKGS_FILE" | grep -v '^[[:space:]]*$' | tr '\n' ' ')"
@@ -234,5 +232,5 @@ depmod -b "$ROOTFS" 6.12.1-msm8916
 
 echo "[8/8] Finalizing rootfs ownership and bootstrap marker..."
 printf '%s:%s\n' "$BOOTSTRAP_VERSION" "$PKG_HASH" > "$ROOTFS/etc/bananarchy/rootfs-bootstrap.done"
-chown -R "$HOST_UID:$HOST_GID" "$ROOTFS"
+chown 0:0 "$ROOTFS"
 echo "Bananarchy rootfs bootstrap completed for $DEVICE."

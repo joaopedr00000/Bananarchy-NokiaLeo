@@ -906,7 +906,7 @@ leo_quick_panel(void)
       && items_count == 11 && mw >= 180 && mh >= 180 && !text[0];
 }
 
-static const int leo_quick_order[] = {4, 5, 6, 7, 8, 9, 1, 0, 3, 2, 10};
+static const int leo_quick_order[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8, 10};
 
 static int
 leo_quick_position(void)
@@ -946,11 +946,60 @@ leo_quick_bounds(int i, int *x, int *y, int *w, int *h)
   }
 }
 
+/* X11 primitives keep the panel independent of private-use font coverage. */
+static void
+leo_quick_icon(int i, int x, int y)
+{
+  Drawable dst = drw->drawable;
+  GC gc = drw->gc;
+  XSetForeground(dpy, gc, drw->scheme[ColFg].pixel);
+  XSetLineAttributes(dpy, gc, 2, LineSolid, CapRound, JoinRound);
+#define LINE(a,b,c,d) XDrawLine(dpy, dst, gc, x+(a), y+(b), x+(c), y+(d))
+#define CIRCLE(r) XDrawArc(dpy, dst, gc, x-(r), y-(r), 2*(r), 2*(r), 0, 360*64)
+  switch (i) {
+  case 0:
+    for (int r = 7; r <= 19; r += 6)
+      XDrawArc(dpy, dst, gc, x-r, y+9-r, 2*r, 2*r, 45*64, 90*64);
+    XFillArc(dpy, dst, gc, x-2, y+7, 5, 5, 0, 360*64);
+    break;
+  case 1:
+    LINE(-8,-7,7,6); LINE(7,6,0,12); LINE(0,12,0,-12);
+    LINE(0,-12,7,-6); LINE(7,-6,-8,7);
+    break;
+  case 2:
+    CIRCLE(9); CIRCLE(3);
+    LINE(0,-13,0,-8); LINE(0,8,0,13); LINE(-13,0,-8,0); LINE(8,0,13,0);
+    break;
+  case 3:
+    XDrawRectangle(dpy, dst, gc, x-4, y-1, 8, 13);
+    LINE(-4,-1,-8,-7); LINE(4,-1,8,-7); LINE(-8,-7,8,-7);
+    LINE(0,-11,0,-14); LINE(-6,-11,-8,-13); LINE(6,-11,8,-13);
+    LINE(0,3,0,5);
+    break;
+  case 4:
+    LINE(0,-12,0,9); LINE(-11,4,0,-4); LINE(0,-4,11,4);
+    LINE(-5,12,0,9); LINE(0,9,5,12);
+    break;
+  case 5:
+    for (int j = -1; j <= 1; j++) {
+      int k = j ? -5 : 5;
+      LINE(-11,j*8,k-3,j*8); LINE(k+3,j*8,11,j*8);
+      XDrawArc(dpy, dst, gc, x+k-3, y+j*8-3, 6, 6, 0, 360*64);
+    }
+    break;
+  }
+#undef CIRCLE
+#undef LINE
+  XSetLineAttributes(dpy, gc, 1, LineSolid, CapButt, JoinMiter);
+}
+
 static void
 leo_quick_draw(void)
 {
   const int pt = strncmp(neoui_i18n_locale(), "pt", 2) == 0;
-  const char *icons[] = {ICON_NET, ICON_BTH, ICON_MAP, ICON_FLL, ICON_PLN, ICON_CFG};
+  PangoLayout *layout = drw->fonts->layout;
+  PangoFontDescription *normal = pango_font_description_copy(pango_layout_get_font_description(layout));
+  PangoFontDescription *tile = pango_font_description_from_string("Sans 13px");
   const char *names[] = {"Wi-Fi", "Bluetooth", "GPS",
                         pt ? "Lanterna" : "Torch", pt ? "Avião" : "Airplane",
                         pt ? "Config." : "Settings"};
@@ -963,12 +1012,22 @@ leo_quick_draw(void)
     struct item *it = &items[leo_quick_order[i]];
     int selected = it == sel;
     int enabled = i < 6 && strstr(it->text, ICON_TON) != NULL;
-    drw_setscheme(drw, scheme[selected || enabled ? SchemeSel : SchemeOut]);
+    drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeOut]);
     drw_rect(drw, x, y, w, h, 1, 1);
     if (i < 6) {
-      int ih = h / 2;
-      leo_quick_center(x + 2, y + 2, w - 4, ih - 2, icons[i]);
+      int ih = h * 3 / 5;
+      leo_quick_icon(i, x + w / 2, y + ih / 2 + 2);
+      pango_layout_set_font_description(layout, tile);
       leo_quick_center(x + 2, y + ih, w - 4, h - ih - 2, names[i]);
+      pango_layout_set_font_description(layout, normal);
+      /* A filled dot means on, a ring means off, a dash means unavailable. */
+      XSetForeground(dpy, drw->gc, drw->scheme[ColFg].pixel);
+      if (enabled)
+        XFillArc(dpy, drw->drawable, drw->gc, x+w-14, y+6, 8, 8, 0, 360*64);
+      else if (strstr(it->text, ICON_TOF))
+        XDrawArc(dpy, drw->drawable, drw->gc, x+w-14, y+6, 7, 7, 0, 360*64);
+      else if (i != 5)
+        drw_rect(drw, x+w-14, y+9, 8, 2, 1, 0);
     } else {
       const char *label = i == 10 ? (pt ? "Fechar" : "Close") : (i % 2 ? "+" : "-");
       leo_quick_center(x + 2, y + 1, w - 4, h - 2, label);
@@ -983,6 +1042,8 @@ leo_quick_draw(void)
       drw_rect(drw, x, y, w - 1, h - 1, 0, 0);
     }
   }
+  pango_font_description_free(tile);
+  pango_font_description_free(normal);
   drw_map(drw, win, 0, 0, mw, mh);
 }
 
@@ -3352,20 +3413,30 @@ open_builtin_menu(const char *menu_name, int keep_idx)
 #define LEO_LOCAL(pt, en) (strncmp(neoui_i18n_locale(), "pt", 2) == 0 ? (pt) : (en))
   if (strcmp(menu_name, "quick") == 0) {
     reset_session_defaults(1, LEO_LOCAL("Atalhos rápidos", "Quick settings"));
-    char br[32] = "0", mx[32] = "1";
-    read_first_line("/sys/class/backlight/backlight/brightness", br, sizeof(br));
-    read_first_line("/sys/class/backlight/backlight/max_brightness", mx, sizeof(mx));
-    snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
-    add_menu_item(label, "@toggle:bright_up", 1);
-    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
-    LEO_MENU(ICON_MUS, "Volume +5%", "@toggle:leo_vol_up", 1);
-    LEO_MENU(ICON_MUS, "Volume -5%", "@toggle:leo_vol_down", 1);
-    int wifi = system("LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled") == 0;
-    snprintf(label, sizeof(label), "%s Wi-Fi %s", ICON_NET, wifi ? ICON_TON : ICON_TOF);
+    /* The preloaded daemon ignores SIGCHLD. Read stdout instead of relying
+     * on system() to collect the exit status of an auto-reaped child. */
+    char radio[32] = "";
+    FILE *state = popen("LC_ALL=C timeout 1 nmcli radio wifi 2>/dev/null", "r");
+    if (state) {
+      if (!fgets(radio, sizeof(radio), state)) radio[0] = 0;
+      pclose(state);
+    }
+    int wifi = !strncmp(radio, "enabled", 7);
+    snprintf(label, sizeof(label), "%s Wi-Fi %s", ICON_NET, wifi ? ICON_TON : (radio[0] ? ICON_TOF : ""));
     add_menu_item(label, "@toggle:leo_wifi", 1);
     snprintf(label, sizeof(label), "%s %s %s", ICON_BTH, neoui_tr("Bluetooth"), bt_is_unblocked_fast() ? ICON_TON : ICON_TOF);
     add_menu_item(label, "@toggle:bluetooth", 1);
-    LEO_MENU(ICON_MAP, LEO_LOCAL("Localização / GPS", "Location / GPS"), "@plugin:gps", 0);
+    const char *gps = "";
+    state = popen("LC_ALL=C timeout 1 /usr/bin/bananarchy-gps-modem.sh status 2>/dev/null", "r");
+    if (state) {
+      char line[256];
+      while (fgets(line, sizeof(line), state))
+        if (strstr(line, "enabled:"))
+          gps = strstr(line, "gps-") ? ICON_TON : ICON_TOF;
+      pclose(state);
+    }
+    snprintf(label, sizeof(label), "%s GPS %s", ICON_MAP, gps);
+    add_menu_item(label, "@plugin:gps", 0);
     char torch[32] = "";
     if (read_first_line("/sys/class/leds/white:torch/brightness", torch, sizeof(torch)) ||
         read_first_line("/sys/class/leds/white:flash/brightness", torch, sizeof(torch))) {
@@ -3377,6 +3448,14 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     snprintf(label, sizeof(label), "%s %s %s", ICON_PLN, neoui_tr("Airplane mode"), access("/run/bananarchy/airplane-mode", F_OK) == 0 ? ICON_TON : ICON_TOF);
     add_menu_item(label, "@toggle:airplane", 1);
     LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
+    char br[32] = "0", mx[32] = "1";
+    read_first_line("/sys/class/backlight/backlight/brightness", br, sizeof(br));
+    read_first_line("/sys/class/backlight/backlight/max_brightness", mx, sizeof(mx));
+    snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
+    add_menu_item(label, "@toggle:bright_up", 1);
+    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
+    LEO_MENU(ICON_MUS, "Volume +5%", "@toggle:leo_vol_up", 1);
+    LEO_MENU(ICON_MUS, "Volume -5%", "@toggle:leo_vol_down", 1);
     LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
   } else if (strcmp(menu_name, "sys") == 0) {
     reset_session_defaults(1, LEO_LOCAL("Menu principal", "Main menu"));

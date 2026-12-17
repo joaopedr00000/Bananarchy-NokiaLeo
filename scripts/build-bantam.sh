@@ -101,7 +101,6 @@ EOF
     /target-rootfs/etc/skel/.bantam.cfg \
     /target-rootfs/root/.bantam.cfg
 
-  chown "$HOST_UID:$HOST_GID" /target-rootfs/usr/bin/bantam /target-rootfs/usr/local/bin/bantam 2>/dev/null || true
   chown -R "$HOST_UID:$HOST_GID" /bananarchy/prebuilt/bantam /bananarchy/overlay/rootfs/usr
   ls -lh /bananarchy/prebuilt/bantam/bantam
 '

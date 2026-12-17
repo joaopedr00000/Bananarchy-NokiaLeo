@@ -144,11 +144,24 @@ if command -v docker >/dev/null 2>&1; then
   done
 fi
 
+# Keep the source bind mount read-only. Never import runner UIDs from git
+# into system files or replace the owners of unrelated apk-managed paths.
+if [ "$(id -u)" != 0 ]; then
+  exec docker run --rm -v "$BASE_DIR:/bananarchy:ro" -v "$(realpath "$TARGET_ROOTFS"):/rootfs" \
+    -e BANANARCHY_VERSION -e BANANARCHY_CODENAME alpine:3.24 sh -ec '
+      apk add --no-cache coreutils glib python3 >/dev/null
+      exec /bananarchy/scripts/apply-bananarchy-overlay.sh /rootfs "$1"
+    ' sh "$DEVICE"
+fi
+copy_overlay() {
+  cp -af --no-preserve=ownership "$@"
+}
+
 echo "[1/4] Installing Bananarchy rootfs overlay (artwork, branding, Sxmo 240x320, UCM, udev)..."
 rm -f "$TARGET_ROOTFS/usr/bin/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam" "$TARGET_ROOTFS/etc/doas.d/wheel.conf"
-cp -af "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"
+copy_overlay "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"
 # LEO helper scripts are trusted root-owned executable entrypoints.
-for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh; do
+for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh leo-torch-toggle.sh leo-manual-time.sh; do
   chown 0:0 "$TARGET_ROOTFS/usr/bin/$helper"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$helper"
 done
@@ -163,7 +176,7 @@ for daemon in bananarchy-lid bananarchy-cover-idle bananarchy-volume-keys \
               bananarchy-notifmonitor bananarchy-run-aligned \
               bananarchy-session-loop bananarchy-imsctl bananarchy-imsd \
               bananarchy-blackboxd; do
-  cp -af "$BASE_DIR/prebuilt/bananarchy-daemons/usr/bin/$daemon" \
+  copy_overlay "$BASE_DIR/prebuilt/bananarchy-daemons/usr/bin/$daemon" \
     "$TARGET_ROOTFS/usr/bin/$daemon"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$daemon"
 done
@@ -252,9 +265,9 @@ LC_MESSAGES=pt_BR.UTF-8
 LC_TIME=pt_BR.UTF-8
 LC_NUMERIC=C
 EOF
-chown -R 10000:10000 "$TARGET_ROOTFS/home/user" 2>/dev/null || true
-chown 0:0 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf" 2>/dev/null || true
-chmod 640 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf" 2>/dev/null || true
+chown -R 10000:10000 "$TARGET_ROOTFS/home/user"
+chown 0:0 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf"
+chmod 600 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf"
 # The time-sync helper uses chronyd's root-only Unix command socket, so keep
 # its scripts root-owned and executable, and let the chrony user write the
 # driftfile (rebuild-image.sh re-applies this after normalising all UIDs).
@@ -295,8 +308,7 @@ chown 0:0 "$TARGET_ROOTFS/etc/chrony/chrony.conf" \
   "$TARGET_ROOTFS/usr/lib/NetworkManager/system-connections/USB_Networking.nmconnection" \
   "$TARGET_ROOTFS/etc/NetworkManager/conf.d/20-bananarchy-dns.conf" \
   "$TARGET_ROOTFS/etc/resolv.conf" \
-  "$TARGET_ROOTFS/usr/bin/zramstart" \
-  2>/dev/null || true
+  "$TARGET_ROOTFS/usr/bin/zramstart"
 chmod 0644 "$TARGET_ROOTFS/etc/chrony/chrony.conf" \
   "$TARGET_ROOTFS/etc/chrony/sources.d/10-bananarchy-ntp.sources" \
   "$TARGET_ROOTFS/etc/bananarchy/blackbox.conf" \
@@ -305,10 +317,8 @@ chmod 0644 "$TARGET_ROOTFS/etc/chrony/chrony.conf" \
   "$TARGET_ROOTFS/etc/udev/rules.d/60-q6voice-pcm.rules" \
   "$TARGET_ROOTFS/etc/doas.d/70-bananarchy-hotspot.conf" \
   "$TARGET_ROOTFS/etc/NetworkManager/conf.d/20-bananarchy-dns.conf" \
-  "$TARGET_ROOTFS/etc/resolv.conf" \
-  2>/dev/null || true
-chmod 0600 "$TARGET_ROOTFS/usr/lib/NetworkManager/system-connections/USB_Networking.nmconnection" \
-  2>/dev/null || true
+  "$TARGET_ROOTFS/etc/resolv.conf"
+chmod 0600 "$TARGET_ROOTFS/usr/lib/NetworkManager/system-connections/USB_Networking.nmconnection"
 # The idle-blank lock helper is spawned directly by dwm's blank handler, so
 # keep it executable even if the overlay was copied with restrictive modes.
 chmod 0755 "$TARGET_ROOTFS/usr/bin/bananarchy-idle-blank.sh" \
@@ -348,23 +358,22 @@ chmod 0755 "$TARGET_ROOTFS/usr/bin/bananarchy-idle-blank.sh" \
   "$TARGET_ROOTFS/etc/NetworkManager/dispatcher.d/40-bananarchy-ims.sh" \
   "$TARGET_ROOTFS/usr/lib/NetworkManager/dispatcher.d/50-dns-filter.sh" \
   "$TARGET_ROOTFS/usr/lib/NetworkManager/dispatcher.d/pre-up.d/90-nm-cloud-setup.sh" \
-  "$TARGET_ROOTFS/usr/bin/zramstart" \
-  2>/dev/null || true
-CHRONY_UID="$(awk -F: '/^chrony:/ {print $3}' "$TARGET_ROOTFS/etc/passwd" 2>/dev/null || true)"
-CHRONY_GID="$(awk -F: '/^chrony:/ {print $4}' "$TARGET_ROOTFS/etc/passwd" 2>/dev/null || true)"
+  "$TARGET_ROOTFS/usr/bin/zramstart"
+CHRONY_UID="$(awk -F: '/^chrony:/ {print $3}' "$TARGET_ROOTFS/etc/passwd")"
+CHRONY_GID="$(awk -F: '/^chrony:/ {print $4}' "$TARGET_ROOTFS/etc/passwd")"
 mkdir -p "$TARGET_ROOTFS/var/lib/chrony"
-chown -R "${CHRONY_UID:-101}:${CHRONY_GID:-102}" "$TARGET_ROOTFS/var/lib/chrony" 2>/dev/null || true
-chmod 0750 "$TARGET_ROOTFS/var/lib/chrony" 2>/dev/null || true
+chown -R "${CHRONY_UID:-101}:${CHRONY_GID:-102}" "$TARGET_ROOTFS/var/lib/chrony"
+chmod 0750 "$TARGET_ROOTFS/var/lib/chrony"
 mkdir -p "$TARGET_ROOTFS/etc/bananarchy" \
   "$TARGET_ROOTFS/var/lib/bananarchy/ims/profiles"
 chown 0:0 "$TARGET_ROOTFS/etc/bananarchy" \
   "$TARGET_ROOTFS/var/lib/bananarchy" \
   "$TARGET_ROOTFS/var/lib/bananarchy/ims" \
-  "$TARGET_ROOTFS/var/lib/bananarchy/ims/profiles" 2>/dev/null || true
+  "$TARGET_ROOTFS/var/lib/bananarchy/ims/profiles"
 chmod 0755 "$TARGET_ROOTFS/etc/bananarchy" \
   "$TARGET_ROOTFS/var/lib/bananarchy" \
   "$TARGET_ROOTFS/var/lib/bananarchy/ims" \
-  "$TARGET_ROOTFS/var/lib/bananarchy/ims/profiles" 2>/dev/null || true
+  "$TARGET_ROOTFS/var/lib/bananarchy/ims/profiles"
 if [ -f "$TARGET_ROOTFS/etc/group" ]; then
   grep -q '^openvpn:' "$TARGET_ROOTFS/etc/group" || echo 'openvpn:x:113:openvpn' >> "$TARGET_ROOTFS/etc/group"
   grep -q '^tor:' "$TARGET_ROOTFS/etc/group" || echo 'tor:x:114:tor' >> "$TARGET_ROOTFS/etc/group"
@@ -373,107 +382,111 @@ if [ -f "$TARGET_ROOTFS/etc/passwd" ]; then
   grep -q '^openvpn:' "$TARGET_ROOTFS/etc/passwd" || echo 'openvpn:x:108:113:OpenVPN:/dev/null:/sbin/nologin' >> "$TARGET_ROOTFS/etc/passwd"
   grep -q '^tor:' "$TARGET_ROOTFS/etc/passwd" || echo 'tor:x:109:114:tor:/var/lib/tor:/sbin/nologin' >> "$TARGET_ROOTFS/etc/passwd"
 fi
-TOR_UID="$(awk -F: '/^tor:/ {print $3}' "$TARGET_ROOTFS/etc/passwd" 2>/dev/null || true)"
-TOR_GID="$(awk -F: '/^tor:/ {print $4}' "$TARGET_ROOTFS/etc/passwd" 2>/dev/null || true)"
+TOR_UID="$(awk -F: '/^tor:/ {print $3}' "$TARGET_ROOTFS/etc/passwd")"
+TOR_GID="$(awk -F: '/^tor:/ {print $4}' "$TARGET_ROOTFS/etc/passwd")"
 mkdir -p "$TARGET_ROOTFS/var/lib/tor"
-chown -R "${TOR_UID:-109}:${TOR_GID:-114}" "$TARGET_ROOTFS/var/lib/tor" 2>/dev/null || true
-chmod 0700 "$TARGET_ROOTFS/var/lib/tor" 2>/dev/null || true
-chown 0:0 "$TARGET_ROOTFS/usr/bin/sudo" "$TARGET_ROOTFS/usr/bin/doas" "$TARGET_ROOTFS/bin/su" 2>/dev/null || true
-chmod 4755 "$TARGET_ROOTFS/usr/bin/sudo" "$TARGET_ROOTFS/usr/bin/doas" "$TARGET_ROOTFS/bin/su" 2>/dev/null || true
+chown -R "${TOR_UID:-109}:${TOR_GID:-114}" "$TARGET_ROOTFS/var/lib/tor"
+chmod 0700 "$TARGET_ROOTFS/var/lib/tor"
+# su may be an absolute BusyBox applet symlink. Never chmod its target.
+for program in usr/bin/sudo usr/bin/doas bin/su; do
+  [ ! -L "$TARGET_ROOTFS/$program" ] || continue
+  chown 0:0 "$TARGET_ROOTFS/$program"
+  chmod 4755 "$TARGET_ROOTFS/$program"
+done
 
 echo "[2/4] Installing prebuilt QDSP6/Q6Voice kernel modules, Adreno 304 DRM module, torch LED module, camera module, and DTBs..."
 if [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom/qdsp6" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom/qdsp6/"*.ko
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/qdsp6/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/qdsp6/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom/qdsp6/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/qcom" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom/"*.ko
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/qcom/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/qcom/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/qcom/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/bluetooth" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/bluetooth" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/bluetooth/btqcomsmd.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/bluetooth/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/bluetooth/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/bluetooth/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/msm" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/msm/msm.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/msm.ko.zst" \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/msm.ko.zst" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/msm/msm.ko.zst"
 fi
 if [ -f "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/drm_mipi_dbi.ko.zst" ]; then
   mkdir -p "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm"
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/drm_mipi_dbi.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/drm_mipi_dbi.ko.zst" \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/drm_mipi_dbi.ko.zst" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/drm_mipi_dbi.ko.zst"
 fi
 if [ -f "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/panel-mipi-dbi.ko.zst" ]; then
   mkdir -p "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/tiny"
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/tiny/panel-mipi-dbi.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/panel-mipi-dbi.ko.zst" \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/drm/panel-mipi-dbi.ko.zst" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/gpu/drm/tiny/panel-mipi-dbi.ko.zst"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/leds" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/leds" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/leds/leds-msm8905-torch.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/leds/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/leds/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/leds/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/camera" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers" ]; then
   mkdir -p "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/media/platform/qcom/camss"
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/media/platform/qcom/camss/msm8905-cam.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/camera/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/camera/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/media/platform/qcom/camss/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/netfilter" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/net/netfilter" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/net/netfilter/nft_redir.ko" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/net/netfilter/xt_owner.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/netfilter/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/netfilter/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/net/netfilter/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/power" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/power/supply" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/power/supply/pm8916_bms_vm.ko" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/power/supply/pm8916_lbc.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/power/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/power/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/power/supply/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/wcn36xx" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/net/wireless/ath/wcn36xx" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/net/wireless/ath/wcn36xx/wcn36xx.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/wcn36xx/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/wcn36xx/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/net/wireless/ath/wcn36xx/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/mux" ]; then
   mkdir -p "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/mux"
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/mux/mux-core.ko" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/mux/mux-gpio.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/mux/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/mux/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/mux/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/spi" ]; then
   mkdir -p "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/spi"
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/spi/spi-mux.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/spi/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/spi/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/drivers/spi/"
 fi
 if [ -d "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/codecs" ] && \
    [ -d "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/codecs" ]; then
   rm -f "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/codecs/snd-soc-msm8916-analog.ko" \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/codecs/snd-soc-msm8916-digital.ko"
-  cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/codecs/"*.ko.zst \
+  copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/codecs/"*.ko.zst \
     "$TARGET_ROOTFS/lib/modules/6.12.1-msm8916/kernel/sound/soc/codecs/"
 fi
 mkdir -p "$TARGET_ROOTFS/boot/dtbs"
-cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/"*.dtb "$TARGET_ROOTFS/boot/dtbs/"
+copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/"*.dtb "$TARGET_ROOTFS/boot/dtbs/"
 rm -f "$TARGET_ROOTFS/boot"/qcom-*.dtb
-cp -af "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/$DTB_FILE" "$TARGET_ROOTFS/boot/$DTB_FILE"
+copy_overlay "$BASE_DIR/prebuilt/kernel-6.12.1-msm8916/dtbs/$DTB_FILE" "$TARGET_ROOTFS/boot/$DTB_FILE"
 # LEO-specific conservative Wi-Fi compatibility: use active power policy
 # during association; retain authentication and existing saved credentials.
 if [ "$DEVICE" = "nokia-leo" ]; then
@@ -490,29 +503,29 @@ fi
 
 echo "[3/4] Installing prebuilt Xlibre, Sxmo X11 (dwm/dmenu/st), fcitx5-t9, and Bantam AI agent..."
 if [ -d "$BASE_DIR/prebuilt/xlibre/usr" ]; then
-  cp -af "$BASE_DIR/prebuilt/xlibre/usr/bin/." "$TARGET_ROOTFS/usr/bin/"
-  cp -af "$BASE_DIR/prebuilt/xlibre/usr/lib/xorg/." "$TARGET_ROOTFS/usr/lib/xorg/"
-  cp -af "$BASE_DIR/prebuilt/xlibre/usr/share/X11/xorg.conf.d/." "$TARGET_ROOTFS/usr/share/X11/xorg.conf.d/"
+  copy_overlay "$BASE_DIR/prebuilt/xlibre/usr/bin/." "$TARGET_ROOTFS/usr/bin/"
+  copy_overlay "$BASE_DIR/prebuilt/xlibre/usr/lib/xorg/." "$TARGET_ROOTFS/usr/lib/xorg/"
+  copy_overlay "$BASE_DIR/prebuilt/xlibre/usr/share/X11/xorg.conf.d/." "$TARGET_ROOTFS/usr/share/X11/xorg.conf.d/"
 fi
 if [ -d "$BASE_DIR/prebuilt/sxmo-x11/usr" ]; then
-  cp -af "$BASE_DIR/prebuilt/sxmo-x11/usr/." "$TARGET_ROOTFS/usr/"
+  copy_overlay "$BASE_DIR/prebuilt/sxmo-x11/usr/." "$TARGET_ROOTFS/usr/"
 fi
-chown 0:0 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-exec" 2>/dev/null || true
-chmod 4755 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-exec" 2>/dev/null || true
-chown 0:0 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-ctl" 2>/dev/null || true
-chmod 0755 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-ctl" 2>/dev/null || true
+chown 0:0 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-exec"
+chmod 4755 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-exec"
+chown 0:0 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-ctl"
+chmod 0755 "$TARGET_ROOTFS/usr/bin/bananarchy-engmenu-ctl"
 if [ -d "$BASE_DIR/prebuilt/games/usr" ]; then
-  cp -af "$BASE_DIR/prebuilt/games/usr/." "$TARGET_ROOTFS/usr/"
+  copy_overlay "$BASE_DIR/prebuilt/games/usr/." "$TARGET_ROOTFS/usr/"
 fi
 if [ -d "$BASE_DIR/prebuilt/gsocket/usr" ]; then
-  cp -af "$BASE_DIR/prebuilt/gsocket/usr/." "$TARGET_ROOTFS/usr/"
+  copy_overlay "$BASE_DIR/prebuilt/gsocket/usr/." "$TARGET_ROOTFS/usr/"
 fi
 if [ -d "$BASE_DIR/prebuilt/gsocket/etc" ]; then
-  cp -af "$BASE_DIR/prebuilt/gsocket/etc/." "$TARGET_ROOTFS/etc/"
+  copy_overlay "$BASE_DIR/prebuilt/gsocket/etc/." "$TARGET_ROOTFS/etc/"
 fi
-cp -af "$BASE_DIR/prebuilt/fcitx5-t9/usr/." "$TARGET_ROOTFS/usr/"
-cp -af "$BASE_DIR/prebuilt/bantam/bantam" "$TARGET_ROOTFS/usr/bin/bantam"
-cp -af "$BASE_DIR/prebuilt/bantam/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam"
+copy_overlay "$BASE_DIR/prebuilt/fcitx5-t9/usr/." "$TARGET_ROOTFS/usr/"
+copy_overlay "$BASE_DIR/prebuilt/bantam/bantam" "$TARGET_ROOTFS/usr/bin/bantam"
+copy_overlay "$BASE_DIR/prebuilt/bantam/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam"
 python3 - "$TARGET_ROOTFS" <<'PYEOF'
 import glob, os, struct, sys
 
@@ -634,11 +647,11 @@ ln -sf /usr/share/xsessions/sxmo.desktop "$TARGET_ROOTFS/var/lib/tinydm/default-
 
 echo "[4/4] Installing deviceinfo for $DEVICE ($DTB_FILE)..."
 if [ -f "$BASE_DIR/devices/$DEVICE_DIR/$DEVICEINFO_FILE" ]; then
-  cp -a "$BASE_DIR/devices/$DEVICE_DIR/$DEVICEINFO_FILE" "$TARGET_ROOTFS/etc/deviceinfo"
+  copy_overlay "$BASE_DIR/devices/$DEVICE_DIR/$DEVICEINFO_FILE" "$TARGET_ROOTFS/etc/deviceinfo"
   # mkinitfs sources /usr/share/deviceinfo/deviceinfo; pmbootstrap normally
   # creates this link, so recreate it for rootfs builds done without it.
   mkdir -p "$TARGET_ROOTFS/usr/share/deviceinfo"
-  cp -a "$BASE_DIR/devices/$DEVICE_DIR/$DEVICEINFO_FILE" \
+  copy_overlay "$BASE_DIR/devices/$DEVICE_DIR/$DEVICEINFO_FILE" \
     "$TARGET_ROOTFS/usr/share/deviceinfo/device-$DEVICE"
   ln -sf "device-$DEVICE" "$TARGET_ROOTFS/usr/share/deviceinfo/deviceinfo"
 fi
@@ -662,7 +675,7 @@ if [ -f "$MODULES_INITFS" ]; then
     esac
   done
   MODULES_DEST="/usr/share/mkinitfs/modules/00-device-$DEVICE.modules"
-  cp -a "$MODULES_INITFS" "$TARGET_ROOTFS$MODULES_DEST"
+  copy_overlay "$MODULES_INITFS" "$TARGET_ROOTFS$MODULES_DEST"
   printf '%s:%s\n' "$MODULES_DEST" /usr/lib/modules/initramfs.load \
     > "$TARGET_ROOTFS/usr/share/mkinitfs/files/00-device-$DEVICE-modules.files"
 fi
@@ -674,27 +687,28 @@ fi
 # writable or the file is owned by the wrong uid. cp -af preserves the source
 # modes but not numeric uids, so enforce both after the overlay copy.
 chmod 644 "$TARGET_ROOTFS/etc/pam.d/sshd" \
-          "$TARGET_ROOTFS/etc/ssh/sshd_config.d/90-bananarchy-access.conf" \
-          2>/dev/null || true
+          "$TARGET_ROOTFS/etc/ssh/sshd_config.d/90-bananarchy-access.conf"
 chown 0:0 "$TARGET_ROOTFS/etc/doas.d/60-bananarchy-bluetooth.conf" \
-          "$TARGET_ROOTFS/etc/conf.d/bluetooth" 2>/dev/null || true
+          "$TARGET_ROOTFS/etc/conf.d/bluetooth"
 # Keep bluetooth stopped/off at boot unless the user explicitly enabled it.
 rm -f "$TARGET_ROOTFS/etc/runlevels/default/bluetooth"
 chmod 0644 "$TARGET_ROOTFS/etc/doas.d/60-bananarchy-bluetooth.conf" \
-           "$TARGET_ROOTFS/etc/conf.d/bluetooth" 2>/dev/null || true
+           "$TARGET_ROOTFS/etc/conf.d/bluetooth"
 chown 0:0 "$TARGET_ROOTFS/etc/pam.d/sshd" \
-          "$TARGET_ROOTFS/etc/ssh/sshd_config.d/90-bananarchy-access.conf" \
-          2>/dev/null || true
+          "$TARGET_ROOTFS/etc/ssh/sshd_config.d/90-bananarchy-access.conf"
 for ssh_home in "$TARGET_ROOTFS/etc/skel/.ssh" \
                 "$TARGET_ROOTFS/home/user/.ssh" \
                 "$TARGET_ROOTFS/root/.ssh"; do
   [ -d "$ssh_home" ] || continue
+  case "$ssh_home" in
+    "$TARGET_ROOTFS/home/user/.ssh") chown -R 10000:10000 "$ssh_home" ;;
+    *) chown -R 0:0 "$ssh_home" ;;
+  esac
   chmod 700 "$ssh_home"
-  chmod 600 "$ssh_home/authorized_keys" 2>/dev/null || true
+  if [ -f "$ssh_home/authorized_keys" ]; then
+    chmod 600 "$ssh_home/authorized_keys"
+  fi
 done
-chown -R 10000:10000 "$TARGET_ROOTFS/home/user/.ssh" 2>/dev/null || true
-chown -R 0:0 "$TARGET_ROOTFS/etc/skel/.ssh" "$TARGET_ROOTFS/root/.ssh" \
-      2>/dev/null || true
 
 # Filter out the 157 Hz speaker-LRA band for standalone mpv playback on Sparkler/Leo only.
 case "$DEVICE" in
