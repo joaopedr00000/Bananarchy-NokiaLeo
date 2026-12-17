@@ -80,16 +80,8 @@ jobs:
         with:
           name: Bananarchy-NokiaLeo-flash-experimental
           path: image-artifact
-      - name: Reuse approved Linux image for installer-only build
-        if: inputs.with_images != true
-        uses: actions/download-artifact@v4
-        with:
-          name: Bananarchy-NokiaLeo-flash-experimental
-          path: image-artifact
-          github-token: ${{ github.token }}
-          repository: joaopedr00000/Bananarchy-NokiaLeo
-          run-id: 50114769126
       - name: Include firmware images in offline Windows package
+        if: inputs.with_images == true
         shell: pwsh
         run: |
           Expand-Archive image-artifact/Bananarchy-NokiaLeo-experimental.zip -DestinationPath unpacked
@@ -104,14 +96,15 @@ jobs:
       - name: Zip portable application
         shell: pwsh
         run: |
-          $name = 'Bananarchy-LEO-Windows-Offline.zip'
+          $name = if ('${{ inputs.with_images }}' -eq 'true') { 'Bananarchy-LEO-Windows-Offline.zip' } else { 'Bananarchy-LEO-Installer-Update.zip' }
+          git rev-parse HEAD | Set-Content dist/Bananarchy-LEO/INSTALLER-COMMIT.txt
           # 7-Zip supports ZIP64 for multi-gigabyte image packages.
           & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=1 "dist/$name" './dist/Bananarchy-LEO'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           (Get-FileHash "dist/$name" -Algorithm SHA256).Hash | Set-Content "dist/$name.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: Bananarchy-LEO-Windows-Offline
+          name: Bananarchy-LEO-Windows-${{ inputs.with_images && 'Offline' || 'Installer-Update' }}
           path: |
             dist/*.zip
             dist/*.sha256
