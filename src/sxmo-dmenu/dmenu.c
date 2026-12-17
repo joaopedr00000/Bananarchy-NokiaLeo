@@ -2250,6 +2250,7 @@ insert:
   case XK_Escape:
     cancel_session();
     return;
+  case XF86XK_Stop:
   case XF86XK_PowerOff:
     if (has_tracked_calls()) {
       int cfd = open("/tmp/dwm_plugin_callscreen.fifo",
@@ -2261,7 +2262,7 @@ insert:
       cancel_session();
       return;
     }
-    if (daemon_mode &&
+    if (ksym != XF86XK_Stop && daemon_mode &&
         (menu_mode != MODE_BUILTIN || strcmp(current_builtin_menu, "power") != 0)) {
       if (active_client_fd >= 0)
         finish_client_session(1, NULL);
@@ -4557,7 +4558,7 @@ process_x11_events(void)
       int is_enter = (ks == XK_Return || ks == XK_KP_Enter ||
                       ks == XF86XK_Phone || ks == XF86XK_PickupPhone ||
                       ev.xkey.keycode == 36 || ev.xkey.keycode == 104);
-      int is_power = (ks == XF86XK_PowerOff || ev.xkey.keycode == 124);
+      int is_power = (ks == XF86XK_PowerOff || ev.xkey.keycode == 124 || ks == XF86XK_Stop || ev.xkey.keycode == 136);
       if (is_left || is_right) {
         long long now = dmenu_now_ms();
         int which = (is_left ? 1 : 0) | (is_right ? 2 : 0);
@@ -4690,7 +4691,7 @@ check_softkey_timeout(void)
     clear_softkey_state();
     write_softkey_suppress(now + 250);
     if (action == 1) {
-      activate_selection(0);
+      if (daemon_mode && menu_mode == MODE_BUILTIN) open_builtin_menu("config", 0); else activate_selection(0);
     } else {
       cancel_session();
     }
