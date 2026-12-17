@@ -10,6 +10,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import struct
+import zlib
 import time
 import usb.core
 import usb.util
@@ -771,6 +773,8 @@ def parse_args():
     help="Back up GPT and stock partitions to --backup-dir and exit without modifying eMMC",
   )
   parser.add_argument("--require-backup", help="Verify full backup manifest and match connected GPT before flashing")
+  parser.add_argument("--expert-edl", action="store_true", help="LEO-only experimental flash with automatic critical-partition backup; userdata is not backed up")
+  parser.add_argument("--expected-gpt-sha256", default="", help="Optional exact primary GPT SHA256 from prior ADB diagnosis")
   parser.add_argument(
     "--full-backup", action="store_true",
     help="Read the entire eMMC user area (including system and userdata); no writes",
@@ -814,6 +818,10 @@ def parse_args():
     help="Storage LUN number (default: 0)",
   )
   args = parser.parse_args()
+  if args.expert_edl and (args.only_backup or args.full_backup or args.only_unlock or args.skip_backup or args.wipe_system or args.lun != 0 or args.method != 'lk2nd' or not args.no_unlock_bootloader or not args.no_enable_oem_unlock or not args.verify or not args.no_reset):
+    parser.error('Expert EDL requires lk2nd, verified writes, critical backup, no unlock changes, no reset and no system wipe')
+  if args.expected_gpt_sha256 and not re.fullmatch(r'[0-9a-f]{64}', args.expected_gpt_sha256):
+    parser.error('Invalid expected GPT hash')
   if args.only_unlock and not args.require_backup:
     parser.error("--only-unlock requires a verified full EDL backup via --require-backup")
   if args.only_unlock and (args.only_backup or args.full_backup or args.skip_backup or args.lun != 0):
@@ -991,12 +999,28 @@ def main():
   fh.connect(0)
 
   print("[*] Reading GPT partition table from eMMC...")
-  gpt_sectors = 0x4000 // fh.cfg.SECTOR_SIZE_IN_BYTES
+  gpt_sectors = 34
   gpt_raw = fh.cmd_read_buffer(args.lun, 0, gpt_sectors, Display=False)
   if not gpt_raw:
     print("[!] Error: Failed to read GPT partition table from device.")
     sys.exit(1)
 
+  # Validate the full standard primary GPT, including its entry array CRC.
+  if fh.cfg.SECTOR_SIZE_IN_BYTES != 512 or len(gpt_raw) != 34 * 512 or gpt_raw[510:512] != b"\x55\xaa" or gpt_raw[512:520] != b"EFI PART":
+    sys.exit("[!] Invalid or incomplete 34-sector GPT; no writes attempted.")
+  hdr_size, hdr_crc = struct.unpack_from("<II", gpt_raw, 524)
+  if not 92 <= hdr_size <= 512:
+    sys.exit("[!] Invalid GPT header size.")
+  hdr = bytearray(gpt_raw[512:512+hdr_size])
+  hdr[16:20] = b"\0" * 4
+  if zlib.crc32(hdr) & 0xffffffff != hdr_crc:
+    sys.exit("[!] GPT header CRC mismatch.")
+  entry_lba, count, entry_size, crc = struct.unpack_from("<QIII", gpt_raw, 584)
+  begin, length = entry_lba * 512, count * entry_size
+  if entry_lba < 2 or count < 1 or entry_size != 128 or begin + length > len(gpt_raw) or zlib.crc32(gpt_raw[begin:begin+length]) & 0xffffffff != crc:
+    sys.exit("[!] GPT entry array invalid; no writes attempted.")
+  if args.expected_gpt_sha256 and hashlib.sha256(gpt_raw).hexdigest() != args.expected_gpt_sha256:
+    sys.exit("[!] EDL GPT differs from prior ADB diagnosis.")
   guid_gpt = gpt()
   if not guid_gpt.parse(gpt_raw, fh.cfg.SECTOR_SIZE_IN_BYTES):
     print("[!] Error: Failed to parse GPT partition table.")
@@ -1007,6 +1031,23 @@ def main():
   userdata_part = find_partition(guid_gpt.partentries, "userdata")
   system_part = find_partition(guid_gpt.partentries, "system")
 
+  if args.expert_edl:
+    expected_names = "rf_nv cust_nv default_nv sbl1 sbl1bak aboot abootbak rpm rpmbak tz tzbak devcfg apdp pad modemst1 modemst2 misc fsc ssd splash keystore oem config traceability modem DDR fsg sec boot system persist cache recovery devinfo cmnlib cmnlibbak keymaster keymasterbak userdata".lower().split()
+    parts = guid_gpt.partentries
+    if (device != "nokia-leo" or guid_gpt.header["backup_lba"] + 1 != 7553024
+        or [p.name.lower() for p in parts] != expected_names
+        or not boot_part or boot_part.sectors != 65536
+        or find_partition(parts,"devinfo").sectors != 2048
+        or not any(guid_gpt.header["disk_guid"])):
+      sys.exit("[!] Expert EDL: layout differs from the diagnosed international LEO; no writes attempted.")
+    ordered = sorted(parts, key=lambda p:p.sector)
+    for i, p in enumerate(ordered):
+      if (p.sectors <= 0 or p.sector < guid_gpt.header["first_usable_lba"]
+          or p.sector+p.sectors-1 > guid_gpt.header["last_usable_lba"]
+          or (i and ordered[i-1].sector+ordered[i-1].sectors > p.sector)):
+        sys.exit("[!] Expert EDL: invalid partition geometry.")
+    print("[+] EDL layout matches the recorded LEO geometry (not unique device proof).")
+    print("[!] Expert mode does not back up userdata; personal data will be lost.")
   target_names = BOOT_METHOD_TARGETS[method]
   if method == "lk2nd" and device in DEVICE_LK2ND_IMAGES:
     # Match the 8110/Argon shape: lk2nd in boot, mainline boot.img in
@@ -1276,6 +1317,19 @@ def main():
         continue
       if not dump_partition(fh, args.lun, part, dest_file):
         sys.exit(1)
+      if args.expert_edl and is_target:
+        # Require an independent exact second read of the boot backup.
+        check = dest_file + ".readback"
+        if not dump_partition(fh, args.lun, part, check):
+          sys.exit("[!] Original boot readback failed; no writes attempted.")
+        with open(dest_file, "rb") as a, open(check, "rb") as b:
+          original = a.read()
+          if original != b.read() or original[:8] != b"ANDROID!":
+            sys.exit("[!] Original boot readback mismatch or unknown boot format; no writes attempted.")
+        os.unlink(check)
+        with open(dest_file + ".sha256", "w", encoding="ascii") as h:
+          h.write(hashlib.sha256(original).hexdigest()+"\n")
+        print("[+] Original boot backup independently read twice and verified.")
 
   for name, part in target_parts:
     source = source_for(name)
