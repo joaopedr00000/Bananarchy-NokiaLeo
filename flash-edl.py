@@ -1036,6 +1036,17 @@ def main():
       f"({(userdata_part.sectors * fh.cfg.SECTOR_SIZE_IN_BYTES) / (1024 * 1024):.1f} MiB)"
     )
 
+  # Refuse an oversized image before unlocking or writing any partition.
+  if not args.only_backup and not args.only_unlock:
+    for name, part, path in [
+      *((name, part, source_for(name)) for name, part in target_parts),
+      ("userdata", userdata_part, userdata_img),
+    ]:
+      size = os.path.getsize(path)
+      capacity = part.sectors * fh.cfg.SECTOR_SIZE_IN_BYTES
+      if size <= 0 or size > capacity:
+        sys.exit(f"[!] Preflight failed: {name} image {size} bytes; capacity {capacity} bytes. No partition writes attempted.")
+
   if args.dump_diagnostics:
     dump_diagnostics(fh, args.lun, guid_gpt.partentries, backup_dir)
 
