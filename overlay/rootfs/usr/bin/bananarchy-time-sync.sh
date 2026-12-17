@@ -383,6 +383,31 @@ case "${1:-status}" in
     set_ntp_server "${2:-}"
     exit $?
     ;;
+  set-manual)
+    # Accept local wall time only, with a strict round-trip validation.
+    value="${2:-}"
+    printf "%s\n" "$value" | grep -Eq '^20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}
+    ;;
+  status)
+    if [ ! -S "$SOCKET" ]; then
+      echo "chronyd command socket absent"
+      exit 1
+    fi
+    "$CHRONYC" -h "$SOCKET" tracking
+    "$CHRONYC" -h "$SOCKET" sources
+    ;;
+  *)
+    echo "usage: $0 boot|network-up|network-down|force|sync|get-server|set-server|refresh-ui|status" >&2
+    exit 2
+    ;;
+esac
+exit 0
+ || exit 2
+    [ "$(date -d "$value" "+%Y-%m-%d %H:%M" 2>/dev/null)" = "$value" ] || exit 2
+    date -s "$value" >/dev/null || exit 1
+    persist_rtc
+    refresh_statusbar
+    ;;
   refresh-ui)
     refresh_statusbar
     ;;
