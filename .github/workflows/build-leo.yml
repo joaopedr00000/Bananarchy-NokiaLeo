@@ -18,7 +18,7 @@ jobs:
       - name: Prepare Linux build host
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-usb python3-serial python3-gi python3-tk libusb-1.0-0 libglib2.0-bin gsettings-desktop-schemas build-essential pkg-config zip unzip e2fsprogs fdisk util-linux zstd qemu-user-static binfmt-support
+          sudo apt-get install -y python3-usb python3-serial python3-gi python3-tk libusb-1.0-0 libglib2.0-bin gsettings-desktop-schemas build-essential pkg-config zip unzip e2fsprogs fdisk util-linux zstd qemu-user-static binfmt-support gettext tzdata libpango1.0-dev libx11-dev libxft-dev libxfixes-dev libfontconfig1-dev libfreetype6-dev libasound2-dev libssl-dev libjpeg-dev libpng-dev libglib2.0-dev libdbus-1-dev libxrandr-dev libxi-dev libxinerama-dev libxrender-dev libxext-dev libharfbuzz-dev libqrencode-dev libzbar-dev python3-pycryptodome jq busybox shellcheck
           echo "PYTHONPATH=/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
           docker info
           docker pull alpine:3.24
@@ -29,6 +29,17 @@ jobs:
           python3 scripts/test-leo-target.py
           python3 scripts/test-edl-firehose-read.py
           sha256sum bootloader/lk2nd-msm8909.img bootloader/loaders/8k.mbn prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb
+      - name: Full host regression suite with detailed failure diagnostics
+        run: |
+          set -o pipefail
+          if ! ./scripts/check-rebuild.sh --for-rebuild nokia-leo 2>&1 | tee preflight-leo.log; then
+            for test in test-time-timezone-sync test-quagr test-lte-mobile-data test-vowifi-swu-ims test-vcard test-sms-dedup-and-threads test-qr-bauth test-i18n test-rtl test-editbox-cursor test-tox-wrap test-blackbox-core test-blackbox-transports test-blackbox-ui; do
+              echo "::group::$test"
+              python3 "scripts/$test.py" || true
+              echo '::endgroup::'
+            done
+            exit 1
+          fi
       - name: Build ARMv7 rootfs and boot images
         run: |
           set -euo pipefail
@@ -82,5 +93,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: leo-build-log
-          path: build-leo.log
+          path: |
+            build-leo.log
+            preflight-leo.log
           if-no-files-found: ignore
