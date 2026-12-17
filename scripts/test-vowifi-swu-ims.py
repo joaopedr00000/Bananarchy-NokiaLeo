@@ -624,9 +624,14 @@ exit 0
   (sim_slots / "sxmo_calls").mkdir(parents=True, exist_ok=True)
   rt_calls = sim_slots / "sxmo_calls"
 
-  # Run sxmo_modemdial.sh with 112 (must hit mmcli, NOT imsctl first!)
+  # Isolate the dialer from any host mmcli through its first PATH entry.
+  cfg = tmp / "emerg_config"
+  (cfg / "sxmo").mkdir(parents=True)
+  (cfg / "sxmo" / "hooks").symlink_to(fake_bin, target_is_directory=True)
+  # Run sxmo_modemdial.sh with 112 (must hit mock mmcli, NOT imsctl first!)
   env = os.environ.copy()
   env.update({
+    "XDG_CONFIG_HOME": str(cfg),
     "PATH": f"{fake_bin}:{BASE_DIR}/overlay/rootfs/usr/bin:{env.get('PATH', '')}",
     "BANANARCHY_IMS_STATE_PATH": str(st_file),
     "BANANARCHY_IMS_CONF_PATH": str(conf),
