@@ -11,6 +11,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity
+from adb_backup import backup_adb
 
 FILES = (
     "images/bananarchy-nokia-leo.img",
@@ -62,7 +63,7 @@ class Installer:
     def __init__(self, window):
         self.window = window
         self.window.title("Bananarchy • Nokia LEO Installer")
-        self.window.geometry("920x720")
+        self.window.geometry("960x780")
         self.window.minsize(850, 650)
         self.bundle = tk.StringVar(value=str(ROOT))
         self.destination = tk.StringVar(value=str(Path.home() / "LEO-backups"))
@@ -87,7 +88,7 @@ class Installer:
             entry.pack(side="left", fill="x", expand=True)
             self.inputs.append(entry)
             ttk.Button(row, text="Browse…", command=lambda v=variable: self.choose(v)).pack(side="left", padx=(6,0))
-        ttk.Label(frame, text="1. Diagnose KaiOS via ADB before rebooting.  2. Verify images.\n3. Reconnect in EDL and back up OS + data.  4. Confirm experimental flash.\nKeep personal file copies separately; backup excludes RPMB and separate boot LUNs.", wraplength=710).pack(anchor="w", pady=8)
+        ttk.Label(frame, text="1. Diagnose KaiOS via ADB before rebooting.  2. Verify images.\n3. Back up live KaiOS over ADB (recommended).  4. EDL backup before any flash.\nKeep personal file copies separately; backup excludes RPMB and separate boot LUNs.", wraplength=710).pack(anchor="w", pady=8)
         self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO) and understand that\nflashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
         self.confirm_box.pack(anchor="w", pady=(0,8))
         self.inputs.append(self.confirm_box)
@@ -100,6 +101,10 @@ class Installer:
         self.flash_btn = ttk.Button(row, text="4  Flash (experimental)", command=self.start_flash)
         for button in (self.adb_btn,self.check_btn,self.detect_btn,self.backup_btn,self.flash_btn):
             button.pack(side="left", padx=(0,6))
+        backup_row = ttk.Frame(frame)
+        backup_row.pack(fill="x", pady=4)
+        self.adb_backup_btn = ttk.Button(backup_row, text="Backup KaiOS via ADB (read-only)", command=self.start_adb_backup)
+        self.adb_backup_btn.pack(side="left")
         if sys.platform == "win32":
             self.driver_btn = ttk.Button(frame, text="Install included USB driver (WinUSB)", command=self.driver)
             self.driver_btn.pack(anchor="w", pady=4)
@@ -132,6 +137,7 @@ class Installer:
             self.driver_btn.configure(state="disabled" if self.busy else "normal")
         for button in (self.adb_btn,self.check_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
+        self.adb_backup_btn.configure(state="normal" if not self.busy and self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt") else "disabled")
         self.backup_btn.configure(state="normal" if not self.busy and self.confirm.get() and (ROOT/FILES[3]).is_file() else "disabled")
         self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and ready_for_flash(self.adb_report) and self.confirm.get() else "disabled")
 
@@ -202,6 +208,13 @@ class Installer:
             path.write_text(json.dumps(report,indent=2),encoding="utf-8")
             self.events.put(("log",f"ADB: model={report['model']}, root={report['root']}, bootloader={report['bootloader']}, GPT={bool(report['gpt'])}"))
             self.events.put(("log","Private diagnostic saved: "+str(path)))
+            if report.get("devinfo"):
+                self.events.put(("log",f"devinfo: is_unlocked={report['devinfo']['is_unlocked']}, is_tampered={report['devinfo']['is_tampered']} (not fuse-state proof)"))
+            for key in ("gpt_error","devinfo_error","geometry_error"):
+                if report.get(key):
+                    self.events.put(("log",key+": "+report[key]))
+            if report.get("emmc_sectors_512"):
+                self.events.put(("log",f"eMMC: {report['emmc_sectors_512']} sectors of 512 bytes; SELinux={report.get('selinux','unknown')}"))
             if not ready_for_flash(report):
                 self.events.put(("log","FLASH BLOCKED: model/root/unlock/GPT not positively confirmed. Backup remains available."))
             else:
@@ -233,6 +246,20 @@ class Installer:
             for line in proc.stdout:
                 self.events.put(("log",line))
             if proc.wait()!=0: raise RuntimeError("EDL tool returned an error; inspect log and keep backups.")
+
+    def start_adb_backup(self):
+        report=self.adb_report
+        if not report or not report.get("gpt") or not report.get("root") or report.get("model")!="leo":
+            return
+        if not messagebox.askyesno("Live read-only backup","Keep KaiOS idle, connected and charged. This reads the entire internal user area without writing phone storage. Live userdata can change during backup; keep separate personal file copies. Continue?"):
+            return
+        dest=Path(self.destination.get()).expanduser().resolve()
+        def task():
+            import tempfile
+            dest.mkdir(parents=True,exist_ok=True)
+            folder=Path(tempfile.mkdtemp(prefix="leo-adb-stock-",dir=dest))
+            return backup_adb(locate_adb(ROOT),folder,report,lambda line:self.events.put(("log",line)))
+        self.run("ADB stock backup",task)
 
     def start_backup(self):
         if not self.confirm.get(): return
