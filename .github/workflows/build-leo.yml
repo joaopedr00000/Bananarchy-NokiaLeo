@@ -97,3 +97,9 @@ jobs:
             build-leo.log
             preflight-leo.log
           if-no-files-found: ignore
+
+  windows-offline:
+    needs: build
+    uses: ./.github/workflows/windows.yml
+    with:
+      with_images: true
