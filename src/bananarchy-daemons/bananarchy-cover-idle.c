@@ -3229,7 +3229,8 @@ int main(int argc, char **argv)
   if(bind(server, (struct sockaddr *)&local, sizeof(local)) < 0)
     return 1;
   chmod(socket_path, 0660);
-  chown(socket_path, 0, SESSION_GID);
+  if (chown(socket_path, 0, SESSION_GID) < 0 && errno != EPERM)
+    perror("cover-idle socket chown");
   while(!g_stop_requested) {
     struct pollfd pfds[2];
     nfds_t nfds = 1;
