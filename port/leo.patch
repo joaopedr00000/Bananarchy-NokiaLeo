@@ -1,0 +1,361 @@
+diff --git a/chroot-shell.sh b/chroot-shell.sh
+index d2d759f..040c6ce 100755
+--- a/chroot-shell.sh
++++ b/chroot-shell.sh
+@@ -5,10 +5,8 @@ set -eu
+ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ if [ -n "${ROOTFS_DIR:-}" ]; then
+   ROOTFS_PATH="$ROOTFS_DIR"
+-elif [ -d "$SCRIPT_DIR/rootfs-sxmo" ]; then
+-  ROOTFS_PATH="$SCRIPT_DIR/rootfs-sxmo"
+ else
+-  ROOTFS_PATH="$SCRIPT_DIR/rootfs"
++  ROOTFS_PATH="$SCRIPT_DIR/rootfs-leo"
+ fi
+ mkdir -p "$ROOTFS_PATH"
+ ROOTFS_HOST="$(realpath "$ROOTFS_PATH")"
+@@ -23,7 +21,7 @@ if [ "$#" -eq 0 ]; then
+ fi
+ 
+ # Ensure the armv7 rootfs exists and is complete before opening a shell.
+-"$BANANARCHY_DIR/scripts/bootstrap-rootfs.sh" "$ROOTFS_HOST"
++"$BANANARCHY_DIR/scripts/bootstrap-rootfs.sh" "$ROOTFS_HOST" nokia-leo
+ 
+ exec docker run --rm -it --network=host \
+   -e HOST_UID="$(id -u)" \
+diff --git a/flash-edl.py b/flash-edl.py
+index c10cb14..88ba55b 100755
+--- a/flash-edl.py
++++ b/flash-edl.py
+@@ -570,8 +570,8 @@ def list_loaders():
+   return 0
+ 
+ 
+-def resolve_default_loader(device="nokia-argon", variant=""):
+-  name = DEVICE_LOADERS.get(device, "8110.mbn")
++def resolve_default_loader(device="nokia-leo", variant=""):
++  name = DEVICE_LOADERS[device]
+   if variant:
+     name = DEVICE_LOADER_VARIANTS.get(device, {}).get(variant, name)
+   for cand in [
+@@ -637,19 +637,19 @@ def parse_args():
+   parser = argparse.ArgumentParser(
+     description="Automated EDL Flasher for Bananarchy Linux (MSM8909 / Sxmo)"
+   )
+-  valid_targets = list(DEVICE_LABELS.keys()) + list(DEVICE_ALIASES.keys())
++  valid_targets = ["nokia-leo", "leo"]
+   parser.add_argument(
+     "device_pos",
+     nargs="?",
+-    choices=["sxmo"] + valid_targets,
++    choices=valid_targets,
+     default=None,
+-    help="Target device to flash (default: nokia-argon)",
++    help="Target device to flash (default: nokia-leo)",
+   )
+   parser.add_argument(
+     "--device",
+     choices=valid_targets,
+-    default="nokia-argon",
+-    help="Target MSM8909 device (default: nokia-argon)",
++    default="nokia-leo",
++    help="Target Nokia 6300 4G (default: nokia-leo)",
+   )
+   parser.add_argument(
+     "--image",
+@@ -721,7 +721,7 @@ def parse_args():
+   parser.add_argument(
+     "--no-wipe-system",
+     action="store_true",
+-    help="Keep the stock system superblock intact (opt-out of the default wipe)",
++    help="Keep the stock system superblock intact (LEO default)",
+   )
+   parser.add_argument(
+     "--verify",
+@@ -770,7 +770,7 @@ def parse_args():
+   parser.add_argument(
+     "--wipe-system",
+     action="store_true",
+-    help="Zero the stock system superblock (already the default; kept for compatibility)",
++    help="Explicitly zero the stock system superblock (destructive)",
+   )
+   parser.add_argument(
+     "--no-reset",
+@@ -805,7 +805,12 @@ def parse_args():
+     default=0,
+     help="Storage LUN number (default: 0)",
+   )
+-  return parser.parse_args()
++  args = parser.parse_args()
++  if args.variant:
++    parser.error("The 2720 US loader variant is not supported by LEO")
++  if not args.list_loaders and not args.only_backup and not args.only_unlock and not args.wipe_system:
++    args.no_wipe_system = True
++  return args
+ 
+ 
+ def main():
+diff --git a/prepare-release.sh b/prepare-release.sh
+index 6aab505..928c5a1 100755
+--- a/prepare-release.sh
++++ b/prepare-release.sh
+@@ -2,18 +2,13 @@
+ # Release archive builder for Bananarchy
+ set -eu
+ 
+-RAW_TARGET="${1:-nokia-argon}"
++RAW_TARGET="${1:-nokia-leo}"
+ case "$RAW_TARGET" in
+-  nokia-argon|argon) BA_TARGET="nokia-argon" ;;
+-  nokia-beatles|beatles) BA_TARGET="nokia-beatles" ;;
+-  nokia-coconut|nokia-tough|coconut|tough) BA_TARGET="nokia-coconut" ;;
+-  nokia-sparkler|sparkler) BA_TARGET="nokia-sparkler" ;;
+   nokia-leo|leo) BA_TARGET="nokia-leo" ;;
+-  *)
+-    echo "Usage: $0 [nokia-argon|nokia-beatles|nokia-coconut|nokia-sparkler|nokia-leo]" >&2
+-    exit 1
+-    ;;
++  --help|-h) echo "Usage: $0 [nokia-leo|leo]"; exit 0 ;;
++  *) echo "LEO only: unsupported target '$RAW_TARGET'" >&2; exit 1 ;;
+ esac
++[ "$#" -le 1 ] || { echo "Too many arguments" >&2; exit 1; }
+ 
+ BA_REBUILD="${BA_REBUILD:-0}"
+ BA_VER="$(./scripts/version.sh --print)"
+@@ -64,7 +59,7 @@ display_lk2nd_is_current() {
+ }
+ 
+ NEED_REBUILD=0
+-if [ ! -f "images/bananarchy-${BA_TARGET}.img" ]; then
++if [ ! -f "images/bananarchy-${BA_TARGET}.img" ] || [ ! -f "images/boot-bananarchy-nokia-leo.img" ]; then
+   NEED_REBUILD=1
+ fi
+ if [ -n "$BOOT_IMAGE" ] && [ ! -f "$BOOT_IMAGE" ]; then
+@@ -101,6 +96,8 @@ if [ -n "$DISPLAY_IMAGE" ]; then
+   cp "$DISPLAY_IMAGE" "$RELDIR/"
+ else
+   cp bootloader/lk2nd-msm8909.img "$RELDIR/"
++  cp "images/boot-bananarchy-nokia-leo.img" "$RELDIR/"
++  printf "%s\n" "EXPERIMENTAL: Nokia 6300 4G only; boot not validated on hardware." > "$RELDIR/STATUS.txt"
+ fi
+ zip -9r "${RELDIR}.zip" "$RELDIR"
+ rm -rf "$RELDIR"
+diff --git a/rebuild-image.sh b/rebuild-image.sh
+index b9b509c..2bba6b0 100755
+--- a/rebuild-image.sh
++++ b/rebuild-image.sh
+@@ -1,16 +1,24 @@
+ #!/bin/sh
+ # Bananarchy Linux (MSM8909 / Sxmo) Image Builder
+-# Supports: nokia-argon (8110 4G), nokia-beatles (2720 Flip),
+-#           nokia-coconut (800 Tough), nokia-sparkler (8000 4G), nokia-leo (6300 4G)
++# Public build target: Nokia 6300 4G (nokia-leo) only.
+ set -eu
+ 
++TARGET_DEVICE="nokia-leo"
++RUN_MKINITFS=""
++for arg in "$@"; do
++  case "$arg" in
++    --mkinitfs) RUN_MKINITFS="--mkinitfs" ;;
++    nokia-leo|leo) ;;
++    --help|-h) echo "Usage: $0 [nokia-leo|leo] [--mkinitfs]"; exit 0 ;;
++    *) echo "LEO only: unsupported argument '$arg'" >&2; exit 1 ;;
++  esac
++done
++
+ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ if [ -n "${ROOTFS_DIR:-}" ]; then
+   ROOTFS_PATH="$ROOTFS_DIR"
+-elif [ -d "$SCRIPT_DIR/rootfs-sxmo" ]; then
+-  ROOTFS_PATH="$SCRIPT_DIR/rootfs-sxmo"
+ else
+-  ROOTFS_PATH="$SCRIPT_DIR/rootfs"
++  ROOTFS_PATH="$SCRIPT_DIR/rootfs-leo"
+ fi
+ mkdir -p "$ROOTFS_PATH"
+ ROOTFS_HOST="$(realpath "$ROOTFS_PATH")"
+@@ -19,36 +27,6 @@ mkdir -p "${IMAGES_DIR:-$SCRIPT_DIR/images}"
+ IMAGES_HOST="$(realpath "${IMAGES_DIR:-$SCRIPT_DIR/images}")"
+ BANANARCHY_DIR="$SCRIPT_DIR"
+ 
+-TARGET_DEVICE="nokia-argon"
+-RUN_MKINITFS=""
+-
+-for arg in "$@"; do
+-  case "$arg" in
+-    --mkinitfs)
+-      RUN_MKINITFS="--mkinitfs"
+-      ;;
+-    sxmo|all|nokia-argon|argon)
+-      TARGET_DEVICE="nokia-argon"
+-      ;;
+-    nokia-beatles|beatles)
+-      TARGET_DEVICE="nokia-beatles"
+-      ;;
+-    nokia-coconut|nokia-tough|coconut|tough)
+-      TARGET_DEVICE="nokia-coconut"
+-      ;;
+-    nokia-sparkler|sparkler)
+-      TARGET_DEVICE="nokia-sparkler"
+-      ;;
+-    nokia-leo|leo)
+-      TARGET_DEVICE="nokia-leo"
+-      ;;
+-    *)
+-      echo "Usage: $0 [nokia-argon|nokia-beatles|nokia-coconut|nokia-sparkler|nokia-leo] [--mkinitfs]" >&2
+-      exit 1
+-      ;;
+-  esac
+-done
+-
+ mkdir -p "$IMAGES_HOST"
+ 
+ ensure_prebuilt_artifacts() {
+diff --git a/scripts/apply-bananarchy-overlay.sh b/scripts/apply-bananarchy-overlay.sh
+index 5650bf7..efa43fa 100755
+--- a/scripts/apply-bananarchy-overlay.sh
++++ b/scripts/apply-bananarchy-overlay.sh
+@@ -3,8 +3,9 @@
+ set -eu
+ 
+ BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+-TARGET_ROOTFS="${1:-${ROOTFS_DIR:-$BASE_DIR/rootfs}}"
+-DEVICE="${2:-nokia-argon}"
++TARGET_ROOTFS="${1:-${ROOTFS_DIR:-$BASE_DIR/rootfs-leo}}"
++DEVICE="${2:-nokia-leo}"
++case "$DEVICE" in nokia-leo|leo) ;; *) echo "LEO only: unsupported target $DEVICE" >&2; exit 1 ;; esac
+ 
+ if [ ! -d "$TARGET_ROOTFS" ]; then
+   echo "Error: Target rootfs directory does not exist: $TARGET_ROOTFS" >&2
+diff --git a/scripts/bootstrap-rootfs-container.sh b/scripts/bootstrap-rootfs-container.sh
+index a042628..cae4544 100755
+--- a/scripts/bootstrap-rootfs-container.sh
++++ b/scripts/bootstrap-rootfs-container.sh
+@@ -7,7 +7,8 @@ set -eu
+ ROOTFS="/rootfs"
+ REPO="/bananarchy"
+ PKGS_FILE="$REPO/scripts/rootfs-packages.txt"
+-DEVICE="${TARGET_DEVICE:-nokia-argon}"
++DEVICE="${TARGET_DEVICE:-nokia-leo}"
++[ "$DEVICE" = nokia-leo ] || { echo "LEO only" >&2; exit 1; }
+ PASSWORD="${BANANARCHY_USER_PASSWORD:-147147}"
+ HOST_UID="${HOST_UID:-0}"
+ HOST_GID="${HOST_GID:-0}"
+diff --git a/scripts/bootstrap-rootfs.sh b/scripts/bootstrap-rootfs.sh
+index 0f100f5..3d61631 100755
+--- a/scripts/bootstrap-rootfs.sh
++++ b/scripts/bootstrap-rootfs.sh
+@@ -9,8 +9,8 @@ CONTAINER_SCRIPT="$BASE_DIR/scripts/bootstrap-rootfs-container.sh"
+ BOOTSTRAP_VERSION="1"
+ MARKER_REL="etc/bananarchy/rootfs-bootstrap.done"
+ 
+-ROOTFS_DIR="${ROOTFS_DIR:-$BASE_DIR/rootfs}"
+-TARGET_DEVICE="nokia-argon"
++ROOTFS_DIR="${ROOTFS_DIR:-$BASE_DIR/rootfs-leo}"
++TARGET_DEVICE="nokia-leo"
+ FORCE=0
+ CHECK_ONLY=0
+ 
+@@ -22,21 +22,12 @@ for arg in "$@"; do
+     --check|-c)
+       CHECK_ONLY=1
+       ;;
+-    nokia-argon|argon)
+-      TARGET_DEVICE="nokia-argon"
+-      ;;
+-    nokia-beatles|beatles)
+-      TARGET_DEVICE="nokia-beatles"
+-      ;;
+-    nokia-coconut|nokia-tough|coconut|tough)
+-      TARGET_DEVICE="nokia-coconut"
+-      ;;
+-    nokia-sparkler|sparkler)
+-      TARGET_DEVICE="nokia-sparkler"
+-      ;;
+     nokia-leo|leo)
+       TARGET_DEVICE="nokia-leo"
+       ;;
++    nokia-*|argon|beatles|coconut|tough|sparkler|sxmo|all)
++      echo "LEO only: unsupported target '$arg'" >&2; exit 1
++      ;;
+     *)
+       if [ -z "${ROOTFS_DIR_SET:-}" ]; then
+         ROOTFS_DIR="$arg"
+diff --git a/scripts/check-rebuild.sh b/scripts/check-rebuild.sh
+index e1a809c..4bb7e2c 100755
+--- a/scripts/check-rebuild.sh
++++ b/scripts/check-rebuild.sh
+@@ -5,7 +5,7 @@ set -eu
+ BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ FAILURES=0
+ 
+-TARGET_FILTER="${BANANARCHY_CHECK_TARGET:-all}"
++TARGET_FILTER="${BANANARCHY_CHECK_TARGET:-nokia-leo}"
+ SKIP_PINNED_HASHES=0
+ while [ "$#" -gt 0 ]; do
+   case "$1" in
+diff --git a/scripts/test-leo-target.py b/scripts/test-leo-target.py
+new file mode 100644
+index 0000000..36509ee
+--- /dev/null
++++ b/scripts/test-leo-target.py
+@@ -0,0 +1,59 @@
++#!/usr/bin/env python3
++"""Offline LEO-only entrypoint checks; never interacts with USB or Docker."""
++import argparse
++import ast
++import contextlib
++import io
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++ROOT = Path(__file__).resolve().parents[1]
++
++class LeoTargetTests(unittest.TestCase):
++    def test_shell_entrypoints_reject_other_devices(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            for target in ('nokia-argon','nokia-beatles','nokia-coconut','nokia-sparkler','all','sxmo'):
++                for script, args in [('rebuild-image.sh',[target]),('prepare-release.sh',[target]),('scripts/bootstrap-rootfs.sh',[tmp,target]),('scripts/apply-bananarchy-overlay.sh',[tmp,target])]:
++                    with self.subTest(script=script,target=target):
++                        r = subprocess.run(['sh',str(ROOT/script),*args],cwd=ROOT,capture_output=True,text=True)
++                        self.assertNotEqual(r.returncode,0)
++                        self.assertIn('LEO only',r.stderr)
++    def test_help(self):
++        for script in ('rebuild-image.sh','prepare-release.sh'):
++            r = subprocess.run(['sh',str(ROOT/script),'--help'],capture_output=True,text=True)
++            self.assertEqual(r.returncode,0)
++            self.assertIn('nokia-leo',r.stdout)
++    def test_edl_cli_without_usb(self):
++        # Evaluate the actual parser and loader helpers, without importing USB.
++        tree = ast.parse((ROOT/'flash-edl.py').read_text())
++        names = {'parse_args','resolve_default_bootloader','resolve_default_loader','DEVICE_LOADERS','DEVICE_LOADER_VARIANTS'}
++        nodes = [n for n in tree.body if (isinstance(n,ast.FunctionDef) and n.name in names) or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in names for t in n.targets))]
++        scope = dict(argparse=argparse,os=os,BASE_DIR=str(ROOT),DEFAULT_USB_IO_TIMEOUT_SEC=30)
++        exec(compile(ast.Module(body=nodes,type_ignores=[]),'flash-edl.py','exec'),scope)
++        parse = scope['parse_args']
++        with patch.object(sys,'argv',['flash-edl.py']):
++            args=parse(); self.assertEqual(args.device,'nokia-leo'); self.assertTrue(args.no_wipe_system)
++        with patch.object(sys,'argv',['flash-edl.py','leo','--wipe-system']):
++            self.assertFalse(parse().no_wipe_system)
++        for args in (['nokia-sparkler'],['--device','nokia-argon'],['--variant','us']):
++            with patch.object(sys,'argv',['flash-edl.py',*args]),contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
++                parse()
++        self.assertTrue(scope['resolve_default_loader']().endswith('/8k.mbn'))
++    def test_device_assets(self):
++        dev = ROOT/'devices/nokia-sparkler'
++        info = (dev/'deviceinfo.nokia-leo').read_text()
++        self.assertIn('deviceinfo_codename="nokia-leo"',info)
++        self.assertIn('deviceinfo_arch="armv7"',info)
++        self.assertIn('deviceinfo_dtb="qcom-msm8909-nokia-leo"',info)
++        dtb = ROOT/'prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb'
++        self.assertEqual(dtb.read_bytes()[:4],bytes.fromhex('d00dfeed'))
++        self.assertIn(b'nokia,leo\x00',dtb.read_bytes())
++        self.assertTrue((dev/'nokia,leo-gc9305-hlt-24-panel.bin').stat().st_size > 0)
++        self.assertTrue((ROOT/'bootloader/loaders/8k.mbn').stat().st_size > 0)
++
++if __name__ == '__main__': unittest.main(verbosity=2)
