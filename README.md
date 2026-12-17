@@ -62,6 +62,14 @@ Acesse **Configurações → Sistema → Monitor de tarefas**. A HF04 usa `htop`
 
 **Próxima build (planejado, ainda não implementado):** toque curto no botão de três listras mantém configurações; segurar por 2 segundos abre o monitor de tarefas, inclusive a partir de outros aplicativos, sem disparar ambos os comandos.
 
+## Próxima build — configurações de CPU e loja
+
+Adições no código posterior à HF04 (não incluídas no artefato HF04, ainda sem compilação/validação física):
+
+- **Configurações → Sistema → Governors da CPU:** modo automático e governors presentes em todas as políticas cpufreq do kernel. A escolha é persistida e restaurada ao ligar/reacender a tela; a política de repouso e os limites térmicos permanecem ativos. Performance exige confirmação.
+- **Menu principal → Loja de aplicativos:** catálogo inicial de aplicativos nativos de terminal (Lynx, Midnight Commander, nnn, ncdu, calcurse e Irssi), instalação confirmada e abertura de apps instalados. Usa os repositórios APK assinados já configurados no sistema; exige rede, espaço e disponibilidade para ARMv7. Não instala APKs Android. Compatibilidade das teclas e pacotes ainda precisa ser testada no Nokia.
+- Os testes da próxima compilação incluem sintaxe dos scripts, ligação dos menus e simulação de duas políticas de CPU, sem escrever no sysfs real.
+
 ## Instalação e atualização
 
 Leia [installer/README.md](installer/README.md) antes de gravar. Confirme fisicamente que o aparelho é LEO e mantenha backups do KaiOS em local seguro. O instalador verifica as imagens e a geometria GPT, mas não consegue identificar inequivocamente o aparelho somente pelo USB EDL. O modo Expert não comprova desbloqueio do bootloader.
