@@ -32,7 +32,7 @@ if not os.path.isfile(os.path.join(EDL_DIR, "Library", "usb.py")):
   sys.exit("Error: the EDL client library is missing from " + EDL_DIR)
 sys.path.insert(0, EDL_DIR)
 
-from Library.usb import usb_class
+from Library.usb import usb_class, SerialEDL, edl_com_ports
 from Library.gpt import gpt
 from Library.sahara import qualcomm_sahara
 from Library.firehose import qualcomm_firehose, xmlparser
@@ -302,18 +302,34 @@ def wait_for_edl_usb(vid, pids, device_label, timeout_sec=0, device="",
   print("      3) Plug in via an EDL deep-flash cable")
   print("      4) Run 'adb reboot edl' or 'fastboot oem reboot-edl'")
 
-  try_kick_into_edl()
+  if sys.platform != 'win32':
+    try_kick_into_edl()
 
   start_ts = time.time()
   dots = 0
   while True:
+    if sys.platform == 'win32':
+      ports = [p for pid in pids for p in edl_com_ports(vid, pid)]
+      if len(ports) > 1:
+        sys.exit('[!] More than one Qualcomm EDL COM port. Disconnect other phones.')
+      if ports:
+        try:
+          cdc = SerialEDL(ports[0].device, usb_timeout_ms)
+        except (OSError, ValueError) as exc:
+          sys.exit('[!] Cannot open Qualcomm QDLoader COM port: ' + str(exc))
+        print('[+] Qualcomm QDLoader connected through ' + ports[0].device + ' (native COM driver).')
+        return cdc
     for pid in pids:
       if usb.core.find(idVendor=vid, idProduct=pid) is None:
         continue
       cdc = usb_class(vid=vid, pid=pid, timeout_ms=usb_timeout_ms)
       try:
         cdc.connected = cdc.connect()
+      except NotImplementedError:
+        sys.exit('[!] Windows detected EDL but libusb cannot open it. No compatible Qualcomm COM port was found. In Device Manager verify VID_05C6&PID_9008 is bound to WinUSB or Qualcomm QDLoader 9008 (COM). Unplug/reconnect after changing the driver. No partition writes attempted.')
       except usb.core.USBError as exc:
+        if sys.platform == 'win32':
+          sys.exit('[!] Windows EDL interface could not be opened: ' + str(exc) + '. Close other flash tools, then check WinUSB/QDLoader binding. No partition writes attempted.')
         if getattr(exc, "errno", None) == 13:
           print(
             "\n[!] Error: USB permission denied when opening 05c6:%04x. "
@@ -333,7 +349,7 @@ def wait_for_edl_usb(vid, pids, device_label, timeout_sec=0, device="",
       print(f"[!] Timed out after {timeout_sec} seconds waiting for EDL device.")
       sys.exit(1)
 
-    if dots > 0 and dots % 100 == 0:
+    if sys.platform != 'win32' and dots > 0 and dots % 100 == 0:
       try_kick_into_edl()
 
     if dots % 20 == 0:
@@ -987,7 +1003,7 @@ def main():
   xml = xmlparser()
   cfg = qualcomm_firehose.cfg()
   cfg.MemoryName = "eMMC"
-  cfg.ZLPAwareHost = 1
+  cfg.ZLPAwareHost = 0 if getattr(cdc, 'is_serial', False) else 1
   cfg.SkipStorageInit = False
   cfg.SkipWrite = False
   cfg.MaxPayloadSizeToTargetInBytes = 1048576
