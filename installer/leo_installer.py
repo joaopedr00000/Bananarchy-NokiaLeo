@@ -10,6 +10,7 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity
 
 FILES = (
     "images/bananarchy-nokia-leo.img",
@@ -70,6 +71,7 @@ class Installer:
         self.busy = False
         self.verified = None
         self.backup = None
+        self.adb_report = None
         self.bundle.trace_add("write", self.invalidate)
         self.destination.trace_add("write", self.invalidate)
         frame = ttk.Frame(window, padding=18)
@@ -85,17 +87,18 @@ class Installer:
             entry.pack(side="left", fill="x", expand=True)
             self.inputs.append(entry)
             ttk.Button(row, text="Browse…", command=lambda v=variable: self.choose(v)).pack(side="left", padx=(6,0))
-        ttk.Label(frame, text="1. Verify images (required only for flash).  2. Back up eMMC including stock OS + userdata.\n3. Reconnect the SAME phone in EDL.  4. Confirm experimental flash.\nKeep personal file copies separately; backup excludes RPMB and separate boot LUNs.", wraplength=710).pack(anchor="w", pady=8)
+        ttk.Label(frame, text="1. Diagnose KaiOS via ADB before rebooting.  2. Verify images.\n3. Reconnect in EDL and back up OS + data.  4. Confirm experimental flash.\nKeep personal file copies separately; backup excludes RPMB and separate boot LUNs.", wraplength=710).pack(anchor="w", pady=8)
         self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO) and understand that\nflashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
         self.confirm_box.pack(anchor="w", pady=(0,8))
         self.inputs.append(self.confirm_box)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=8)
-        self.check_btn = ttk.Button(row, text="1  Verify bundle", command=self.check)
+        self.adb_btn = ttk.Button(row, text="1  ADB diagnosis", command=self.adb_check)
+        self.check_btn = ttk.Button(row, text="2  Verify bundle", command=self.check)
         self.detect_btn = ttk.Button(row, text="Detect EDL", command=self.detect)
-        self.backup_btn = ttk.Button(row, text="2  Backup OS + data", command=self.start_backup)
-        self.flash_btn = ttk.Button(row, text="3  Flash (experimental)", command=self.start_flash)
-        for button in (self.check_btn,self.detect_btn,self.backup_btn,self.flash_btn):
+        self.backup_btn = ttk.Button(row, text="3  Backup OS + data", command=self.start_backup)
+        self.flash_btn = ttk.Button(row, text="4  Flash (experimental)", command=self.start_flash)
+        for button in (self.adb_btn,self.check_btn,self.detect_btn,self.backup_btn,self.flash_btn):
             button.pack(side="left", padx=(0,6))
         if sys.platform == "win32":
             self.driver_btn = ttk.Button(frame, text="Install included USB driver (WinUSB)", command=self.driver)
@@ -127,10 +130,10 @@ class Installer:
             item.configure(state="disabled" if self.busy else "normal")
         if hasattr(self,"driver_btn"):
             self.driver_btn.configure(state="disabled" if self.busy else "normal")
-        for button in (self.check_btn,self.detect_btn):
+        for button in (self.adb_btn,self.check_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
         self.backup_btn.configure(state="normal" if not self.busy and self.confirm.get() and (ROOT/FILES[3]).is_file() else "disabled")
-        self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and self.confirm.get() else "disabled")
+        self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and ready_for_flash(self.adb_report) and self.confirm.get() else "disabled")
 
     def append(self, text):
         self.log.configure(state="normal")
@@ -165,6 +168,7 @@ class Installer:
                 self.append("ERROR: "+value)
                 messagebox.showerror("Operation failed",value)
             else:
+                if action=="ADB diagnosis": self.adb_report=value
                 if action=="Verify bundle": self.verified=value
                 if action=="Stock backup": self.backup=value
                 self.status.configure(text=action+" completed.")
@@ -184,6 +188,26 @@ class Installer:
         self.refresh()
         root=Path(self.bundle.get()).resolve()
         self.run("Verify bundle",lambda: (root, verify_bundle(root)))
+
+    def adb_check(self):
+        self.adb_report=None
+        self.backup=None
+        dest=Path(self.destination.get()).expanduser().resolve()
+        def task():
+            from tempfile import mkdtemp
+            report=diagnose(locate_adb(ROOT))
+            dest.mkdir(parents=True,exist_ok=True)
+            folder=Path(mkdtemp(prefix="leo-adb-",dir=dest))
+            path=folder/"diagnostics.json"
+            path.write_text(json.dumps(report,indent=2),encoding="utf-8")
+            self.events.put(("log",f"ADB: model={report['model']}, root={report['root']}, bootloader={report['bootloader']}, GPT={bool(report['gpt'])}"))
+            self.events.put(("log","Private diagnostic saved: "+str(path)))
+            if not ready_for_flash(report):
+                self.events.put(("log","FLASH BLOCKED: model/root/unlock/GPT not positively confirmed. Backup remains available."))
+            else:
+                self.events.put(("log","ADB preflight passed. Reconnect SAME phone in EDL. Boot remains experimentally unverified."))
+            return report
+        self.run("ADB diagnosis",task)
 
     def detect(self):
         def task():
@@ -228,13 +252,15 @@ class Installer:
         self.run("Stock backup",task)
 
     def start_flash(self):
-        if not self.verified or not self.backup or not self.confirm.get(): return
+        if not self.verified or not self.backup or not ready_for_flash(self.adb_report) or not self.confirm.get(): return
         if not messagebox.askyesno("Confirm destructive flash","Only proceed with the SAME Nokia LEO. This replaces boot and userdata and can brick it. The bootloader must already be unlocked; this tool will NOT change unlock flags. Continue?"):
             return
         root, expected=self.verified
         backup=self.backup
+        report=self.adb_report
         self.backup=None
         def task():
+            verify_backup_identity(report,backup)
             if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
             self.command(root,backup/"flash-time",["--method","lk2nd","--require-backup",str(backup/"backup-manifest.json"),"--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
             self.events.put(("log","Flash command finished. Hardware boot remains unverified. Keep your backups."))
