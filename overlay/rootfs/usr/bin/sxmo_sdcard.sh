@@ -8,6 +8,8 @@ MOUNT_POINT="/media/sdcard"
 STATE_FILE="/tmp/sxmo_sdcard_mounted"
 USER_UID="10000"
 USER_GID="10000"
+LEO_POLL=0
+if [ -r /sys/firmware/devicetree/base/compatible ] && tr '\0' '\n' < /sys/firmware/devicetree/base/compatible | grep -qx nokia,leo; then LEO_POLL=1; fi
 
 notify_user() {
   title="$1"
@@ -92,8 +94,26 @@ probe_controller() {
   if [ "$force_probe" -eq 0 ]; then
     find_sd_disk >/dev/null 2>&1 && return 0
   fi
+  # LEO uses broken-cd polling. Do not unbind its removable host on rescan.
+  if [ -r /sys/firmware/devicetree/base/compatible ] &&
+     tr '\0' '\n' < /sys/firmware/devicetree/base/compatible | grep -qx 'nokia,leo'; then
+    for ctl in /sys/bus/platform/devices/7864900.sdhci /sys/bus/platform/devices/7864000.sdhci; do
+      [ -d "$ctl" ] || continue
+      if [ ! -L "$ctl/driver" ] && [ -w /sys/bus/platform/drivers/sdhci_msm/bind ]; then
+        printf '%s' "${ctl##*/}" > /sys/bus/platform/drivers/sdhci_msm/bind 2>/dev/null || true
+      fi
+      printf 'on' > "$ctl/power/control" 2>/dev/null || true
+    done
+    i=0
+    while [ "$i" -lt 100 ]; do
+      find_sd_disk >/dev/null 2>&1 && return 0
+      sleep 0.1
+      i=$((i+1))
+    done
+    return 1
+  fi
   if [ -w /sys/bus/platform/drivers/sdhci_msm/bind ]; then
-    if [ -e /sys/bus/platform/drivers/sdhci_msm/7864900.sdhci ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
+    if [ "$LEO_POLL" = 0 ] && [ -e /sys/bus/platform/drivers/sdhci_msm/7864900.sdhci ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
       printf "on" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
       printf "7864900.sdhci" > /sys/bus/platform/drivers/sdhci_msm/unbind 2>/dev/null || true
       sleep 0.15
@@ -240,7 +260,7 @@ do_unmount() {
     sync
     if ! is_mounted; then
       rm -f "$STATE_FILE" 2>/dev/null || true
-      if [ "$force_mode" -eq 1 ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
+      if [ "$LEO_POLL" = 0 ] && [ "$force_mode" -eq 1 ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
         printf "on" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
         printf "7864900.sdhci" > /sys/bus/platform/drivers/sdhci_msm/unbind 2>/dev/null || true
       fi
@@ -250,7 +270,7 @@ do_unmount() {
 
     if umount "$MOUNT_POINT" 2>/dev/null || umount -l "$MOUNT_POINT" 2>/dev/null; then
       rm -f "$STATE_FILE" 2>/dev/null || true
-      if [ -e /sys/bus/platform/drivers/sdhci_msm/7864900.sdhci ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
+      if [ "$LEO_POLL" = 0 ] && [ -e /sys/bus/platform/drivers/sdhci_msm/7864900.sdhci ] && [ -w /sys/bus/platform/drivers/sdhci_msm/unbind ]; then
         printf "on" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
         printf "7864900.sdhci" > /sys/bus/platform/drivers/sdhci_msm/unbind 2>/dev/null || true
       fi
@@ -400,7 +420,7 @@ case "$cmd" in
         printf "auto" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
         if [ -n "$kname" ]; then
           do_mount "/dev/$kname" >/dev/null 2>&1 || true
-        elif find_sd_part >/dev/null 2>&1; then
+        elif [ "$LEO_POLL" = 1 ] || find_sd_part >/dev/null 2>&1; then
           do_mount >/dev/null 2>&1 || true
         fi
         ;;
