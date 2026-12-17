@@ -15,10 +15,6 @@ Extract the entire Windows ZIP to a local NTFS directory, then open `Bananarchy-
 7. If the device reports locked, the separate experimental **Prepare unlock (EDL)** step requires a verified full EDL backup and reads back every modified byte of devinfo/config. This only prepares the upstream eMMC flags and does not establish an RPMB unlock. It does not flash Linux. After preparation, use **Check stock Fastboot** only if the handset can enter stock Fastboot without erasing partitions. The stock Fastboot product and device identity must match the prior ADB diagnosis and explicitly report unlocked. If Fastboot is unavailable or reports locked, the normal flash path stays blocked. Never erase boot or recovery to force Fastboot. No automatic fastboot unlock is performed.
 8. For experimental flash, verify the images, reconnect the same already-unlocked device, and explicitly confirm. The app checks the ADB GPT hash against the EDL backup, then verifies the full backup manifest, size, SHA-256 and connected GPT before writing. GPT matching is a consistency check, not guaranteed unique hardware identity. Userdata is overwritten.
 
-## Experimental expert mode
-
-If you explicitly accept the risk of flashing while the bootloader is locked or its state is unknown, select **Expert mode: allow experimental EDL flash even if bootloader is locked/unknown**. The model, root, GPT, image integrity, verified full EDL backup and same-device checks remain mandatory. This does not unlock the phone or alter security flags. EDL may accept the write and the original bootloader may subsequently reject lk2nd, leaving the device unbootable. Restoration is not tested. The override is off by default and requires a separate confirmation.
-
 ## Linux
 
 Install python3, python3-tk, python3-usb, python3-serial and libusb-1.0-0 using your distribution's package manager, and configure local access to USB VID 05c6 PID 9008. Run `python3 installer/leo_installer.py` from the repository or package.
@@ -32,3 +28,7 @@ Separate hardware boot LUNs, RPMB, removable microSD, and any encryption keys st
 ## Provenance
 
 Zadig 2.9 and its corresponding libwdi v1.5.1 source are included in the Windows package. The build verifies the pinned binary hash and its Authenticode signature. The ADB tools archive is pinned by SHA-256 against the Microsoft WinGet manifest, with its notices retained. Review upstream SDK redistribution terms before publishing a public release. Windows may require a compatible ADB interface driver in addition to the EDL driver; the app does not silently replace drivers. Windows app binaries are not independently code-signed by this project.
+
+## Direct EDL expert installation
+
+Select the LEO confirmation and Expert mode, then verify the existing image bundle. The Flash status line lists missing requirements. Full backup and ADB/Fastboot are optional in this mode; a prior ADB GPT hash, if available, must match. The helper checks the full primary GPT CRC, recorded 39-partition layout and 7553024-sector geometry before any write. It saves critical partitions automatically and independently reads the original boot twice. Without a full backup, userdata is not recoverable. The hardware boot and restore path are untested. EDL acceptance does not establish an unlocked bootloader. The standard installation and separate unlock preparation retain their full backup requirements.
