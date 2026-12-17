@@ -86,9 +86,17 @@ if [ -w /sys/module/input_core/parameters/key_debounce_ms ]; then
      grep -qxE 'nokia,(argon|sparkler|leo)'; then
     _kdb_ms=55
   fi
+  # LEO: adapt the KaiOS keypad.js 150 ms same-key chatter threshold
+  # using the existing kernel per-key filter, without a global key lock.
+  if [ -r /sys/firmware/devicetree/base/compatible ] && \
+     tr '\0' '\n' < /sys/firmware/devicetree/base/compatible | grep -qx 'nokia,leo'; then
+    _kdb_ms=150
+  fi
   if [ -r /etc/bananarchy/key-debounce.conf ]; then
     _kdb_cfg="$(sed -n 's/^[[:space:]]*KEY_DEBOUNCE_MS=\([0-9][0-9]*\).*/\1/p' /etc/bananarchy/key-debounce.conf | tail -n 1)"
-    [ -n "$_kdb_cfg" ] && _kdb_ms="$_kdb_cfg"
+    if [ -n "$_kdb_cfg" ] && [ "$_kdb_cfg" -le 250 ] 2>/dev/null; then
+      _kdb_ms="$_kdb_cfg"
+    fi
   fi
   printf '%s\n' "$_kdb_ms" > /sys/module/input_core/parameters/key_debounce_ms 2>/dev/null || true
 fi
