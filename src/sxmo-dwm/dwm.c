@@ -2405,24 +2405,23 @@ flush_pending_softkey(void)
 	XFlush(dpy);
 	if (dwm_now_ms() < read_softkey_suppress())
 		return;
+	/* LEO: left physical softkey opens Settings; right is Back.
+	 * Preserve the existing simultaneous-softkey launcher chord. */
 	if (pending == SOFTKEY_LEFT) {
 		if (is_plugin_loaded("dmenu")) {
-			host_spawn_plugin("dmenu", "sys");
+			host_spawn_plugin("dmenu", "config");
 			return;
 		}
-		const Arg syscmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "sys", NULL } };
-		last_menu_pgid = spawn_pgid(&syscmd);
+		const Arg cfgcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "config", NULL } };
+		last_menu_pgid = spawn_pgid(&cfgcmd);
 	} else if (pending == SOFTKEY_RIGHT) {
-		if (host_is_idle_desktop() &&
-		    dispatch_plugin_idle_key(XF86XK_Back, 166, 0)) {
+		if (dispatch_plugin_global_key(XF86XK_Back, 166, 0, 1))
 			return;
+		if (selmon && selmon->sel) {
+			/* Standard cancel/back for external X11 applications. */
+			const Arg backcmd = { .v = (const char*[]){ "xdotool", "key", "--clearmodifiers", "Escape", NULL } };
+			spawn(&backcmd);
 		}
-		if (is_plugin_loaded("dmenu")) {
-			host_spawn_plugin("dmenu", "ctx");
-			return;
-		}
-		const Arg ctxcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
-		last_menu_pgid = spawn_pgid(&ctxcmd);
 	}
 }
 
