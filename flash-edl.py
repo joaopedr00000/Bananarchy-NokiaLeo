@@ -2,6 +2,9 @@
 """Automated Qualcomm EDL Sahara/Firehose Flasher for Bananarchy Linux (MSM8909)."""
 
 import argparse
+import hashlib
+import json
+import shutil
 import os
 import re
 import subprocess
@@ -410,7 +413,7 @@ def dump_partition(fh, lun, part, filepath):
     f"{part.sectors} sectors, {size_mib:.2f} MiB) -> {filepath}..."
   )
   res = fh.cmd_read(lun, part.sector, part.sectors, filepath, Display=True)
-  if res == "" or not os.path.exists(filepath) or os.stat(filepath).st_size == 0:
+  if not res or not os.path.exists(filepath) or os.stat(filepath).st_size != part.sectors * fh.cfg.SECTOR_SIZE_IN_BYTES:
     print(f"[!] Failed backing up partition '{part.name}'.")
     return False
   print(f"[+] Saved backup: {filepath}")
@@ -768,6 +771,10 @@ def parse_args():
     help="Back up GPT and stock partitions to --backup-dir and exit without modifying eMMC",
   )
   parser.add_argument(
+    "--full-backup", action="store_true",
+    help="Read the entire eMMC user area (including system and userdata); no writes",
+  )
+  parser.add_argument(
     "--wipe-system",
     action="store_true",
     help="Explicitly zero the stock system superblock (destructive)",
@@ -806,6 +813,11 @@ def parse_args():
     help="Storage LUN number (default: 0)",
   )
   args = parser.parse_args()
+  if args.full_backup:
+    if args.only_unlock or args.wipe_system or args.skip_backup:
+      parser.error("--full-backup is read-only and incompatible with write options")
+    args.only_backup = True
+    args.no_reset = True
   if args.variant:
     parser.error("The 2720 US loader variant is not supported by LEO")
   if not args.list_loaders and not args.only_backup and not args.only_unlock and not args.wipe_system:
@@ -1049,6 +1061,43 @@ def main():
 
   if args.dump_diagnostics:
     dump_diagnostics(fh, args.lun, guid_gpt.partentries, backup_dir)
+
+  if args.full_backup:
+    # Primary GPT records the final LBA of the eMMC user area.
+    sector_size = fh.cfg.SECTOR_SIZE_IN_BYTES
+    last_lba = guid_gpt.header["backup_lba"]
+    total = (last_lba + 1) * sector_size
+    if not (512 * 1024**2 <= total <= 16 * 1024**3) or not system_part or not userdata_part:
+      sys.exit("[!] Unexpected GPT size/layout; full backup aborted.")
+    if any(p.sector < 0 or p.sectors <= 0 or p.sector + p.sectors > last_lba for p in guid_gpt.partentries):
+      sys.exit("[!] GPT partition exceeds disk bounds.")
+    os.makedirs(backup_dir, exist_ok=True)
+    final = os.path.join(backup_dir, "emmc-userarea.img")
+    partial = final + ".partial"
+    manifest = os.path.join(backup_dir, "backup-manifest.json")
+    if any(os.path.exists(p) for p in (final, partial, manifest)):
+      sys.exit("[!] Choose a new backup folder; existing data will not be overwritten.")
+    if shutil.disk_usage(backup_dir).free < total + 64 * 1024**2:
+      sys.exit("[!] Insufficient disk space for complete eMMC backup.")
+    print(f"[*] Full eMMC user-area backup: {total} bytes (read-only).")
+    if not fh.cmd_read(args.lun, 0, last_lba + 1, partial, Display=True) or os.path.getsize(partial) != total:
+      sys.exit("[!] Incomplete read. Partial image retained; do not restore it.")
+    digest = hashlib.sha256()
+    with open(partial, "rb") as handle:
+      if handle.read(len(gpt_raw)) != bytes(gpt_raw):
+        sys.exit("[!] Backup GPT differs from initial read.")
+      handle.seek(0)
+      for block in iter(lambda: handle.read(4 * 1024**2), b""):
+        digest.update(block)
+    os.replace(partial, final)
+    with open(manifest + ".partial", "w", encoding="utf-8") as handle:
+      json.dump({"scope":"emmc-userarea", "target":device, "sector_size":sector_size,
+                 "bytes":total, "sha256":digest.hexdigest(),
+                 "disk_guid":guid_gpt.header["disk_guid"].hex(),
+                 "partitions":[{"name":p.name,"start":p.sector,"sectors":p.sectors} for p in guid_gpt.partentries]}, handle, indent=2)
+    os.replace(manifest + ".partial", manifest)
+    print("[+] Full user-area backup verified by size and SHA-256. Includes system and userdata; excludes RPMB and separate boot LUNs.")
+    return 0
 
   if args.only_backup:
     os.makedirs(backup_dir, exist_ok=True)
