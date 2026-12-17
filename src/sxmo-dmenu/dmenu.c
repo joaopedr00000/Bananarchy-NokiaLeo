@@ -1501,7 +1501,13 @@ static const char *read_time_source(void);
 static void
 handle_builtin_toggle(const char *toggle_name)
 {
-  if (strcmp(toggle_name, "flashlight") == 0) {
+  if (strcmp(toggle_name, "leo_wifi") == 0) {
+    if (access("/run/bananarchy/airplane-mode", F_OK) != 0)
+      (void)system("if LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi");
+    spawn_detached_sh("sxmo_hook_statusbar.sh wifi");
+  } else if (strcmp(toggle_name, "leo_vol_up") == 0 || strcmp(toggle_name, "leo_vol_down") == 0) {
+    (void)system(strcmp(toggle_name, "leo_vol_up") == 0 ? "sxmo_audio.sh vol up 5" : "sxmo_audio.sh vol down 5");
+  } else if (strcmp(toggle_name, "flashlight") == 0) {
     char buf[32] = "";
     const char *path = "/sys/class/leds/white:torch/brightness";
     if (access(path, R_OK) != 0)
@@ -1836,6 +1842,24 @@ cancel_session(void)
   if (!daemon_mode) {
     cleanup();
     exit(1);
+  }
+  if (menu_mode == MODE_BUILTIN) {
+    if (strncmp(current_builtin_menu, "leo_cfg_", 8) == 0 || strcmp(current_builtin_menu, "leo_config_all") == 0) {
+      open_builtin_menu("config", 0);
+      return;
+    }
+    if (strncmp(current_builtin_menu, "leo_", 4) == 0 || strcmp(current_builtin_menu, "config") == 0) {
+      open_builtin_menu("sys", 0);
+      return;
+    }
+    if (strcmp(current_builtin_menu, "timezone") == 0 || strcmp(current_builtin_menu, "ntp_server") == 0) {
+      open_builtin_menu("leo_cfg_time", 0);
+      return;
+    }
+    if (strcmp(current_builtin_menu, "idle_blank") == 0) {
+      open_builtin_menu("leo_cfg_screen", 0);
+      return;
+    }
   }
   if (menu_mode == MODE_CLIENT) {
     finish_client_session(1, NULL);
@@ -2260,6 +2284,11 @@ insert:
         close(cfd);
       }
       cancel_session();
+      return;
+    }
+    if (ksym == XF86XK_Stop && daemon_mode) {
+      if (menu_mode == MODE_CLIENT) finish_client_session(1, NULL);
+      else { hide_menu(); menu_mode = MODE_NONE; }
       return;
     }
     if (ksym != XF86XK_Stop && daemon_mode &&
@@ -3157,7 +3186,139 @@ open_builtin_menu(const char *menu_name, int keep_idx)
   menu_mode = MODE_BUILTIN;
   int duress = (access("/tmp/bananarchy_duress_mode", F_OK) == 0);
 
-  if (strcmp(menu_name, "sys") == 0) {
+  /* LEO grouped menus. Reuse existing native plugins and handlers. */
+#define LEO_MENU(icon, title, action, loop) do { \
+    snprintf(label, sizeof(label), "%s %s", (icon), (title)); \
+    add_menu_item(label, (action), (loop)); \
+  } while (0)
+#define LEO_LOCAL(pt, en) (strncmp(neoui_i18n_locale(), "pt", 2) == 0 ? (pt) : (en))
+  if (strcmp(menu_name, "quick") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Atalhos rápidos", "Quick settings"));
+    char br[32] = "0", mx[32] = "1";
+    read_first_line("/sys/class/backlight/backlight/brightness", br, sizeof(br));
+    read_first_line("/sys/class/backlight/backlight/max_brightness", mx, sizeof(mx));
+    snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
+    add_menu_item(label, "@toggle:bright_up", 1);
+    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
+    LEO_MENU(ICON_MUS, neoui_tr("Volume +5%"), "@toggle:leo_vol_up", 1);
+    LEO_MENU(ICON_MUS, neoui_tr("Volume -5%"), "@toggle:leo_vol_down", 1);
+    int wifi = system("LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled") == 0;
+    snprintf(label, sizeof(label), "%s Wi-Fi %s", ICON_NET, wifi ? ICON_TON : ICON_TOF);
+    add_menu_item(label, "@toggle:leo_wifi", 1);
+    snprintf(label, sizeof(label), "%s %s %s", ICON_BTH, neoui_tr("Bluetooth"), bt_is_unblocked_fast() ? ICON_TON : ICON_TOF);
+    add_menu_item(label, "@toggle:bluetooth", 1);
+    LEO_MENU(ICON_MAP, LEO_LOCAL("Localização / GPS", "Location / GPS"), "@plugin:gps", 0);
+    char torch[32] = "";
+    if (read_first_line("/sys/class/leds/white:torch/brightness", torch, sizeof(torch)) ||
+        read_first_line("/sys/class/leds/white:flash/brightness", torch, sizeof(torch))) {
+      snprintf(label, sizeof(label), "%s %s %s", ICON_FLL, neoui_tr("Flashlight"), atoi(torch) > 0 ? ICON_TON : ICON_TOF);
+      add_menu_item(label, "@toggle:flashlight", 1);
+    } else {
+      LEO_MENU(ICON_FLL, LEO_LOCAL("Lanterna indisponível", "Flashlight unavailable"), "@menu:quick", 1);
+    }
+    snprintf(label, sizeof(label), "%s %s %s", ICON_PLN, neoui_tr("Airplane mode"), access("/run/bananarchy/airplane-mode", F_OK) == 0 ? ICON_TON : ICON_TOF);
+    add_menu_item(label, "@toggle:airplane", 1);
+    LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
+    LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
+  } else if (strcmp(menu_name, "sys") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Menu principal", "Main menu"));
+    append_active_call_entries();
+    LEO_MENU(ICON_PHN, LEO_LOCAL("Telefone", "Phone"), "@menu:leo_phone", 1);
+    LEO_MENU(ICON_MSG, neoui_tr("Texts"), "@plugin:sms", 0);
+    LEO_MENU(ICON_USR, neoui_tr("Contacts"), "@plugin:contacts", 0);
+    LEO_MENU(ICON_GLB, LEO_LOCAL("Internet", "Internet"), "@menu:leo_internet", 1);
+    LEO_MENU(ICON_CAM, LEO_LOCAL("Multimídia", "Media"), "@menu:leo_media", 1);
+    LEO_MENU(ICON_DIR, neoui_tr("Files"), "@plugin:files", 0);
+    LEO_MENU(ICON_CAL, LEO_LOCAL("Organizador", "Organizer"), "@menu:leo_tools", 1);
+    LEO_MENU(ICON_GRD, neoui_tr("Apps"), "@menu:applications", 1);
+    LEO_MENU(ICON_GAM, neoui_tr("Games"), "@menu:games", 1);
+    LEO_MENU(ICON_BEL, neoui_tr("Notifications"), "@menu:notifications", 1);
+    LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
+    LEO_MENU(ICON_MNU, LEO_LOCAL("Todos os recursos", "All features"), "@menu:leo_all", 1);
+    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
+  } else if (strcmp(menu_name, "leo_phone") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Telefone", "Phone"));
+    LEO_MENU(ICON_PHN, neoui_tr("Dialer"), "@plugin:dialer", 0);
+    LEO_MENU(ICON_PHL, neoui_tr("Call Log"), "@plugin:calllog", 0);
+    LEO_MENU(ICON_PHN, neoui_tr("Modem"), "@plugin:modem", 0);
+    if (!duress) LEO_MENU(ICON_PHN, neoui_tr("SIP VoIP"), "@plugin:sip", 0);
+  } else if (strcmp(menu_name, "leo_internet") == 0) {
+    reset_session_defaults(1, "Internet");
+    LEO_MENU(ICON_GLB, neoui_tr("Webarchy Browser"), "@plugin:webarchy", 0);
+    LEO_MENU(ICON_GLB, neoui_tr("Kopher (SmallWeb)"), "@plugin:smallweb", 0);
+    LEO_MENU(ICON_EML, neoui_tr("Email"), "@plugin:email", 0);
+    LEO_MENU(ICON_NET, neoui_tr("Networks"), "@plugin:networks", 0);
+  } else if (strcmp(menu_name, "leo_media") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Multimídia", "Media"));
+    LEO_MENU(ICON_CAM, neoui_tr("Camera"), "@plugin:camera", 0);
+    LEO_MENU(ICON_MUS, neoui_tr("Music"), "@plugin:music", 0);
+    LEO_MENU(ICON_SCN, neoui_tr("QR Scanner"), "@plugin:qr", 0);
+  } else if (strcmp(menu_name, "leo_tools") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Organizador", "Organizer"));
+    LEO_MENU(ICON_CAL, neoui_tr("Calendar"), "@plugin:calendar", 0);
+    LEO_MENU(ICON_BEL, neoui_tr("Alarms"), "@plugin:alarm", 0);
+    LEO_MENU(ICON_CLC, neoui_tr("Calculator"), "@plugin:rpn", 0);
+    LEO_MENU(ICON_MAP, neoui_tr("GPS & Maps"), "@plugin:gps", 0);
+  } else if (strcmp(menu_name, "config") == 0) {
+    reset_session_defaults(1, neoui_tr("Config"));
+    LEO_MENU(ICON_NET, LEO_LOCAL("Conectividade", "Connectivity"), "@menu:leo_cfg_network", 1);
+    LEO_MENU(ICON_MUS, LEO_LOCAL("Sons e vibração", "Sound and vibration"), "@menu:leo_cfg_audio", 1);
+    LEO_MENU(ICON_THM, neoui_tr("Screen"), "@menu:leo_cfg_screen", 1);
+    LEO_MENU(ICON_CLK, LEO_LOCAL("Data e hora", "Date and time"), "@menu:leo_cfg_time", 1);
+    LEO_MENU(ICON_KBD, LEO_LOCAL("Idioma e teclado", "Language and keyboard"), "@menu:leo_cfg_input", 1);
+    if (!duress) {
+      LEO_MENU(ICON_DIR, LEO_LOCAL("Armazenamento", "Storage"), "@menu:sdcard", 1);
+      LEO_MENU(ICON_SHD, LEO_LOCAL("Segurança e privacidade", "Security and privacy"), "@menu:leo_cfg_security", 1);
+    }
+    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
+    LEO_MENU(ICON_INF, neoui_tr("System"), "@menu:leo_cfg_system", 1);
+    LEO_MENU(ICON_CLS, neoui_tr("Back"), "@menu:sys", 1);
+  } else if (strcmp(menu_name, "leo_cfg_network") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Conectividade", "Connectivity"));
+    LEO_MENU(ICON_NET, "Wi-Fi / 4G / APN", "@plugin:networks", 0);
+    LEO_MENU(ICON_BTH, neoui_tr("Bluetooth"), "@plugin:networks:bluetooth", 0);
+    LEO_MENU(ICON_PLN, neoui_tr("Airplane mode"), "@toggle:airplane", 1);
+    LEO_MENU(ICON_MDD, neoui_tr("Cell-off mode"), "@toggle:cell_off", 1);
+    LEO_MENU(ICON_MAP, neoui_tr("GPS & Maps"), "@plugin:gps", 0);
+  } else if (strcmp(menu_name, "leo_cfg_audio") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Sons e vibração", "Sound and vibration"));
+    LEO_MENU(ICON_MUS, neoui_tr("Audio"), "@menu:audio", 1);
+    LEO_MENU(ICON_BEL, neoui_tr("Ringtones"), "@plugin:ringtones", 0);
+  } else if (strcmp(menu_name, "leo_cfg_screen") == 0) {
+    reset_session_defaults(1, neoui_tr("Screen"));
+    LEO_MENU(ICON_ARU, LEO_LOCAL("Brilho +", "Brightness +"), "@toggle:bright_up", 1);
+    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
+    LEO_MENU(ICON_THM, neoui_tr("Themes"), "@plugin:themes", 0);
+    LEO_MENU(ICON_THM, neoui_tr("Wallpapers"), "@plugin:wallpapers", 0);
+    LEO_MENU(ICON_CLK, neoui_tr("Screen blank"), "@menu:idle_blank", 1);
+  } else if (strcmp(menu_name, "leo_cfg_time") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Data e hora", "Date and time"));
+    LEO_MENU(ICON_CLK, LEO_LOCAL("Ajustar manualmente", "Set manually"), "sh /usr/bin/leo-manual-time.sh", 0);
+    LEO_MENU(ICON_CLK, neoui_tr("Change Timezone"), "@menu:timezone", 1);
+    LEO_MENU(ICON_CLK, neoui_tr("Sync net time"), "/usr/bin/bananarchy-sync-net-time.sh", 0);
+    LEO_MENU(ICON_CLK, neoui_tr("NTP server"), "@menu:ntp_server", 1);
+    snprintf(label, sizeof(label), "%s %s: %s", ICON_CLK, neoui_tr("Time source"), strcmp(read_time_source(), "gps") == 0 ? neoui_tr("GPS only") : neoui_tr("Network (NTP)"));
+    add_menu_item(label, "@toggle:time_source", 1);
+    LEO_MENU(ICON_MAP, LEO_LOCAL("Sincronizar por GPS", "Sync GPS time"), "/usr/bin/bananarchy-sync-gps-time.sh", 0);
+  } else if (strcmp(menu_name, "leo_cfg_input") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Idioma e teclado", "Language and keyboard"));
+    LEO_MENU(ICON_GLB, neoui_tr("Language"), "@plugin:locale", 0);
+    LEO_MENU(ICON_KBD, neoui_tr("Keyboard"), "@plugin:kbd", 0);
+  } else if (strcmp(menu_name, "leo_cfg_security") == 0) {
+    reset_session_defaults(1, LEO_LOCAL("Segurança e privacidade", "Security and privacy"));
+    if (!duress) {
+      LEO_MENU(ICON_PLK, neoui_tr("Passcode"), "@plugin:passcode", 0);
+      LEO_MENU(ICON_SHD, neoui_tr("Privacy Center"), "@plugin:privacy", 0);
+    }
+  } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
+    reset_session_defaults(1, neoui_tr("System"));
+    LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
+    if (!duress) {
+      LEO_MENU(ICON_SHD, neoui_tr("Blackbox"), "@plugin:blackbox", 0);
+      LEO_MENU(ICON_INF, LEO_LOCAL("Ferramentas avançadas", "Advanced tools"), "@menu:leo_config_all", 1);
+      LEO_MENU(ICON_TRM, neoui_tr("Terminal"), "st", 0);
+    }
+  } else if (strcmp(menu_name, "leo_all") == 0) {
     reset_session_defaults(1, neoui_tr("Sys"));
     append_active_call_entries();
     char tdesc[64] = "";
@@ -3601,7 +3762,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     add_menu_item(label, "@menu:sys", 1);
     snprintf(label, sizeof(label), "%s %s", ICON_CLS, neoui_tr("Close Menu"));
     add_menu_item(label, "@close", 0);
-  } else if (strcmp(menu_name, "config") == 0) {
+  } else if (strcmp(menu_name, "leo_config_all") == 0) {
     reset_session_defaults(1, neoui_tr("Config"));
     append_active_call_entries();
     const char *home = getenv("HOME");
@@ -4990,7 +5151,7 @@ dmenu_run_main(int argc, char *argv[])
                !strcmp(argv[i], "scripts") || !strcmp(argv[i], "modem") ||
                !strcmp(argv[i], "audio") || !strcmp(argv[i], "notifications") ||
                !strcmp(argv[i], "wm") || !strcmp(argv[i], "timezone") ||
-               !strcmp(argv[i], "config") || !strcmp(argv[i], "power") ||
+               !strcmp(argv[i], "config") || !strcmp(argv[i], "quick") || !strcmp(argv[i], "power") ||
                !strcmp(argv[i], "st") || !strcmp(argv[i], "nano") ||
                !strcmp(argv[i], "sthotkeys")) {
       preload = 1;
