@@ -18,16 +18,19 @@ import sys
 from pathlib import Path
 import usb.core
 import libusb_package
+import serial
+import serial.tools.list_ports
 
 def main():
     if sys.stdout is not None:
         sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True, write_through=True)
     backend = libusb_package.get_libusb1_backend()
     if backend is None:
-        raise RuntimeError("Bundled libusb is unavailable")
+        print('[!] Bundled libusb unavailable; only Qualcomm COM transport may work.')
     original = usb.core.find
     def find(*args, **kwargs):
-        kwargs.setdefault("backend", backend)
+        if backend is not None:
+            kwargs.setdefault("backend", backend)
         return original(*args, **kwargs)
     usb.core.find = find
     root = Path(sys.executable).resolve().parent.parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
