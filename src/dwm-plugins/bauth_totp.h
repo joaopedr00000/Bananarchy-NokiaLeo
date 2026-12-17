@@ -365,7 +365,13 @@ inline bool consumePendingBAuthQrPayload(std::string* outPayload) {
   // Overwrite temporary URI file with zeros before unlinking.
   if (off > 0 && ::lseek(fd, 0, SEEK_SET) == 0) {
     std::vector<uint8_t> zeros(off, 0);
-    (void)::write(fd, zeros.data(), zeros.size());
+    size_t wiped = 0;
+    while (wiped < zeros.size()) {
+      ssize_t n = ::write(fd, zeros.data() + wiped, zeros.size() - wiped);
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) break;
+      wiped += static_cast<size_t>(n);
+    }
   }
   ::close(fd);
   ::unlink(path.c_str());
