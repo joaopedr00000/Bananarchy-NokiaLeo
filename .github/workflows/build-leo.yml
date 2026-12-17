@@ -6,6 +6,9 @@ on:
       - '.github/workflows/build-leo.yml'
       - 'overlay/rootfs/etc/local.d/10-power-save.start'
       - 'scripts/test-keypad-debouncer.py'
+      - 'scripts/test-vowifi-swu-ims.py'
+      - 'src/sxmo-dmenu/dmenu.c'
+      - 'scripts/test-leo-ui.py'
 permissions:
   contents: read
   actions: read
