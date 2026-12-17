@@ -1660,9 +1660,9 @@ if ! grep -qxF 'MODEM_DRX_MODE=0' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power
    ! grep -qxF 'DSDS_SECONDARY_MODE=active' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
    ! grep -qxF 'CPU_RPM_SLEEP=0' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
    ! grep -qxF 'CPU_L2_SLEEP=0' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
-   ! grep -qxF 'WIFI_LISTEN_INTERVAL=8' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
-   ! grep -qxF 'WIFI_SCREEN_OFF_IPV6_MUTE=1' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
-   ! grep -qxF 'WIFI_STANDBY_RAT=gsm' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
+   ! grep -qxF 'WIFI_LISTEN_INTERVAL=1' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
+   ! grep -qxF 'WIFI_SCREEN_OFF_IPV6_MUTE=0' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
+   ! grep -qxF 'WIFI_STANDBY_RAT=keep' "$BASE_DIR/overlay/rootfs/etc/bananarchy-power-policy.conf" || \
    ! grep -qF 'if [ "$port" = "all" ]; then' "$BASE_DIR/overlay/rootfs/usr/libexec/msm-modem-uim-selection" || \
    ! grep -qF 'exec /usr/bin/bananarchy-dsds' "$BASE_DIR/overlay/rootfs/usr/libexec/msm-modem-uim-selection" || \
    grep -qF 'dsds-daemon <<' "$BASE_DIR/overlay/rootfs/usr/libexec/msm-modem-uim-selection" || \
@@ -2570,12 +2570,24 @@ for dts in \
   "$BASE_DIR/devices/nokia-sparkler/qcom-msm8909-nokia-sparkler.dts" \
   "$BASE_DIR/devices/nokia-sparkler/qcom-msm8909-nokia-leo.dts"; do
   artifact_matches_target "$dts" || continue
-  if grep -qF 'cd-gpios' "$dts" || grep -qF 'sdc2-cd-' "$dts" || grep -qF 'broken-cd' "$dts"; then
-    fail "${dts#"$BASE_DIR/"} still uses cd-gpios, sdc2-cd-*, or broken-cd on microSD"
-  fi
-  if [ "$(grep -c 'non-removable;' "$dts" 2>/dev/null || echo 0)" -lt 2 ]; then
-    fail "${dts#"$BASE_DIR/"} is missing non-removable; on sdhci@7864000"
-  fi
+  case "$dts" in
+    *nokia-leo.dts)
+      if ! awk '/sdhci@7864000 \{/,/^\t\t\};/ {if(/broken-cd;/) cd=1;if(/no-1-8-v;/) v=1;if(/max-frequency = <25000000>;/) speed=1;if(/non-removable;/) bad=1} END {exit !(cd && v && speed && !bad)}' "$dts"; then
+        fail "LEO removable SD controller must use polling and conservative speed"
+      fi
+      if ! awk '/sdhci@7824000 \{/,/^\t\t\};/ {if(/non-removable;/) ok=1} END {exit !ok}' "$dts"; then
+        fail "LEO internal eMMC must remain non-removable"
+      fi
+      ;;
+    *)
+      if grep -qF 'cd-gpios' "$dts" || grep -qF 'sdc2-cd-' "$dts" || grep -qF 'broken-cd' "$dts"; then
+        fail "${dts#"$BASE_DIR/"} still uses cd-gpios, sdc2-cd-*, or broken-cd on microSD"
+      fi
+      if [ "$(grep -c 'non-removable;' "$dts" 2>/dev/null || echo 0)" -lt 2 ]; then
+        fail "${dts#"$BASE_DIR/"} is missing non-removable; on sdhci@7864000"
+      fi
+      ;;
+  esac
   if ! awk '/l11 \{/,/\};/ { if ($0 ~ /regulator-min-microvolt = <0x2d0370>;/) ok=1; if ($0 ~ /0x1b7740/) bad=1 } END { exit((ok && !bad) ? 0 : 1) }' \
        "$dts"; then
     fail "${dts#"$BASE_DIR/"} l11 must set regulator-min-microvolt = <0x2d0370> (2.95 V)"
@@ -2588,6 +2600,15 @@ if command -v dtc >/dev/null 2>&1; then
     dec_dts="$(dtc -q -I dtb -O dts "$dtb" 2>/dev/null | sed 's/\\0/", "/g' || true)"
     if [ -z "$dec_dts" ]; then
       fail "failed to decompile ${dtb#"$BASE_DIR/"}"
+    elif [ "${dtb##*/}" = "qcom-msm8909-nokia-leo.dtb" ]; then
+      if ! fdtget "$dtb" /soc@0/sdhci@7864000 broken-cd >/dev/null 2>&1 || \
+         ! fdtget "$dtb" /soc@0/sdhci@7864000 no-1-8-v >/dev/null 2>&1 || \
+         [ "$(fdtget -t u "$dtb" /soc@0/sdhci@7864000 max-frequency)" != 25000000 ] || \
+         fdtget "$dtb" /soc@0/sdhci@7864000 non-removable >/dev/null 2>&1 || \
+         ! fdtget "$dtb" /soc@0/sdhci@7824000 non-removable >/dev/null 2>&1 || \
+         printf '%s\n' "$dec_dts" | grep -qF 'regulator-system-load'; then
+        fail "LEO DTB SD polling, speed, eMMC or regulator invariant failed"
+      fi
     elif printf "%s\n" "$dec_dts" | grep -qE 'cd-gpios|broken-cd'; then
       fail "${dtb#"$BASE_DIR/"} still contains cd-gpios or broken-cd"
     elif printf "%s\n" "$dec_dts" | grep -qF 'regulator-system-load'; then
