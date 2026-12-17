@@ -52,3 +52,19 @@ with tempfile.TemporaryDirectory() as td:
     assert ctl("get").stdout.strip()=="auto"
     assert all((p/"scaling_governor").read_text().strip()=="schedutil" for p in cpu.glob("policy*"))
 print("[ok] LEO governor fixture and store wiring")
+
+# Dedicated hardware positions and marquee wiring. Actual keypad requires LEO.
+dts=(root/"devices/nokia-sparkler/qcom-msm8909-nokia-leo.dts").read_text()
+for key in ["0x1000043", "0x3010044", "0x1050057", "0x303001c"]:
+    assert key in dts, key
+for token in ["KEY_F9", "KEY_F10", "KEY_F11", "KEY_POWER", "leo_menu_deadline = now + 2000",
+              "leo_power_deadline = now + 2000", "leo_idle_close_at = dwm_now_ms() + 120000",
+              "leo_lock_screen()", "leo_hide_native_app()"]:
+    assert token in wm, token
+assert "marquee_offset" in menu and "drw_text_scroll" in menu
+assert "case XK_F10:" in menu
+for name in ["sxmo_wifitoggle.sh","sxmo_sdcard.sh","sxmo_audio.sh"]:
+    subprocess.run(["sh","-n",str(root/"overlay/rootfs/usr/bin"/name)],check=True)
+wifi=(root/"overlay/rootfs/usr/bin/sxmo_wifitoggle.sh").read_text()
+assert "rfkill unblock wlan" in wifi and "radio wifi on" in wifi and "radio wifi off" in wifi
+print("[ok] LEO dedicated hardware controls, scrolling and radio wiring")
