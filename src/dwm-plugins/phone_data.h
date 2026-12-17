@@ -1512,6 +1512,26 @@ inline time_t parseIsoTime(const std::string& iso) {
   tmVal.tm_min = std::atoi(iso.substr(14, 2).c_str());
   tmVal.tm_sec = std::atoi(iso.substr(17, 2).c_str());
   tmVal.tm_isdst = -1;
+  // ISO timestamps may carry different offsets (QMI vs local logs).
+  // Convert explicit offsets to UTC before merging/sorting threads.
+  size_t p = 19;
+  if (p < iso.size() && iso[p] == '.') {
+    ++p;
+    while (p < iso.size() && std::isdigit(static_cast<unsigned char>(iso[p]))) ++p;
+  }
+  if (p < iso.size() && (iso[p] == 'Z' || iso[p] == 'z')) return timegm(&tmVal);
+  if (p < iso.size() && (iso[p] == '+' || iso[p] == '-')) {
+    int sign = iso[p++] == '+' ? 1 : -1;
+    auto digit = [&](size_t i) { return i < iso.size() && std::isdigit(static_cast<unsigned char>(iso[i])); };
+    if (digit(p) && digit(p + 1)) {
+      int hh = 10 * (iso[p] - '0') + iso[p + 1] - '0'; p += 2;
+      if (p < iso.size() && iso[p] == ':') ++p;
+      if (digit(p) && digit(p + 1)) {
+        int mm = 10 * (iso[p] - '0') + iso[p + 1] - '0';
+        if (hh <= 23 && mm <= 59) return timegm(&tmVal) - sign * (hh * 3600 + mm * 60);
+      }
+    }
+  }
   return mktime(&tmVal);
 }
 
@@ -2570,6 +2590,7 @@ inline std::vector<std::string> findMatchingSmsDirs(
   }
   ::closedir(d);
   std::sort(dirs.begin(), dirs.end(), [&number](const std::string& x, const std::string& y) {
+    if (x == y) return false;
     if (x == number) return true;
     if (y == number) return false;
     bool xIntl = (!x.empty() && x[0] == '+');
