@@ -1,10 +1,72 @@
 import usb.core                 # pyusb
 import usb.util
+import sys
+import time
+
+
+def edl_com_ports(vid=0x05c6, pid=0x9008):
+    if sys.platform != 'win32':
+        return []
+    from serial.tools import list_ports
+    return [p for p in list_ports.comports() if p.vid == vid and p.pid == pid]
+
+
+class SerialEDL:
+    """Qualcomm QDLoader COM transport; no USB control transfers or ZLP."""
+    is_serial = True
+    def __init__(self, port, timeout_ms):
+        import serial
+        self.timeout_ms = timeout_ms
+        self.port = serial.Serial(port, baudrate=115200, timeout=timeout_ms/1000,
+                                  write_timeout=timeout_ms/1000, xonxoff=False,
+                                  rtscts=False, dsrdtr=False)
+        self.connected = True
+
+    def write(self, command, pktsize=64, timeout=None):
+        if isinstance(command, str):
+            command = command.encode('utf-8')
+        if not command:
+            return 0  # No zero-length USB packet on a COM stream.
+        self.port.write_timeout = (self.timeout_ms if timeout is None else timeout)/1000
+        total = self.port.write(bytes(command))
+        if total != len(command):
+            raise IOError('Incomplete Qualcomm COM write')
+        return total
+
+    def read(self, length=0x80000, timeout=None):
+        # Wait for the first byte, then collect available bytes until a short
+        # idle gap. Cap reads to the caller request; never consume past it.
+        if length <= 0:
+            return bytearray()
+        limit = (self.timeout_ms if timeout is None else timeout)/1000
+        deadline = time.monotonic()+limit
+        self.port.timeout = limit
+        first = self.port.read(1)
+        if not first:
+            raise TimeoutError('Qualcomm COM read timed out')
+        data = bytearray(first)
+        while len(data) < length:
+            remaining = deadline-time.monotonic()
+            if remaining <= 0:
+                break
+            pending = self.port.in_waiting
+            self.port.timeout = min(remaining, 0.025)
+            chunk = self.port.read(min(length-len(data), max(1,pending)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        return data
+
+    def close(self):
+        self.port.close()
+        self.connected = False
+
 
 DEFAULT_USB_TIMEOUT_MS = 30000
 
 
 class usb_class():
+    is_serial = False
 
     def log(self,level,msg):
         if level>1:
