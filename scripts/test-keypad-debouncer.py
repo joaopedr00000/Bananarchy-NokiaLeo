@@ -221,6 +221,21 @@ int main(void) {
     return 10;
   }
 
+  /* LEO profile: same-key ringing within 150 ms is rejected; distinct
+   * key and intentional later taps remain accepted. */
+  ba_key_debounce_ms = 150;
+  if (!feed_key(&kpd, 4000, 1, KEY_1, 1) ||
+      !feed_key(&kpd, 4020, 1, KEY_1, 0) ||
+      feed_key(&kpd, 4120, 1, KEY_1, 1) ||
+      feed_key(&kpd, 4130, 1, KEY_1, 0) ||
+      !feed_key(&kpd, 4135, 2, KEY_2, 1) ||
+      !feed_key(&kpd, 4140, 2, KEY_2, 0) ||
+      !feed_key(&kpd, 4250, 1, KEY_1, 1) ||
+      !feed_key(&kpd, 4900, 1, KEY_1, 0)) {
+    fprintf(stderr, "LEO 150 ms chatter, adjacent key or long hold regression\n");
+    return 13;
+  }
+
   /* 6. Unregister cleanup releases slots matching device. */
   ba_clear_key_debounce_dev(&kpd);
   for (int i = 0; i < BA_KEY_DEBOUNCE_SLOTS; i++) {
@@ -295,6 +310,7 @@ def main():
   ps_txt = read_text(POWERSAVE)
   if "/sys/module/input_core/parameters/key_debounce_ms" not in ps_txt or \
      "nokia,(argon|sparkler|leo)" not in ps_txt or \
+     "_kdb_ms=150" not in ps_txt or \
      "/etc/bananarchy/key-debounce.conf" not in ps_txt:
     return fail("10-power-save.start missing per-target key_debounce_ms tuning")
 
