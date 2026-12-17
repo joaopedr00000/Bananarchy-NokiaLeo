@@ -54,12 +54,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/test-leo-target.py
+          python3 scripts/test-leo-ui.py
           python3 scripts/test-edl-firehose-read.py
           sha256sum bootloader/lk2nd-msm8909.img bootloader/loaders/8k.mbn prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb
       - name: Recheck remaining telephony regressions before expensive cross-build
         run: |
           set -euo pipefail
           status=0
+          python3 -u scripts/test-lte-mobile-data.py 2>&1 | tee lte-regression.log || status=1
           python3 -u scripts/test-vowifi-swu-ims.py 2>&1 | tee vowifi-regression.log || status=1
           python3 -u scripts/test-blackbox-ui.py 2>&1 | tee blackbox-regression.log || status=1
           exit "$status"
@@ -145,6 +147,7 @@ jobs:
             liblapse-build.log
             daemons-build.log
             sxmo-build.log
+            lte-regression.log
             vowifi-regression.log
             blackbox-regression.log
           if-no-files-found: ignore
