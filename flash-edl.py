@@ -979,7 +979,10 @@ def main():
   print(f"[*] Device protocol mode: {mode}")
 
   if mode == "Sahara":
-    sahara.info()
+    if not getattr(cdc, "is_serial", False):
+      sahara.info()
+    else:
+      print("[*] Direct Sahara image transfer on QDLoader COM; skipping optional chip-info round trip.")
     print(f"[*] Uploading Firehose programmer ({os.path.basename(loader_mbn)})...")
     if not sahara.upload_firehoseloader():
       print("[!] Error: Failed to upload Firehose programmer via Sahara.")
