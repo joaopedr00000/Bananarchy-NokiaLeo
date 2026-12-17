@@ -50,7 +50,8 @@ list_locales() {
   printf 'de\tDeutsch\tGerman\n'
   printf 'fr\tFrançais\tFrench\n'
   printf 'nl\tNederlands\tDutch\n'
-  printf 'pt\tPortuguês\tPortuguese\n'
+  printf 'pt\tPortuguês (Portugal)\tPortuguese (Portugal)\n'
+  printf 'pt_BR\tPortuguês (Brasil)\tPortuguese (Brazil)\n'
   printf 'ru\tРусский\tRussian\n'
   printf 'uk\tУкраїнська\tUkrainian\n'
   printf 'zh_CN\t简体中文\tChinese (Simplified)\n'
@@ -60,7 +61,7 @@ list_locales() {
       d="${mo%/LC_MESSAGES/bananarchy.mo}"
       d="${d##*/}"
       case "$d" in
-        en|es|de|fr|nl|pt|ru|uk|zh_CN) ;;
+        en|es|de|fr|nl|pt|pt_BR|ru|uk|zh_CN) ;;
         ar) printf 'ar\tالعربية\tArabic (RTL)\n' ;;
         he|iw) printf '%s\tעברית\tHebrew (RTL)\n' "$d" ;;
         fa) printf 'fa\tفارسی\tPersian (RTL)\n' ;;
