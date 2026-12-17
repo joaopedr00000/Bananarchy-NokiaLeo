@@ -45,7 +45,7 @@ def edl_devices():
     if len(devices)>1: return devices
     return ports or devices
 
-def verify_bundle(root):
+def verify_bundle(root, progress=None):
     root = Path(root).resolve()
     expected = {}
     for line in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
@@ -59,6 +59,14 @@ def verify_bundle(root):
         expected[name] = digest.lower()
     if set(expected) != set(FILES):
         raise ValueError("Incomplete image manifest")
+    total=0
+    for name in FILES:
+        path=root/name
+        if not path.is_file():
+            raise ValueError("Missing file: " + name)
+        total+=path.stat().st_size
+    done=0
+    last=-1
     for name in FILES:
         path = root / name
         if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(root):
@@ -67,6 +75,11 @@ def verify_bundle(root):
         with path.open("rb") as f:
             for block in iter(lambda: f.read(1024 * 1024), b""):
                 h.update(block)
+                done+=len(block)
+                percent=int(done*100/total) if total else 0
+                if progress and total and percent!=last:
+                    progress(done,total)
+                    last=percent
         if h.hexdigest() != expected[name]:
             raise ValueError("Checksum mismatch: " + name)
     if not (root / "flash-edl.py").is_file() or not (root / "vendor/edl/Library/usb.py").is_file():
@@ -272,7 +285,7 @@ class Installer:
         self.verified=None
         self.refresh()
         root=Path(self.bundle.get()).resolve()
-        self.run("Verify bundle",lambda: (root, verify_bundle(root)))
+        self.run("Verify bundle",lambda: (root, verify_bundle(root,lambda done,total:self.events.put(("progress",done,total)))))
 
     def adb_check(self):
         self.adb_report=None
@@ -448,7 +461,8 @@ class Installer:
         self.backup=None
         def task():
             import tempfile
-            if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
+            self.events.put(("stage","Rechecking image checksums"))
+            if verify_bundle(root,lambda done,total:self.events.put(("progress",done,total)))!=expected: raise ValueError("Bundle changed")
             flags=["--method","lk2nd","--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"]
             if expert:
                 flags+=["--expert-edl"]
