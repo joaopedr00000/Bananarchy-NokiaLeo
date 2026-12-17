@@ -1,0 +1,86 @@
+name: Build Nokia LEO images
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-leo.yml'
+permissions:
+  contents: read
+concurrency:
+  group: build-leo-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Linux build host
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-usb python3-serial python3-gi python3-tk libusb-1.0-0 libglib2.0-bin gsettings-desktop-schemas build-essential pkg-config zip unzip e2fsprogs fdisk util-linux zstd qemu-user-static binfmt-support
+          echo "PYTHONPATH=/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
+          docker info
+          docker pull alpine:3.24
+          df -h
+      - name: Check Firehose and Nokia LEO assets
+        run: |
+          set -euo pipefail
+          python3 scripts/test-leo-target.py
+          python3 scripts/test-edl-firehose-read.py
+          sha256sum bootloader/lk2nd-msm8909.img bootloader/loaders/8k.mbn prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb
+      - name: Build ARMv7 rootfs and boot images
+        run: |
+          set -euo pipefail
+          ./rebuild-image.sh nokia-leo --mkinitfs 2>&1 | tee build-leo.log
+      - name: Verify raw image and Android boot headers
+        run: |
+          set -euo pipefail
+          sfdisk --verify images/bananarchy-nokia-leo.img
+          sfdisk --json images/bananarchy-nokia-leo.img
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in [Path('images/boot-bananarchy-nokia-leo.img'),Path('bootloader/lk2nd-msm8909.img')]:
+              with p.open('rb') as f:
+                  assert f.read(8)==b'ANDROID!', p
+          with open('images/bananarchy-nokia-leo.img','rb') as f:
+              f.seek(510)
+              assert f.read(2)==b'\x55\xaa'
+          PY
+          ls -lh images/*.img
+      - name: Create experimental flash ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p dist/Bananarchy-NokiaLeo/images dist/Bananarchy-NokiaLeo/bootloader/loaders
+          cp images/bananarchy-nokia-leo.img images/boot-bananarchy-nokia-leo.img dist/Bananarchy-NokiaLeo/images/
+          cp bootloader/lk2nd-msm8909.img dist/Bananarchy-NokiaLeo/bootloader/
+          cp bootloader/loaders/8k.mbn dist/Bananarchy-NokiaLeo/bootloader/loaders/
+          cp flash-edl.py flash-edl.sh README.md README.upstream.md dist/Bananarchy-NokiaLeo/
+          cp -a vendor dist/Bananarchy-NokiaLeo/
+          mkdir -p dist/Bananarchy-NokiaLeo/scripts
+          cp scripts/bootstrap-flash-deps.sh dist/Bananarchy-NokiaLeo/scripts/
+          if [ -d installer ]; then cp -a installer dist/Bananarchy-NokiaLeo/; fi
+          cd dist/Bananarchy-NokiaLeo
+          printf '%s\n' 'EXPERIMENTAL: Nokia 6300 4G only. Not hardware verified. Flashing erases userdata and may brick the device.' > STATUS.txt
+          git rev-parse HEAD > BUILD-COMMIT.txt
+          sha256sum images/*.img bootloader/*.img bootloader/loaders/*.mbn > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cd ..
+          zip -q -r -1 Bananarchy-NokiaLeo-experimental.zip Bananarchy-NokiaLeo
+          sha256sum Bananarchy-NokiaLeo-experimental.zip > Bananarchy-NokiaLeo-experimental.zip.sha256
+      - name: Upload flash bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bananarchy-NokiaLeo-flash-experimental
+          path: |
+            dist/Bananarchy-NokiaLeo-experimental.zip
+            dist/Bananarchy-NokiaLeo-experimental.zip.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leo-build-log
+          path: build-leo.log
+          if-no-files-found: ignore
