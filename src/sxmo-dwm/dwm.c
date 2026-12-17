@@ -1558,6 +1558,10 @@ set_hw_backlight(int on)
 		/* Exit the low-power screen state before accessing the panel. */
 		write_sysfs_str("/sys/module/cpuidle_qcom_spm/parameters/screen_off", "N");
 		write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil");
+		char selected_gov[64];
+		read_sysfs_str("/etc/bananarchy/cpu-governor", selected_gov, sizeof(selected_gov));
+		if (selected_gov[0] && strcmp(selected_gov, "auto") != 0)
+			write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", selected_gov);
 		write_sysfs_str("/sys/class/devfreq/1c00000.gpu/governor", "simple_ondemand");
 		read_sysfs_str("/tmp/sxmo_saved_brightness", cur, sizeof(cur));
 		if (atoi(cur) < 1) {
