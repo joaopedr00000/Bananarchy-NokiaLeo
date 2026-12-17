@@ -1536,7 +1536,7 @@ handle_builtin_toggle(const char *toggle_name)
 {
   if (strcmp(toggle_name, "leo_wifi") == 0) {
     if (access("/run/bananarchy/airplane-mode", F_OK) != 0)
-      (void)system("if LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled; then nmcli radio wifi off; else nmcli radio wifi on; fi");
+      (void)system("if LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled; then doas -n /usr/bin/sxmo_wifitoggle.sh off; else doas -n /usr/bin/sxmo_wifitoggle.sh on; fi");
     spawn_detached_sh("sxmo_hook_statusbar.sh wifi");
   } else if (strcmp(toggle_name, "leo_vol_up") == 0 || strcmp(toggle_name, "leo_vol_down") == 0) {
     (void)system(strcmp(toggle_name, "leo_vol_up") == 0 ? "sxmo_audio.sh vol up 5" : "sxmo_audio.sh vol down 5");
