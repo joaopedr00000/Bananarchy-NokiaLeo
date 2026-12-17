@@ -160,9 +160,10 @@ def diagnose(adb, run=subprocess.run):
             report["devinfo_error"] = str(exc)[:200]
     return report
 
-def ready_for_flash(report):
+def ready_for_flash(report, allow_unconfirmed_bootloader=False):
     return bool(report and report.get("model")=="leo" and report.get("root")
-                and report.get("bootloader")=="unlocked_reported" and report.get("gpt"))
+                and report.get("gpt") and (report.get("bootloader")=="unlocked_reported"
+                     or allow_unconfirmed_bootloader is True))
 
 def verify_backup_identity(report, backup, require_unlocked=True):
     if not report or report.get("model")!="leo" or not report.get("root") or not report.get("gpt"):
