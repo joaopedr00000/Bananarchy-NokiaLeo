@@ -1,0 +1,13 @@
+name: LEO source checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  source-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax
+        run: for f in ./*.sh scripts/*.sh; do sh -n "$f"; done
+      - name: Test exclusive target and device assets
+        run: python3 scripts/test-leo-target.py
