@@ -141,6 +141,11 @@ sync_schedutil_rate_limit() {
 
 sync_cpu_governor() {
   _want="$1"
+  # Custom governor applies only while the panel is lit; retain dark-screen policy.
+  if [ "$_want" = schedutil ] && [ -r /etc/bananarchy/cpu-governor ] && [ -x /usr/bin/leo-cpu-governor.sh ] && [ "$(read_value "$BR_PATH")" != 0 ] && [ "$(read_value "$BL_POWER_PATH")" != 4 ]; then
+    _selected="$(/usr/bin/leo-cpu-governor.sh foreground 2>/dev/null || printf schedutil)"
+    [ -z "$_selected" ] || _want="$_selected"
+  fi
   [ -w "$CPU_GOV_PATH" ] && set_if_changed "$CPU_GOV_PATH" "$_want"
   if [ -z "${BANANARCHY_CPU_GOV_PATH:-}" ]; then
     for _gov in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
