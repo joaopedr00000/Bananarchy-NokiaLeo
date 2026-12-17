@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <linux/input.h>
@@ -1932,6 +1933,14 @@ grabkeys(void)
 							 keys[i].mod | modifiers[j],
 							 root, True,
 							 GrabModeAsync, GrabModeAsync);
+		/* Keep the dedicated physical keys from reaching ordinary X11 clients.
+		 * Native modal menus can still consume Return through their own grab. */
+		KeySym leo_keys[] = { XK_F9, XK_F10, XK_F11 };
+		for (i = 0; i < LENGTH(leo_keys); i++) {
+			KeyCode kc = XKeysymToKeycode(dpy, leo_keys[i]);
+			if (kc) for (j = 0; j < LENGTH(modifiers); j++)
+				XGrabKey(dpy, kc, modifiers[j], root, False, GrabModeAsync, GrabModeAsync);
+		}
 		XFree(syms);
 	}
 }
@@ -2425,10 +2434,10 @@ flush_pending_softkey(void)
 	 * Preserve the existing simultaneous-softkey launcher chord. */
 	if (pending == SOFTKEY_LEFT) {
 		if (is_plugin_loaded("dmenu")) {
-			host_spawn_plugin("dmenu", "config");
+			host_spawn_plugin("dmenu", "sys");
 			return;
 		}
-		const Arg cfgcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "config", NULL } };
+		const Arg cfgcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "sys", NULL } };
 		last_menu_pgid = spawn_pgid(&cfgcmd);
 	} else if (pending == SOFTKEY_RIGHT) {
 		if (dispatch_plugin_global_key(XF86XK_Back, 166, 0, 1))
@@ -2775,11 +2784,79 @@ leo_open_menu(const char *name)
 	}
 }
 
+static int
+leo_hide_native_app(void)
+{
+  static const struct {
+    const char *pid_file;
+    const char *fifo_path;
+  } plugins[] = {
+    { "xdrawer.pid", "/tmp/dwm_plugin_xdrawer.fifo" },
+    { "xdialer.pid", "/tmp/dwm_plugin_dialer.fifo" },
+    { "xcalllog.pid", "/tmp/dwm_plugin_calllog.fifo" },
+    { "xcallscreen.pid", "/tmp/dwm_plugin_callscreen.fifo" },
+    { "xcontacts.pid", "/tmp/dwm_plugin_contacts.fifo" },
+    { "xsms.pid", "/tmp/dwm_plugin_sms.fifo" },
+    { "xfiles.pid", "/tmp/dwm_plugin_files.fifo" },
+    { "xcamera.pid", "/tmp/dwm_plugin_camera.fifo" },
+    { "xthemes.pid", "/tmp/dwm_plugin_themes.fifo" },
+    { "xmodem.pid", "/tmp/dwm_plugin_modem.fifo" },
+    { "xnetworks.pid", "/tmp/dwm_plugin_networks.fifo" },
+    { "xringtones.pid", "/tmp/dwm_plugin_ringtones.fifo" },
+    { "xwallpapers.pid", "/tmp/dwm_plugin_wallpapers.fifo" },
+    { "xmusic.pid", "/tmp/dwm_plugin_music.fifo" },
+    { "xsip.pid", "/tmp/dwm_plugin_sip.fifo" },
+    { "xemail.pid", "/tmp/dwm_plugin_email.fifo" },
+    { "xirc.pid", "/tmp/dwm_plugin_irc.fifo" },
+    { "xtox.pid", "/tmp/dwm_plugin_tox.fifo" },
+    { "xsmallweb.pid", "/tmp/dwm_plugin_smallweb.fifo" },
+    { "xwebarchy.pid", "/tmp/dwm_plugin_webarchy.fifo" },
+    { "xgps.pid", "/tmp/dwm_plugin_gps.fifo" },
+    { "xpasscode.pid", "/tmp/dwm_plugin_passcode.fifo" },
+    { "xengmenu.pid", "/tmp/dwm_plugin_engmenu.fifo" },
+    { "xprivacy.pid", "/tmp/dwm_plugin_privacy.fifo" },
+    { "xquagr.pid", "/tmp/dwm_plugin_quagr.fifo" },
+    { "xqr.pid", "/tmp/dwm_plugin_qr.fifo" },
+    { "xbauth.pid", "/tmp/dwm_plugin_bauth.fifo" },
+    { "xrpn.pid", "/tmp/dwm_plugin_rpn.fifo" },
+    { "xyab.pid", "/tmp/dwm_plugin_yab.fifo" },
+    { "xalarm.pid", "/tmp/dwm_plugin_alarm.fifo" },
+    { "xcalendar.pid", "/tmp/dwm_plugin_calendar.fifo" },
+    { "xlocale.pid", "/tmp/dwm_plugin_locale.fifo" },
+    { "xkbd.pid", "/tmp/dwm_plugin_kbd.fifo" },
+    { "xblackbox.pid", "/tmp/dwm_plugin_blackbox.fifo" },
+  };
+  const char *rdir = getenv("XDG_RUNTIME_DIR");
+  const char *base = (rdir && rdir[0]) ? rdir : "/run/user/10000";
+  int handled = 0;
+  for (size_t i = 0; i < LENGTH(plugins); i++) {
+    char ppath[256];
+    snprintf(ppath, sizeof(ppath), "%s/%s", base, plugins[i].pid_file);
+    FILE *fp = fopen(ppath, "r");
+    if (!fp) {
+      snprintf(ppath, sizeof(ppath), "/tmp/%s", plugins[i].pid_file);
+      fp = fopen(ppath, "r");
+    }
+    if (!fp) continue;
+    int pid = 0;
+    int live = fscanf(fp, "%d", &pid) == 1 && pid > 0 && kill(pid, 0) == 0;
+    fclose(fp);
+    if (!live) continue;
+    int fd = open(plugins[i].fifo_path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd >= 0) {
+      if (write(fd, "CLOSE\n", 6) == 6) handled = 1;
+      close(fd);
+    }
+  }
+  return handled;
+}
+
 static void
 leo_task_monitor(void)
 {
 	if (is_phone_locked()) return;
 	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
+	(void)leo_hide_native_app();
 	const Arg a = SHCMD("sxmo_terminal.sh htop");
 	spawn(&a);
 }
@@ -2809,6 +2886,7 @@ leo_back(void)
 		/* Menus receive F10 through their own keyboard grab. */
 		return;
 	}
+	if (leo_hide_native_app()) return;
 	Client *c = selmon ? selmon->sel : NULL;
 	if (!c) return;
 	/* Use a hidden workspace, so the existing Windows menu can restore it.
@@ -2834,12 +2912,16 @@ static void
 leo_red(void)
 {
 	/* The callscreen plugin has both FIFO and modem fallback paths. */
-	if (dispatch_plugin_global_key(XF86XK_PowerOff, 124, 0, 1)) return;
+	for (int i = 0; i < num_loaded_plugins; i++) {
+		const DwmPlugin *p = loaded_plugins[i].plugin;
+		if (p && !strcmp(p->name, "callscreen") && p->on_global_key &&
+		    p->on_global_key(&dwm_host_api, XF86XK_PowerOff, 124, 0, 1)) return;
+	}
 	if (leo_focus_is_menu()) {
 		if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
 		return;
 	}
-	if (!is_phone_locked()) killclient(NULL);
+	if (!is_phone_locked() && !leo_hide_native_app()) killclient(NULL);
 }
 
 static void
