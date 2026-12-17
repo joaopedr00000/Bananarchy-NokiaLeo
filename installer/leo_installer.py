@@ -8,9 +8,10 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity
+from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity, reboot_to_edl
 from adb_backup import backup_adb
 from fastboot_diagnostics import inspect_fastboot
 
@@ -113,10 +114,11 @@ class Installer:
         row.pack(fill="x", pady=8)
         self.adb_btn = ttk.Button(row, text="1  ADB diagnosis", command=self.adb_check)
         self.check_btn = ttk.Button(row, text="2  Verify bundle", command=self.check)
+        self.reboot_edl_btn = ttk.Button(row, text="ADB → EDL", command=self.reboot_edl)
         self.detect_btn = ttk.Button(row, text="Detect EDL", command=self.detect)
         self.backup_btn = ttk.Button(row, text="3  Backup OS + data", command=self.start_backup)
         self.flash_btn = ttk.Button(row, text="4  Flash (experimental)", command=self.start_flash)
-        for button in (self.adb_btn,self.check_btn,self.detect_btn,self.backup_btn,self.flash_btn):
+        for button in (self.adb_btn,self.check_btn,self.reboot_edl_btn,self.detect_btn,self.backup_btn,self.flash_btn):
             button.pack(side="left", padx=(0,6))
         backup_row = ttk.Frame(frame)
         backup_row.pack(fill="x", pady=4)
@@ -158,7 +160,7 @@ class Installer:
             item.configure(state="disabled" if self.busy else "normal")
         if hasattr(self,"driver_btn"):
             self.driver_btn.configure(state="disabled" if self.busy else "normal")
-        for button in (self.adb_btn,self.check_btn,self.detect_btn):
+        for button in (self.adb_btn,self.check_btn,self.reboot_edl_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
         self.adb_backup_btn.configure(state="normal" if not self.busy and self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt") else "disabled")
         preflight=bool(self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt"))
@@ -262,6 +264,35 @@ class Installer:
                 self.events.put(("log","ADB preflight passed. Reconnect SAME phone in EDL. Boot remains experimentally unverified."))
             return report
         self.run("ADB diagnosis",task)
+
+    def reboot_edl(self):
+        if self.busy:
+            return
+        if not messagebox.askyesno("Reboot Nokia into EDL",
+                "Connect the Nokia LEO booted in KaiOS with ADB enabled. "
+                "This only requests a reboot into Qualcomm EDL and does not flash or erase partitions. Continue?"):
+            return
+        prior=self.adb_report
+        def task():
+            reboot_to_edl(locate_adb(ROOT), prior)
+            self.events.put(("log","ADB reboot edl request sent. Waiting for Qualcomm 05C6:9008..."))
+            deadline=time.monotonic()+35
+            last_error=""
+            while time.monotonic()<deadline:
+                try:
+                    devices=edl_devices()
+                except Exception as exc:
+                    last_error=str(exc)
+                    devices=[]
+                if len(devices)>1:
+                    raise RuntimeError("Multiple EDL devices detected; disconnect other phones.")
+                if len(devices)==1:
+                    port=getattr(devices[0],"device",None)
+                    self.events.put(("log","EDL 05C6:9008 detected"+(" via "+port if port else " via USB")+". Enumeration is not a Firehose connection test."))
+                    return
+                time.sleep(0.5)
+            raise RuntimeError("ADB reboot requested, but EDL 05C6:9008 did not appear. Check Device Manager, USB cable and driver. "+last_error)
+        self.run("ADB reboot to EDL",task)
 
     def detect(self):
         def task():
