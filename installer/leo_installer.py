@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity
 from adb_backup import backup_adb
+from fastboot_diagnostics import inspect_fastboot
 
 FILES = (
     "images/bananarchy-nokia-leo.img",
@@ -104,7 +105,11 @@ class Installer:
         backup_row = ttk.Frame(frame)
         backup_row.pack(fill="x", pady=4)
         self.adb_backup_btn = ttk.Button(backup_row, text="Backup KaiOS via ADB (read-only)", command=self.start_adb_backup)
-        self.adb_backup_btn.pack(side="left")
+        self.adb_backup_btn.pack(side="left", padx=(0,6))
+        self.prepare_btn = ttk.Button(backup_row, text="Prepare unlock (EDL)", command=self.prepare_unlock)
+        self.prepare_btn.pack(side="left", padx=(0,6))
+        self.fastboot_btn = ttk.Button(backup_row, text="Check stock Fastboot", command=self.check_fastboot)
+        self.fastboot_btn.pack(side="left")
         if sys.platform == "win32":
             self.driver_btn = ttk.Button(frame, text="Install included USB driver (WinUSB)", command=self.driver)
             self.driver_btn.pack(anchor="w", pady=4)
@@ -138,6 +143,9 @@ class Installer:
         for button in (self.adb_btn,self.check_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
         self.adb_backup_btn.configure(state="normal" if not self.busy and self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt") else "disabled")
+        preflight=bool(self.adb_report and self.adb_report.get("model")=="leo" and self.adb_report.get("root") and self.adb_report.get("gpt"))
+        self.prepare_btn.configure(state="normal" if not self.busy and preflight and self.backup and self.confirm.get() and not ready_for_flash(self.adb_report) else "disabled")
+        self.fastboot_btn.configure(state="normal" if not self.busy and preflight else "disabled")
         self.backup_btn.configure(state="normal" if not self.busy and self.confirm.get() and (ROOT/FILES[3]).is_file() else "disabled")
         self.flash_btn.configure(state="normal" if not self.busy and self.verified and self.backup and ready_for_flash(self.adb_report) and self.confirm.get() else "disabled")
 
@@ -174,7 +182,7 @@ class Installer:
                 self.append("ERROR: "+value)
                 messagebox.showerror("Operation failed",value)
             else:
-                if action=="ADB diagnosis": self.adb_report=value
+                if action in ("ADB diagnosis","Stock Fastboot verification"): self.adb_report=value
                 if action=="Verify bundle": self.verified=value
                 if action=="Stock backup": self.backup=value
                 self.status.configure(text=action+" completed.")
@@ -238,7 +246,7 @@ class Installer:
         else:
             cmd=[sys.executable,"-u",str(ROOT/"flash-edl.py")]
         cmd+=["nokia-leo","--pid","0x9008","--timeout","30","--backup-dir",str(backup),"--loader",str(ROOT/FILES[3])]
-        if "--full-backup" not in flags:
+        if "--full-backup" not in flags and "--only-unlock" not in flags:
             cmd+=["--image",str(root/FILES[0]),"--boot-image",str(root/FILES[1]),"--bootloader",str(root/FILES[2]),"--loader",str(root/FILES[3])]
         cmd+=flags
         self.events.put(("log","Executing: "+" ".join(cmd)))
@@ -277,6 +285,39 @@ class Installer:
             self.events.put(("log","Full OS + userdata backup: "+str(backup)+"\nReconnect the SAME phone in EDL. Keep this private."))
             return backup
         self.run("Stock backup",task)
+
+    def prepare_unlock(self):
+        report=self.adb_report
+        backup=self.backup
+        if self.busy or not report or not backup or not self.confirm.get():
+            return
+        if not messagebox.askyesno("Experimental EDL unlock preparation",
+            "This modifies the eMMC devinfo and config flags according to upstream Bananarchy. "
+            "It requires the verified full EDL backup and exact readback. It does NOT prove that RPMB or the stock bootloader is unlocked. "
+            "No Linux image, boot, recovery or userdata will be written in this stage. A failed write can affect boot. "
+            "Proceed only if a recovery route is available. Continue?"):
+            return
+        def task():
+            verify_backup_identity(report,backup,require_unlocked=False)
+            import tempfile
+            folder=Path(tempfile.mkdtemp(prefix="unlock-preparation-",dir=backup))
+            self.command(ROOT,folder,["--only-unlock","--require-backup",str(backup/"backup-manifest.json"),"--no-reset"])
+            self.events.put(("log","Preparation completed; flash remains locked until actual stock bootloader status is confirmed. Do not erase boot or recovery to force Fastboot."))
+        self.run("EDL unlock preparation",task)
+
+    def check_fastboot(self):
+        report=self.adb_report
+        if not report or self.busy:
+            return
+        def task():
+            updated=inspect_fastboot(ROOT,report)
+            self.events.put(("log","Stock Fastboot: "+updated["bootloader"]+". This is a read-only query."))
+            if not ready_for_flash(updated):
+                self.events.put(("log","FLASH BLOCKED: stock Fastboot still reports locked. No automatic unlock or erase was performed."))
+            else:
+                self.events.put(("log","Stock Fastboot reports unlocked on matching LEO. Re-enter EDL without writing anything else."))
+            return updated
+        self.run("Stock Fastboot verification",task)
 
     def start_flash(self):
         if not self.verified or not self.backup or not ready_for_flash(self.adb_report) or not self.confirm.get(): return
