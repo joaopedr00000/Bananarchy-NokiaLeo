@@ -111,6 +111,7 @@ struct Client {
 	unsigned int tags;
 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen, isterminal, noswallow, iskbd, isiconic;
 	pid_t pid;
+	long long leo_idle_close_at;
 	Client *next;
 	Client *snext;
 	Client *swallowing;
@@ -346,6 +347,9 @@ static long long last_wake_ms = 0;
 static long long leo_up_deadline = 0;
 static unsigned int leo_up_keycode = 0;
 static int leo_up_fired = 0;
+static long long leo_menu_deadline, leo_power_deadline;
+static int leo_menu_fired, leo_power_fired;
+
 /* U1: dwm-native idle blanking.  The sxmo_idle.sh/xprintidle path races
  * with evdev input because dwm consumes key events before X sees them,
  * which made the screen turn back off immediately after a wake. */
@@ -2757,6 +2761,142 @@ wake_phone(void)
 	spawn(&oncmd);
 }
 
+/* Hardware LEO matrix keys use F9/F10/F11 to avoid X11 softkey aliases.
+ * The evdev path remains active even when an application grabs the X keyboard. */
+static void
+leo_open_menu(const char *name)
+{
+	XUngrabKeyboard(dpy, CurrentTime);
+	XFlush(dpy);
+	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", name);
+	else {
+		Arg a = { .v = (const char*[]){ "sxmo_appmenu.sh", name, NULL } };
+		spawn(&a);
+	}
+}
+
+static void
+leo_task_monitor(void)
+{
+	if (is_phone_locked()) return;
+	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
+	const Arg a = SHCMD("sxmo_terminal.sh htop");
+	spawn(&a);
+}
+
+static int
+leo_focus_is_menu(void)
+{
+	Window w;
+	int revert;
+	XClassHint hint = { NULL, NULL };
+	int result = 0;
+	XGetInputFocus(dpy, &w, &revert);
+	if (w != None && w != PointerRoot && w != root && XGetClassHint(dpy, w, &hint)) {
+		result = (hint.res_class && !strcasecmp(hint.res_class, "dmenu")) ||
+		         (hint.res_name && !strcasecmp(hint.res_name, "dmenu"));
+		if (hint.res_class) XFree(hint.res_class);
+		if (hint.res_name) XFree(hint.res_name);
+	}
+	return result;
+}
+
+static void
+leo_back(void)
+{
+	if (is_phone_locked()) return;
+	if (leo_focus_is_menu()) {
+		/* Menus receive F10 through their own keyboard grab. */
+		return;
+	}
+	Client *c = selmon ? selmon->sel : NULL;
+	if (!c) return;
+	/* Use a hidden workspace, so the existing Windows menu can restore it.
+	 * Never terminate a client immediately on Return. */
+	unsigned int occupied = 0;
+	for (Client *p = selmon->clients; p; p = p->next) occupied |= p->tags;
+	unsigned int free_tags = TAGMASK & ~occupied & ~selmon->tagset[selmon->seltags];
+	if (free_tags) {
+		c->tags = free_tags & (0u - free_tags);
+		c->leo_idle_close_at = dwm_now_ms() + 120000;
+		focus(NULL);
+		arrange(selmon);
+	} else {
+		/* If all workspaces are occupied, retain the app on its workspace
+		 * and switch to the next workspace instead of killing it. */
+		c->leo_idle_close_at = dwm_now_ms() + 120000;
+		const Arg a = { .i = 1 };
+		shiftview(&a);
+	}
+}
+
+static void
+leo_red(void)
+{
+	/* The callscreen plugin has both FIFO and modem fallback paths. */
+	if (dispatch_plugin_global_key(XF86XK_PowerOff, 124, 0, 1)) return;
+	if (leo_focus_is_menu()) {
+		if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
+		return;
+	}
+	if (!is_phone_locked()) killclient(NULL);
+}
+
+static void
+leo_lock_screen(void)
+{
+	/* Locking must not hang up an active call (unlike flip-lid close). */
+	if (is_screen_off()) { wake_phone(); return; }
+	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
+	int fd = open("/tmp/bananarchy_screen_locked", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd >= 0) { (void)write(fd, "1\n", 2); close(fd); }
+	host_spawn_plugin("locker", "screenoff");
+	set_sxmo_state_str("screenoff");
+	set_hw_backlight(0);
+}
+
+static int
+leo_handle_key(unsigned int code, int value)
+{
+	long long now = dwm_now_ms();
+	if (code != KEY_F9 && code != KEY_F10 && code != KEY_F11 && code != KEY_POWER) return 0;
+	if (value == 2) return 1;
+	if (code == KEY_F11) {
+		if (value == 1) leo_red();
+		return 1;
+	}
+	if (code == KEY_F10) {
+		if (value == 1) leo_back();
+		return 1;
+	}
+	if (code == KEY_F9) {
+		if (value == 1) {
+			if (!is_phone_locked()) { leo_menu_deadline = now + 2000; leo_menu_fired = 0; }
+		} else if (leo_menu_deadline) {
+			if (!leo_menu_fired && !is_phone_locked()) {
+				if (now >= leo_menu_deadline) leo_task_monitor();
+				else leo_open_menu("config");
+			}
+			leo_menu_deadline = 0; leo_menu_fired = 0;
+		}
+		return 1;
+	}
+	if (value == 1) {
+		if (is_screen_off() || is_phone_locked()) {
+			wake_phone(); leo_power_deadline = 0;
+		} else {
+			leo_power_deadline = now + 2000; leo_power_fired = 0;
+		}
+	} else if (leo_power_deadline) {
+		if (!leo_power_fired) {
+			if (now >= leo_power_deadline) leo_open_menu("power");
+			else leo_lock_screen();
+		}
+		leo_power_deadline = 0; leo_power_fired = 0;
+	}
+	return 1;
+}
+
 static void
 leo_up_torch(void)
 {
@@ -2775,6 +2915,9 @@ keypress(XEvent *e)
 	ev = &e->xkey;
 	last_input_ms = dwm_now_ms();
 	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
+	/* Raw hardware actions are handled once by the evdev reader. */
+	if (keysym == XK_F9 || keysym == XK_F10 || keysym == XK_F11 ||
+	    keysym == XF86XK_PowerOff || ev->keycode == 124) return;
 	dwm_sync_mouse_cursor();
 	if (!dwm_has_external_mouse() && cursor_hidden == 0 && (dwm_now_ms() - last_mouse_ms) > 4000)
 		dwm_cursor_set_visible(0);
@@ -3500,6 +3643,31 @@ run(void)
 			nfds++;
 		}
 		int timeout_ms = -1;
+		long long leo_now = dwm_now_ms();
+		if (leo_menu_deadline && !leo_menu_fired) {
+			long long rem = leo_menu_deadline - leo_now;
+			if (is_phone_locked()) leo_menu_deadline = 0;
+			else if (rem <= 0) { leo_task_monitor(); leo_menu_fired = 1; }
+			else timeout_ms = (int)rem;
+		}
+		if (leo_power_deadline && !leo_power_fired) {
+			long long rem = leo_power_deadline - leo_now;
+			if (is_screen_off() || is_phone_locked()) leo_power_deadline = 0;
+			else if (rem <= 0) { leo_open_menu("power"); leo_power_fired = 1; }
+			else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
+		}
+		for (Monitor *m = mons; m; m = m->next) {
+			for (Client *c = m->clients; c; c = c->next) {
+				if (!c->leo_idle_close_at) continue;
+				if (ISVISIBLE(c)) { c->leo_idle_close_at = 0; continue; }
+				long long rem = c->leo_idle_close_at - leo_now;
+				if (rem <= 0) {
+					c->leo_idle_close_at = 0;
+					/* Graceful close; never kill a hidden client holding unsaved data. */
+					sendevent(c, wmatom[WMDelete]);
+				} else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
+			}
+		}
 		if (leo_up_keycode) {
 			if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) {
 				leo_up_keycode = 0; leo_up_deadline = 0; leo_up_fired = 0;
@@ -3515,7 +3683,7 @@ run(void)
 						/* Release is queued; let the release handler classify it. */
 						timeout_ms = 20;
 					}
-				} else timeout_ms = (int)rem;
+				} else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
 			}
 		}
 		if (softkey_pending && softkey_deadline_ms > 0) {
@@ -3648,6 +3816,7 @@ run(void)
 					} else if (ie.type == EV_REL && ie.value != 0) {
 						dwm_cursor_set_visible(1);
 					} else if (ie.type == EV_KEY) {
+						if (leo_handle_key(ie.code, ie.value)) continue;
 						if (ie.code == 522 || ie.code == 55)
 							star_down = (ie.value != 0);
 						else if (ie.code == 523 || ie.code == 98)
