@@ -1,5 +1,6 @@
 """Read-only ADB diagnostics for Nokia LEO. No reboot, unlock, or flash commands."""
 import hashlib
+import tempfile
 import json
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ PROPS = ("ro.product.model", "ro.product.device", "ro.product.name",
          "ro.build.display.id", "ro.bootloader", "ro.boot.hardware",
          "ro.boot.flash.locked", "ro.boot.vbmeta.device_state",
          "ro.boot.verifiedbootstate", "ro.boot.veritymode",
-         "ro.boot.secureboot", "ro.boot.hardware.sku", "ro.product.model.id")
+         "ro.boot.secureboot", "ro.boot.hardware.sku", "ro.product.model.id", "ro.secure")
 LOCK_KEYS = ("androidboot.flash.locked", "androidboot.vbmeta.device_state",
              "androidboot.verifiedbootstate", "androidboot.secureboot")
 READ_GPT = "dd if=/dev/block/mmcblk0 bs=512 count=34 2>/dev/null"
@@ -59,6 +60,16 @@ def classify(props, cmdline):
     else:
         lock = "unknown"
     return model, lock
+
+def devinfo_flags(raw):
+    # Qualcomm LK reference layout observed on LEO. Not fuse-state proof.
+    if len(raw) < 24 or raw[:13] != b"ANDROID-BOOT!" or raw[13:16] != b"\x00"*3:
+        raise ValueError("Unrecognized devinfo layout")
+    unlocked, tampered = struct.unpack_from("<II", raw, 16)
+    if unlocked not in (0,1) or tampered not in (0,1):
+        raise ValueError("Unrecognized devinfo flags")
+    return {"is_unlocked":unlocked,"is_tampered":tampered,
+            "sha256":hashlib.sha256(raw).hexdigest()}
 
 def locate_adb(root):
     path = Path(root)/"platform-tools"/("adb.exe" if sys.platform=="win32" else "adb")
@@ -124,6 +135,27 @@ def diagnose(adb, run=subprocess.run):
                     errors.append(encoder+": "+str(exc))
         if report["gpt"] is None:
             report["gpt_error"] = "; ".join(errors)[:800]
+        try:
+            report["selinux"] = shell("getenforce")[:40]
+            report["logical_sector_size"] = int(shell("cat /sys/block/mmcblk0/queue/logical_block_size"))
+            report["emmc_sectors_512"] = int(shell("cat /sys/block/mmcblk0/size"))
+        except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+            report["geometry_error"] = "Could not read device geometry"
+        try:
+            listing = shell("ls -l /dev/block/bootdevice/by-name/devinfo")
+            if not re.search(r"->\s+/dev/block/mmcblk0p34\s*$",listing):
+                raise ValueError("Unexpected devinfo partition mapping")
+            with tempfile.TemporaryDirectory(prefix="leo-devinfo-") as td:
+                local = Path(td)/"devinfo.img"
+                call("-s",serial,"pull","/dev/block/mmcblk0p34",str(local),timeout=60)
+                if local.stat().st_size != 1048576:
+                    raise ValueError("Unexpected devinfo size")
+                report["devinfo"] = devinfo_flags(local.read_bytes())
+            if report["devinfo"]["is_unlocked"] == 0:
+                report["bootloader"] = "locked_devinfo"
+            # A nonzero devinfo flag alone must never authorize flash.
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            report["devinfo_error"] = str(exc)[:200]
     return report
 
 def ready_for_flash(report):
