@@ -7,7 +7,6 @@ import queue
 import subprocess
 import sys
 import threading
-import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -66,14 +65,19 @@ class Installer:
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text="Bananarchy for Nokia 6300 4G", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
         ttk.Label(frame, text="EXPERIMENTAL  •  LEO only  •  Hardware boot not verified").pack(anchor="w", pady=(4, 12))
+        self.inputs=[]
         for label, variable in (("Extracted flash bundle", self.bundle), ("Backup location", self.destination)):
             ttk.Label(frame, text=label).pack(anchor="w")
             row = ttk.Frame(frame)
             row.pack(fill="x", pady=(2, 8))
-            ttk.Entry(row, textvariable=variable).pack(side="left", fill="x", expand=True)
+            entry=ttk.Entry(row, textvariable=variable)
+            entry.pack(side="left", fill="x", expand=True)
+            self.inputs.append(entry)
             ttk.Button(row, text="Browse…", command=lambda v=variable: self.choose(v)).pack(side="left", padx=(6,0))
         ttk.Label(frame, text="1. Extract the ZIP.  2. Verify files.  3. Back up stock partitions.\n4. Reconnect the SAME phone in EDL.  5. Confirm experimental flash.\nCopy personal files separately; userdata will be overwritten.", wraplength=710).pack(anchor="w", pady=8)
-        ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO), backed up my personal files,\nand understand that flashing may make the phone unbootable.", variable=self.confirm, command=self.refresh).pack(anchor="w", pady=(0,8))
+        self.confirm_box=ttk.Checkbutton(frame, text="I physically confirmed Nokia 6300 4G (LEO), backed up my personal files,\nand understand that flashing may make the phone unbootable.", variable=self.confirm, command=self.refresh)
+        self.confirm_box.pack(anchor="w", pady=(0,8))
+        self.inputs.append(self.confirm_box)
         row = ttk.Frame(frame)
         row.pack(fill="x", pady=8)
         self.check_btn = ttk.Button(row, text="1  Verify bundle", command=self.check)
@@ -105,6 +109,8 @@ class Installer:
 
     def refresh(self):
         if not hasattr(self,"flash_btn"): return
+        for item in self.inputs:
+            item.configure(state="disabled" if self.busy else "normal")
         for button in (self.check_btn,self.detect_btn):
             button.configure(state="disabled" if self.busy else "normal")
         self.backup_btn.configure(state="normal" if not self.busy and self.verified and self.confirm.get() else "disabled")
@@ -203,7 +209,7 @@ class Installer:
         self.backup=None
         def task():
             if verify_bundle(root)!=expected: raise ValueError("Bundle changed")
-            self.command(root,backup,["--method","lk2nd","--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
+            self.command(root,backup/"flash-time",["--method","lk2nd","--verify","--no-wipe-system","--no-unlock-bootloader","--no-enable-oem-unlock","--no-reset"])
             self.events.put(("log","Flash command finished. Hardware boot remains unverified. Keep your backups."))
         self.run("Experimental flash",task)
 
