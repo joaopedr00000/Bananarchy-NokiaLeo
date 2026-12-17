@@ -2757,7 +2757,7 @@ static void
 leo_up_torch(void)
 {
 	if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) return;
-	const Arg torch = SHCMD("sxmo_flashtoggle.sh");
+	const Arg torch = SHCMD("sh /usr/bin/leo-torch-toggle.sh");
 	spawn(&torch);
 }
 
