@@ -30,6 +30,13 @@ jobs:
           docker info
           docker pull alpine:3.24
           df -h
+      - name: Import verified upstream Luxferre SIM and kernel fixes
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 300 \
+            'https://code.luxferre.top/luxferre/bananarchy/archive/b8e5f117550a50651837c13056666a4e54887d9d.zip' \
+            -o "$RUNNER_TEMP/luxferre-b8e5f117.zip"
+          python3 scripts/import-luxferre-b8e5f117.py "$RUNNER_TEMP/luxferre-b8e5f117.zip"
       - name: Compile and validate LEO hardware device tree
         run: |
           set -euo pipefail
