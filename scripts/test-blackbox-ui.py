@@ -196,7 +196,7 @@ def test_modemdial_blackbox(tmpdir: pathlib.Path) -> None:
     mock_ctl.write_text(
         f"""#!/bin/sh
 printf '%s\\n' "$*" >> {str(ctl_log)!r}
-printf 'ims:vowifi:101\\n'
+printf 'OK ims:vowifi:101\\n'
 exit 0
 """,
         encoding="utf-8",
@@ -228,7 +228,14 @@ exit 0
     xdg_rt = tmpdir / "xdg_dial"
     (xdg_rt / "sxmo_calls").mkdir(parents=True)
 
+    # The dial script prepends the Sxmo hook directory to PATH. Put mocks
+    # there so host ModemManager can never shadow the test doubles.
+    cfg = tmpdir / "config"
+    (cfg / "sxmo").mkdir(parents=True)
+    (cfg / "sxmo" / "hooks").symlink_to(mock_bin, target_is_directory=True)
     env = {
+        "XDG_CONFIG_HOME": str(cfg),
+        "SXMO_LOGDIR": str(tmpdir / "modemlogs"),
         "PATH": f"{mock_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
         "HOME": str(tmpdir),
         "XDG_RUNTIME_DIR": str(xdg_rt),
