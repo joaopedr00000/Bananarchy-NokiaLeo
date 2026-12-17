@@ -160,7 +160,7 @@ for daemon in bananarchy-lid bananarchy-cover-idle bananarchy-volume-keys \
     "$TARGET_ROOTFS/usr/bin/$daemon"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$daemon"
 done
-for _lang in es de fr nl pt ru uk zh_CN; do
+for _lang in es de fr nl pt pt_BR ru uk zh_CN; do
   _mo="$BASE_DIR/prebuilt/i18n/usr/share/locale/$_lang/LC_MESSAGES/bananarchy.mo"
   if [ -f "$_mo" ]; then
     mkdir -p "$TARGET_ROOTFS/usr/share/locale/$_lang/LC_MESSAGES"
@@ -235,6 +235,16 @@ fi
 mkdir -p "$TARGET_ROOTFS/home/user/.local/share/sxmo/modem" \
   "$TARGET_ROOTFS/home/user/.local/share/sxmo/block" \
   "$TARGET_ROOTFS/home/user/.config/bananarchy"
+# Set the Brazilian Portuguese locale on new LEO images; maintain LC_NUMERIC=C.
+mkdir -p "$TARGET_ROOTFS/etc/bananarchy" "$TARGET_ROOTFS/home/user/.config/bananarchy"
+printf 'locale=pt_BR\n' > "$TARGET_ROOTFS/etc/bananarchy/locale.conf"
+printf 'locale=pt_BR\n' > "$TARGET_ROOTFS/home/user/.config/bananarchy/locale.conf"
+cat > "$TARGET_ROOTFS/home/user/.config/bananarchy/locale.env" <<'EOF'
+LANG=pt_BR.UTF-8
+LC_MESSAGES=pt_BR.UTF-8
+LC_TIME=pt_BR.UTF-8
+LC_NUMERIC=C
+EOF
 chown -R 10000:10000 "$TARGET_ROOTFS/home/user" 2>/dev/null || true
 chown 0:0 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf" 2>/dev/null || true
 chmod 640 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf" 2>/dev/null || true
@@ -464,6 +474,7 @@ if [ "$DEVICE" = "nokia-leo" ]; then
   cat > "$TARGET_ROOTFS/etc/NetworkManager/conf.d/99-leo-wifi.conf" <<'EOF'
 [connection]
 wifi.powersave=2
+wifi.cloned-mac-address=permanent
 
 [logging]
 level=WARN
