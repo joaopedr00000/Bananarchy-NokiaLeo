@@ -134,6 +134,12 @@ xorgdisplay() {
       if [ -w /sys/class/devfreq/1c00000.gpu/governor ]; then
         printf 'simple_ondemand\n' > /sys/class/devfreq/1c00000.gpu/governor 2>/dev/null || true
       fi
+      if [ -r /etc/bananarchy/cpu-governor ] && [ -x /usr/bin/leo-cpu-governor.sh ]; then
+        _fg="$(/usr/bin/leo-cpu-governor.sh foreground 2>/dev/null || printf schedutil)"
+        for _policy in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+          [ -w "$_policy" ] && { printf '%s\n' "$_fg" > "$_policy"; } 2>/dev/null || true
+        done
+      fi
       timeout 1 xset s off s noblank >/dev/null 2>&1 || true
       timeout 1 xset s reset >/dev/null 2>&1 || true
       timeout 1 xset dpms force on >/dev/null 2>&1 || true
