@@ -2294,6 +2294,7 @@ insert:
     }
     sel = matchend;
     break;
+  case XK_F10: /* Dedicated LEO Return */
   case XK_Escape:
     cancel_session();
     return;
@@ -4879,7 +4880,7 @@ check_softkey_timeout(void)
     clear_softkey_state();
     write_softkey_suppress(now + 250);
     if (action == 1) {
-      if (daemon_mode && menu_mode == MODE_BUILTIN) open_builtin_menu("config", 0); else activate_selection(0);
+      activate_selection(0);
     } else {
       cancel_session();
     }
