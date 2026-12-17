@@ -43,6 +43,23 @@ def vowifi_sock_cmd(sock_path: Path, cmd: str) -> str:
     return b"".join(chunks).decode(errors="replace")
 
 
+def wait_until(predicate, timeout=10.0):
+  deadline = time.monotonic() + timeout
+  while True:
+    if predicate():
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.05)
+
+
+def state_contains(path, value):
+  try:
+    return value in path.read_text()
+  except FileNotFoundError:
+    return False
+
+
 def drain_fifo_text(rfd: int) -> str:
   out = []
   while True:
@@ -760,9 +777,9 @@ def test_volte_ipv6_tcp(tmp, vowifi_bin):
   proc = subprocess.Popen([str(vowifi_bin), "--mode=volte"], env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
   try:
-    if not reg_ok.wait(timeout=5.0):
+    if not reg_ok.wait(timeout=15.0):
       return fail(f"userspace --mode=volte IPv6 TCP SIP REGISTER did not complete; captured={captured}")
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 10.0
     st_txt = ""
     while time.monotonic() < deadline:
       if (state_dir / "state.env").exists():
@@ -888,14 +905,14 @@ def main():
     proc = subprocess.Popen([str(vowifi_bin), "--mode=vowifi"], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-      deadline = time.monotonic() + 5.0
+      deadline = time.monotonic() + 15.0
       while time.monotonic() < deadline and not epdg.sip_registered:
         time.sleep(0.05)
       if not epdg.sip_registered:
         st_txt = (state_dir / "state.env").read_text() if (state_dir / "state.env").exists() else ""
         return fail(f"bananarchy-vowifi did not complete IKEv2+EAP-AKA+ESP+SIP REGISTER:\n{st_txt}")
 
-      if "VOWIFI_REGISTERED=1" not in (state_dir / "state.env").read_text():
+      if not wait_until(lambda: state_contains(state_dir / "state.env", "VOWIFI_REGISTERED=1") and (state_dir / "vowifi.sock").exists()):
         return fail("state.env missing VOWIFI_REGISTERED=1")
 
       sock_path = state_dir / "vowifi.sock"
@@ -908,7 +925,7 @@ def main():
 
       # Outgoing call: INVITE -> 183 preconditions -> PRACK -> UPDATE -> 200 OK -> ESP RTP -> BYE
       subprocess.run([str(ctl_bin), "call-dial", "+46701234567"], env=env, check=True)
-      deadline = time.monotonic() + 3.0
+      deadline = time.monotonic() + 10.0
       while time.monotonic() < deadline and len(epdg.rtp_frames_rx) < 2:
         time.sleep(0.05)
       if not epdg.prack_seen or not epdg.precond_update_seen or len(epdg.rtp_frames_rx) < 1:
@@ -920,24 +937,27 @@ def main():
       if "BLACKBOX HANDSHAKE" not in fifo_txt:
         return fail(f"expected BLACKBOX HANDSHAKE notification on FIFO, got: {fifo_txt!r}")
       subprocess.run([str(ctl_bin), "call-hangup"], env=env, check=True)
-      time.sleep(0.2)
-      if not epdg.bye_seen:
+      if not wait_until(lambda: epdg.bye_seen):
         return fail("BYE not observed inside ESP tunnel after call-hangup")
-      fifo_after = drain_fifo_text(fifo_rfd)
+      fifo_parts = []
+      def bypass_notified():
+        fifo_parts.append(drain_fifo_text(fifo_rfd))
+        return "BLACKBOX BYPASS" in "".join(fifo_parts)
+      wait_until(bypass_notified)
+      fifo_after = "".join(fifo_parts)
       if "BLACKBOX BYPASS" not in fifo_after:
         return fail(f"expected BLACKBOX BYPASS notification on teardown, got: {fifo_after!r}")
 
       # Incoming call -> ACCEPT -> BLACKBOX UPGRADE -> HANGUP
       epdg.inject_incoming_call()
-      deadline = time.monotonic() + 2.0
+      deadline = time.monotonic() + 10.0
       ring_marker = sxmo_rt / "sxmo_calls/vowifi_2.ringing-in"
       while time.monotonic() < deadline and not ring_marker.exists():
         time.sleep(0.05)
       if not ring_marker.exists():
         return fail("incoming call ringing-in marker missing")
       subprocess.run([str(ctl_bin), "call-accept", "vowifi:2"], env=env, check=True)
-      time.sleep(0.1)
-      if not (sxmo_rt / "sxmo_calls/vowifi_2.pickedupcall").exists():
+      if not wait_until(lambda: (sxmo_rt / "sxmo_calls/vowifi_2.pickedupcall").exists()):
         return fail("pickedupcall marker missing after call-accept")
       if vowifi_sock_cmd(sock_path, "BLACKBOX UPGRADE").strip() != "OK":
         return fail("incoming call BLACKBOX UPGRADE failed")
@@ -948,12 +968,14 @@ def main():
 
       # SMS-over-IP TX & RX + verify sms.txt format & absence of [SIM n] tag
       subprocess.run([str(ctl_bin), "sms-send", "+46709991111", "Hello VoWiFi Test!"], env=env, check=True)
-      time.sleep(0.2)
+      wait_until(lambda: len(epdg.sms_submit_rx) >= 1)
       if len(epdg.sms_submit_rx) != 1:
         return fail(f"expected 1 RP-DATA SMS submit packet, got {len(epdg.sms_submit_rx)}")
       epdg.inject_incoming_sms("+46705551234", "Inbound 3GPP SMS")
-      time.sleep(0.2)
-      sms_txt = (sxmo_logs / "+46705551234/sms.txt").read_text()
+      sms_path = sxmo_logs / "+46705551234/sms.txt"
+      if not wait_until(lambda: state_contains(sms_path, "Inbound 3GPP SMS")):
+        return fail("incoming SMS was not persisted before timeout")
+      sms_txt = sms_path.read_text()
       if "Received at " not in sms_txt or "Inbound 3GPP SMS" not in sms_txt or "[SIM " in sms_txt:
         return fail(f"sms.txt format violation (or unexpected [SIM n] tag):\n{sms_txt}")
 
