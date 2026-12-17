@@ -51,6 +51,14 @@ class AdbTests(unittest.TestCase):
         self.assertTrue(result["root"])
         self.assertEqual(result["bootloader"],"unknown")
         self.assertFalse(ready_for_flash(result))
+    def test_expert_override_only_bootloader(self):
+        report={"model":"leo","bootloader":"locked_devinfo","root":True,"gpt":gpt_identity(fake_gpt())}
+        self.assertFalse(ready_for_flash(report))
+        self.assertTrue(ready_for_flash(report,True))
+        self.assertTrue(ready_for_flash({**report,"bootloader":"unknown"},True))
+        for bad in ({"model":"unsupported"},{"root":False},{"gpt":None}):
+            self.assertFalse(ready_for_flash({**report,**bad},True))
+        self.assertFalse(ready_for_flash(report,"yes"))
     def test_backup_match_and_gate(self):
         with tempfile.TemporaryDirectory() as td:
             p=Path(td); raw=fake_gpt(); gpt=gpt_identity(raw)
@@ -60,8 +68,11 @@ class AdbTests(unittest.TestCase):
             self.assertTrue(ready_for_flash(report))
             self.assertTrue(verify_backup_identity(report,p))
             with self.assertRaises(ValueError): verify_backup_identity({**report,"bootloader":"unknown"},p)
+            self.assertTrue(verify_backup_identity({**report,"bootloader":"locked_devinfo"},p,require_unlocked=False))
+            with self.assertRaises(ValueError): verify_backup_identity({**report,"root":False},p,require_unlocked=False)
             with self.assertRaises(ValueError): verify_backup_identity({**report,"root":False},p)
             (p/"emmc-userarea.img").write_bytes(fake_gpt(b"abcdef1234567890"))
             with self.assertRaises(ValueError): verify_backup_identity(report,p)
+            with self.assertRaises(ValueError): verify_backup_identity(report,p,require_unlocked=False)
 
 if __name__=="__main__": unittest.main()
