@@ -64,6 +64,8 @@ jobs:
           ./scripts/build-bananarchy-daemons.sh 2>&1 | tee daemons-build.log
           ROOTFS_DIR="$PWD/rootfs-leo" ./scripts/build-sxmo-x11.sh 2>&1 | tee sxmo-build.log
           ./scripts/sync-prebuilt-overlay.sh
+      - name: Refresh gettext source references after keyboard and network changes
+        run: python3 scripts/extract-pot.py
       - name: Full host regression suite with detailed failure diagnostics
         run: |
           set -o pipefail
@@ -75,6 +77,8 @@ jobs:
             done
             exit 1
           fi
+      - name: Build Brazilian Portuguese catalog
+        run: python3 scripts/build-pt-br.py
       - name: Build ARMv7 rootfs and boot images
         run: |
           set -euo pipefail
