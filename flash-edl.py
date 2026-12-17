@@ -814,6 +814,10 @@ def parse_args():
     help="Storage LUN number (default: 0)",
   )
   args = parser.parse_args()
+  if args.only_unlock and not args.require_backup:
+    parser.error("--only-unlock requires a verified full EDL backup via --require-backup")
+  if args.only_unlock and (args.only_backup or args.full_backup or args.skip_backup or args.lun != 0):
+    parser.error("Invalid unlock mode combination")
   if args.full_backup:
     if args.only_unlock or args.wipe_system or args.skip_backup:
       parser.error("--full-backup is read-only and incompatible with write options")
@@ -1060,7 +1064,7 @@ def main():
       if size <= 0 or size > capacity:
         sys.exit(f"[!] Preflight failed: {name} image {size} bytes; capacity {capacity} bytes. No partition writes attempted.")
 
-  if args.require_backup and not args.only_backup and not args.only_unlock:
+  if args.require_backup and not args.only_backup:
     try:
       with open(args.require_backup, encoding="utf-8") as handle:
         meta = json.load(handle)
@@ -1166,32 +1170,63 @@ def main():
     return 0
 
   if args.only_unlock:
-    ok = True
-    if unlock_bootloader:
-      print("\n[*] Unlocking eMMC devinfo for unsigned boot images...")
-      ok = unlock_devinfo(fh, args.lun, guid_gpt.partentries,
-                          backup_dir, device) and ok
-    if oem_unlock_enabled:
-      print("\n[*] Enabling OEM unlock in config/frp...")
-      ok = enable_oem_unlock(fh, args.lun, guid_gpt.partentries,
-                             backup_dir, device) and ok
-    if not ok:
-      print("[!] Unlock preparation failed; re-enter EDL and retry.")
-      sys.exit(1)
-    print("\n============================================================")
-    print(" UNLOCK PREPARATION COMPLETE")
-    print("============================================================")
-    print(" The stock aboot reads devinfo from RPMB, not eMMC. To finish:")
-    fastboot_key = "# (Volume Down)" if device in EDL_STAR_HASH_DEVICES else "Volume Down"
-    print(f"  1. Power off, hold {fastboot_key}, plug USB to enter fastboot.")
-    print("  2. Run: fastboot oem unlock-go")
-    print("     (Confirm on-screen if asked; this wipes userdata.)")
-    print("  3. Re-enter EDL and run the normal flash again.")
-    print("     It will write lk2nd to boot/recovery and userdata.")
-    print("============================================================")
-    if not args.no_reset:
-      fh.cmd_reset()
-    return
+    # The complete backup was checked above. Stage both partitions and
+    # compare every byte against that backup before changing anything.
+    # Preserve tamper flags and all other bytes. No boot or userdata writes.
+    if not args.require_backup or device != "nokia-leo" or args.lun != 0:
+      sys.exit("[!] Unlock preparation requires LEO and a verified EDL backup.")
+    backup_image = os.path.join(os.path.dirname(os.path.abspath(args.require_backup)), "emmc-userarea.img")
+    sector_size = fh.cfg.SECTOR_SIZE_IN_BYTES
+    if sector_size != 512:
+      sys.exit("[!] Unexpected sector size; no unlock writes attempted.")
+    os.makedirs(backup_dir, exist_ok=True)
+    staged = []
+    try:
+      with open(backup_image, "rb") as original:
+        for name in ("devinfo", "config"):
+          part = find_partition(guid_gpt.partentries, name)
+          if not part or part.sectors <= 0 or part.sectors * sector_size > 16 * 1024**2:
+            raise ValueError("Unexpected " + name + " partition")
+          size = part.sectors * sector_size
+          before = os.path.join(backup_dir, name + "-before.img")
+          after = os.path.join(backup_dir, name + "-prepared.img")
+          readback = os.path.join(backup_dir, name + "-readback.img")
+          if any(os.path.exists(p) for p in (before, after, readback)):
+            raise ValueError("Choose an unused unlock preparation folder")
+          if not fh.cmd_read(args.lun, part.sector, part.sectors, before, Display=False):
+            raise ValueError("Failed to read " + name)
+          with open(before, "rb") as handle:
+            data = handle.read()
+          original.seek(part.sector * sector_size)
+          if len(data) != size or data != original.read(size):
+            raise ValueError(name + " differs from the verified EDL backup")
+          patched = bytearray(data)
+          if name == "devinfo":
+            if len(data) < 16 or data[:13] != DEVINFO_MAGIC or data[13] not in (0, 1) or data[14] not in (0, 1):
+              raise ValueError("Unrecognized LEO devinfo layout")
+            patched[DEVINFO_UNLOCKED_OFFSET] = 1
+          else:
+            patched[OEM_UNLOCK_FLAG_OFFSET] |= 1
+          with open(after, "xb") as handle:
+            handle.write(patched)
+          staged.append((name, part, data, bytes(patched), after, readback))
+      print("[+] Both original partitions match the verified full backup.")
+      for name, part, data, patched, after, readback in staged:
+        if data != patched:
+          if not fh.cmd_write(args.lun, part.sector, after, Display=True):
+            raise RuntimeError("Write failed for " + name + "; keep all backups")
+        if not fh.cmd_read(args.lun, part.sector, part.sectors, readback, Display=False):
+          raise RuntimeError("Readback failed for " + name)
+        with open(readback, "rb") as handle:
+          if handle.read() != patched:
+            raise RuntimeError("Readback mismatch for " + name)
+        print("[+] Exact readback verified: " + name)
+    except (OSError, ValueError, RuntimeError) as exc:
+      sys.exit("[!] Unlock preparation stopped: " + str(exc))
+    print("[+] eMMC unlock preparation completed. RPMB and bootloader policy remain unverified.")
+    print("[!] Do not assume that unsigned boot is now allowed. Confirm actual bootloader status.")
+    print("[!] No boot, recovery, aboot, system or userdata image was written.")
+    return 0
 
   if unlock_bootloader:
     print("\n[*] Unlocking eMMC devinfo for unsigned boot images...")
