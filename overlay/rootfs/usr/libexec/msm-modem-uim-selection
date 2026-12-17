@@ -1519,8 +1519,8 @@ case "$cmd" in
     if [ "${BANANARCHY_SKIP_USB_GADGET:-0}" != "1" ]; then
       ensure_usb_network_gadget
     fi
-    if command -v systemd-notify >/dev/null 2>&1; then
-      trap '[ $? -eq 0 ] && systemd-notify --ready' EXIT
+    if [ -n "${NOTIFY_SOCKET:-}" ] && command -v systemd-notify >/dev/null 2>&1; then
+      trap 'rc=$?; if [ "$rc" -eq 0 ]; then systemd-notify --ready || :; fi; exit "$rc"' EXIT
     fi
     case "$(cat /sys/devices/soc0/machine 2>/dev/null || true)" in
       APQ*)
