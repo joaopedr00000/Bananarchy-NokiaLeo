@@ -1,30 +1,27 @@
-# Nokia LEO Installer (experimental)
+# Nokia LEO Installer
 
-This is a Tkinter desktop application for Linux, exclusively for Nokia 6300 4G (LEO). It does not prove the identity of a phone: Qualcomm USB ID 05c6:9008 is shared by many handsets. Confirm the exact model and use only one connected EDL device.
+Experimental desktop installer for Nokia 6300 4G (LEO) only.
 
-## Start on Ubuntu/Debian
+## Windows 10/11 x64 — portable, offline
 
-Extract the flash bundle (do not run inside the ZIP). Install the host dependencies:
+Extract the entire Windows ZIP to a local NTFS directory, then open `Bananarchy-LEO.exe`. Keep all companion folders next to the EXE. Python, Tkinter, PyUSB, libusb, the EDL console helper and the Zadig driver installation tool are included; no separate downloads are needed for backup. The full offline flash edition additionally includes the generated Bananarchy images and SHA256SUMS. The backup-only edition does not contain the OS image.
 
-```sh
-sudo apt-get update
-sudo apt-get install python3 python3-tk python3-usb python3-serial libusb-1.0-0
-```
+1. Connect only the Nokia in Qualcomm EDL mode.
+2. If detection fails, choose **Install included USB driver (WinUSB)**. In Zadig select the USB ID **05C6:9008** only, choose WinUSB and confirm. Windows may require administrator approval. Do not replace unrelated USB drivers or disable driver signature checks.
+3. Detect EDL; the USB ID is generic, so physically confirm the model.
+4. Select a backup destination with sufficient free disk space and choose **Backup OS + data**. It works before any Linux image exists.
+5. For experimental flash, verify the images, reconnect the same already-unlocked device, and explicitly confirm. The app checks the full backup manifest, size, SHA-256 and connected GPT before writing. Userdata is overwritten.
 
-Use an appropriate local USB access rule (root-owned, restricted to your active local session), rather than running an entire GUI as root. For example create /etc/udev/rules.d/70-bananarchy-edl.rules containing:
+## Linux
 
-```
-SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", TAG+="uaccess"
-```
+Install python3, python3-tk, python3-usb, python3-serial and libusb-1.0-0 using your distribution's package manager, and configure local access to USB VID 05c6 PID 9008. Run `python3 installer/leo_installer.py` from the repository or package.
 
-Reload rules with `sudo udevadm control --reload-rules`, then reconnect the phone. If the USB device is still inaccessible, inspect the permissions and kernel driver binding; do not disable unrelated system services globally. Start the app:
+## Full stock system and data backup
 
-```sh
-python3 installer/leo_installer.py
-```
+The app reads the whole eMMC user area, from LBA 0 through the backup GPT header, into `emmc-userarea.img`, plus `backup-manifest.json` (partition layout, size, disk GUID and SHA-256). It does not write eMMC during backup. Incomplete reads are retained with a .partial suffix and are not accepted for flash authorization. The image includes the original system and userdata as raw bytes, not a decrypted or independently tested file export. Keep it private and maintain separate copies of important files.
 
-Select the extracted flash bundle directory if the installer is distributed separately. Verify the SHA-256 manifest, confirm your model and personal-file backup, connect in EDL, back up stock partitions, reconnect the same handset, and explicitly confirm the experimental flash. The app keeps the first stock backup separate from any later flash-time backups. It never automatically modifies OEM unlock flags or wipes the stock system superblock. Userdata WILL be overwritten. It uses the original EDL protocol implementation, checks boot/recovery write verification and rejects oversized partitions before writes. A bootloader already unlocked for unsigned images is required; the GUI cannot confirm that state automatically.
+Separate hardware boot LUNs, RPMB, removable microSD, and any encryption keys stored elsewhere are not included. Restoring a backup has not yet been implemented/tested; having a backup is not a guarantee of unbricking. Do not flash without a known recovery path. Use an already unlocked bootloader; no automatic OEM unlocking or stock system wipe is performed. EDL and real handset operation have not been tested on physical Windows hardware.
 
-This is NOT a complete device recovery backup. Retain the original firmware and private copies of calibration/stock partitions. Do not upload modem or personal backups publicly. Do not flash an unverified build unless you have a tested recovery path and accept the risk of bricking.
+## Provenance
 
-Windows native EDL driver support, GUI/USB interaction and real Nokia hardware have not yet been validated. No Windows executable is claimed.
+Zadig 2.9 and its corresponding libwdi v1.5.1 source are included in the Windows package. The build verifies the pinned binary hash and its Authenticode signature. Windows app binaries are not independently code-signed by this project.
