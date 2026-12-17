@@ -17,9 +17,25 @@ class SerialEDL:
     def __init__(self, port, timeout_ms):
         import serial
         self.timeout_ms = timeout_ms
-        self.port = serial.Serial(port, baudrate=115200, timeout=timeout_ms/1000,
-                                  write_timeout=timeout_ms/1000, xonxoff=False,
-                                  rtscts=False, dsrdtr=False)
+        settings = dict(baudrate=115200, timeout=timeout_ms/1000,
+                        write_timeout=timeout_ms/1000, xonxoff=False,
+                        rtscts=False, dsrdtr=False)
+        # PySerial's Windows open purges RX and TX. QDLoader may already
+        # have queued the one-shot Sahara HELLO during PnP enumeration.
+        # Preserve RX during this open only, following QDL's qud backend.
+        if sys.platform == "win32":
+            from serial import win32
+            purge = win32.PurgeComm
+            def tx_only(handle, flags):
+                return purge(handle, int(flags) & ~(win32.PURGE_RXCLEAR | win32.PURGE_RXABORT))
+            win32.PurgeComm = tx_only
+            try:
+                self.port = serial.Serial(port, **settings)
+            finally:
+                win32.PurgeComm = purge
+            print("[+] QDLoader COM opened without clearing incoming Sahara bytes.")
+        else:
+            self.port = serial.Serial(port, **settings)
         self.connected = True
 
     def write(self, command, pktsize=64, timeout=None):
