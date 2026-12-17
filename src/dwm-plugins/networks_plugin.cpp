@@ -2491,7 +2491,7 @@ int runNetworksApp(int argc, char** argv) {
     setBanner(trFmt(_("Connecting to %s..."), ssid.c_str()));
     render();
     int rc = 0;
-    std::string cmd = "nmcli device wifi connect " + shellQuote(ssid);
+    std::string cmd = "nmcli --wait 45 device wifi connect " + shellQuote(ssid);
     if (!pass.empty()) {
       cmd += " password " + shellQuote(pass);
     }
@@ -2520,7 +2520,7 @@ int runNetworksApp(int argc, char** argv) {
     std::string addCmd = "nmcli connection add type gsm con-name " +
                          shellQuote(cleanApn) + " ifname '*' apn " +
                          shellQuote(cleanApn) +
-                         " ipv4.method auto ipv6.method ignore"
+                         " ipv4.method auto ipv4.may-fail yes ipv6.method auto ipv6.may-fail yes"
                          " connection.autoconnect no";
     if (!trimStr(apnUser).empty()) {
       addCmd += " gsm.username " + shellQuote(trimStr(apnUser));
@@ -2542,7 +2542,7 @@ int runNetworksApp(int argc, char** argv) {
 
     int rc = 0;
     if (addRc == 0) {
-      runCaptureCmd("nmcli --wait 30 connection up " +
+      runCaptureCmd("nmcli --wait 75 connection up " +
                     shellQuote(cleanApn) + " >/dev/null 2>&1", &rc);
     } else {
       rc = addRc;
@@ -2635,7 +2635,7 @@ int runNetworksApp(int argc, char** argv) {
         render();
         int rc = 0;
         if (targetAp.isSaved) {
-          runCaptureCmd("nmcli connection up " + shellQuote(targetAp.ssid) +
+          runCaptureCmd("nmcli --wait 45 connection up " + shellQuote(targetAp.ssid) +
                         " >/dev/null 2>&1", &rc);
         } else {
           runCaptureCmd("nmcli device wifi connect " + shellQuote(targetAp.ssid) +
@@ -2964,13 +2964,13 @@ int runNetworksApp(int argc, char** argv) {
           if (turnOn) {
             runCaptureCmd("nmcli connection modify " +
                           shellQuote(cellInfo.gsmConName) +
-                          " connection.autoconnect no ipv4.method auto ipv6.method ignore >/dev/null 2>&1");
+                          " connection.autoconnect no ipv4.method auto ipv4.may-fail yes ipv6.method auto ipv6.may-fail yes >/dev/null 2>&1");
             runCaptureCmd("doas -n /usr/libexec/msm-modem-uim-selection mobile-data-prep " +
                           shellQuote(cellInfo.apn) + " " + shellQuote(cellInfo.username) +
                           " >/dev/null 2>&1");
           }
           int rc = 0;
-          runCaptureCmd(std::string("nmcli --wait 30 connection ") +
+          runCaptureCmd(std::string("nmcli --wait 75 connection ") +
                         (turnOn ? "up " : "down ") +
                         shellQuote(cellInfo.gsmConName) + " >/dev/null 2>&1", &rc);
           if (turnOn && rc != 0) {
