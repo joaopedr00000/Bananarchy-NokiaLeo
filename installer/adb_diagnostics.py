@@ -9,7 +9,7 @@ import subprocess
 import sys
 import zlib
 
-GPT_BYTES = 16384
+GPT_BYTES = 34 * 512
 PROPS = ("ro.product.model", "ro.product.device", "ro.product.name",
          "ro.product.board", "ro.board.platform", "ro.hardware",
          "ro.build.display.id", "ro.bootloader", "ro.boot.hardware",
@@ -18,7 +18,7 @@ PROPS = ("ro.product.model", "ro.product.device", "ro.product.name",
          "ro.boot.secureboot", "ro.boot.hardware.sku", "ro.product.model.id")
 LOCK_KEYS = ("androidboot.flash.locked", "androidboot.vbmeta.device_state",
              "androidboot.verifiedbootstate", "androidboot.secureboot")
-READ_GPT = "dd if=/dev/block/mmcblk0 bs=512 count=32 2>/dev/null"
+READ_GPT = "dd if=/dev/block/mmcblk0 bs=512 count=34 2>/dev/null"
 
 def gpt_identity(raw):
     if len(raw) != GPT_BYTES or raw[510:512] != b"\x55\xaa" or raw[512:520] != b"EFI PART":
@@ -30,6 +30,13 @@ def gpt_identity(raw):
     header[16:20] = b"\x00" * 4
     if zlib.crc32(header) & 0xffffffff != crc:
         raise ValueError("GPT header checksum mismatch")
+    entries_lba, count, entry_size, entries_crc = struct.unpack_from("<QIII", raw, 584)
+    start = entries_lba * 512
+    length = count * entry_size
+    if entries_lba < 2 or count < 1 or entry_size < 128 or start + length > len(raw):
+        raise ValueError("GPT partition array outside captured sectors")
+    if zlib.crc32(raw[start:start+length]) & 0xffffffff != entries_crc:
+        raise ValueError("GPT partition array checksum mismatch")
     guid = raw[568:584]
     if not any(guid):
         raise ValueError("Missing disk GUID")
@@ -94,10 +101,29 @@ def diagnose(adb, run=subprocess.run):
     report["root"] = root
     if root:
         command = READ_GPT if direct else "su -c '"+READ_GPT+"'"
+        errors = []
         try:
-            report["gpt"] = gpt_identity(call("-s",serial,"exec-out",command,timeout=30))
-        except (RuntimeError, ValueError, subprocess.TimeoutExpired):
-            report["gpt_error"] = "Could not validate read-only GPT via ADB"
+            raw = call("-s",serial,"exec-out",command,timeout=30)
+            report["gpt"] = gpt_identity(raw)
+        except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            errors.append("exec-out: "+str(exc))
+        if report["gpt"] is None:
+            # Legacy KaiOS adbd may lack exec-out or alter binary data through
+            # its shell transport. Encode on-device before crossing ADB.
+            for encoder in ("base64", "od -An -v -tx1"):
+                try:
+                    encoded = shell(command+" | "+encoder)
+                    if encoder == "base64":
+                        import base64
+                        raw = base64.b64decode("".join(encoded.split()),validate=True)
+                    else:
+                        raw = bytes.fromhex(encoded)
+                    report["gpt"] = gpt_identity(raw)
+                    break
+                except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+                    errors.append(encoder+": "+str(exc))
+        if report["gpt"] is None:
+            report["gpt_error"] = "; ".join(errors)[:800]
     return report
 
 def ready_for_flash(report):
