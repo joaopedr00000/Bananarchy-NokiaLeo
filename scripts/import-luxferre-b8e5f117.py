@@ -35,7 +35,7 @@ def main():
         for path, payload in pending:
             dst = ROOT / path
             dst.parent.mkdir(parents=True, exist_ok=True)
-            if path.endswith("/msm-modem-uim-selection"):
+            if path == "overlay/rootfs/usr/libexec/msm-modem-uim-selection":
                 # systemd-notify exists on CI hosts even outside a systemd unit.
                 # Never let its optional notification override the real boot result.
                 old = b'if command -v systemd-notify >/dev/null 2>&1; then'
