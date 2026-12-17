@@ -1,0 +1,49 @@
+name: Linux graphical installer
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'installer/**'
+      - 'flash-edl.py'
+      - '.github/workflows/installer.yml'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GUI and USB dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk python3-usb python3-serial libusb-1.0-0 xvfb xauth zip
+          echo "PYTHONPATH=/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
+      - name: Offline tests
+        run: |
+          python3 -m py_compile flash-edl.py installer/leo_installer.py
+          python3 scripts/test-edl-firehose-read.py
+          python3 -m unittest discover -s installer -v
+          xvfb-run -a python3 - <<'PY'
+          import sys
+          sys.path.insert(0,'installer')
+          from leo_installer import Installer,tk
+          root=tk.Tk()
+          gui=Installer(root)
+          root.update()
+          assert str(gui.flash_btn['state'])=='disabled'
+          root.destroy()
+          PY
+      - name: Package Linux GUI
+        run: |
+          mkdir -p dist/Bananarchy-LEO-Installer
+          cp -a installer vendor flash-edl.py flash-edl.sh dist/Bananarchy-LEO-Installer/
+          mkdir -p dist/Bananarchy-LEO-Installer/scripts
+          cp scripts/bootstrap-flash-deps.sh dist/Bananarchy-LEO-Installer/scripts/
+          find dist -name __pycache__ -type d -prune -exec rm -rf '{}' +
+          cd dist
+          zip -q -r Bananarchy-LEO-Installer-Linux.zip Bananarchy-LEO-Installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bananarchy-LEO-Installer-Linux
+          path: dist/Bananarchy-LEO-Installer-Linux.zip
+          if-no-files-found: error
