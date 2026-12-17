@@ -4,13 +4,15 @@ Experimental desktop installer for Nokia 6300 4G (LEO) only.
 
 ## Windows 10/11 x64 — portable, offline
 
-Extract the entire Windows ZIP to a local NTFS directory, then open `Bananarchy-LEO.exe`. Keep all companion folders next to the EXE. Python, Tkinter, PyUSB, libusb, the EDL console helper and the Zadig driver installation tool are included; no separate downloads are needed for backup. The full offline flash edition additionally includes the generated Bananarchy images and SHA256SUMS. The backup-only edition does not contain the OS image.
+Extract the entire Windows ZIP to a local NTFS directory, then open `Bananarchy-LEO.exe`. Keep all companion folders next to the EXE. Python, Tkinter, PyUSB, libusb, ADB Platform-Tools 35.0.2, the EDL console helper and the Zadig driver installation tool are included; no separate downloads are needed for backup. The full offline flash edition additionally includes the generated Bananarchy images and SHA256SUMS. The backup-only edition does not contain the OS image.
 
-1. Connect only the Nokia in Qualcomm EDL mode.
-2. If detection fails, choose **Install included USB driver (WinUSB)**. In Zadig select the USB ID **05C6:9008** only, choose WinUSB and confirm. Windows may require administrator approval. Do not replace unrelated USB drivers or disable driver signature checks.
-3. Detect EDL; the USB ID is generic, so physically confirm the model.
-4. Select a backup destination with sufficient free disk space and choose **Backup OS + data**. It works before any Linux image exists.
-5. For experimental flash, verify the images, reconnect the same already-unlocked device, and explicitly confirm. The app checks the full backup manifest, size, SHA-256 and connected GPT before writing. Userdata is overwritten.
+1. Boot KaiOS normally and enable ADB/DevTools. Connect only the Nokia, approve the ADB prompt if shown, then select **ADB diagnosis**. It reads an allowlist of model/build properties, root identity, reported bootloader flags and the primary GPT bytes. It does not remount, reboot, unlock, or write phone storage. The report is saved locally in the selected backup folder. No IMEI or ADB serial is deliberately included.
+2. If diagnostics report unknown or locked bootloader, unknown/unsupported model, or missing root/GPT, flash remains disabled. Root alone is not proof of unlocking. The app does not attempt to circumvent the lock.
+3. After diagnostics, manually enter Qualcomm EDL mode on the same phone.
+4. If EDL detection fails, choose **Install included USB driver (WinUSB)**. In Zadig select the USB ID **05C6:9008** only, choose WinUSB and confirm. Windows may require administrator approval. Do not replace unrelated USB drivers or disable driver signature checks.
+5. Detect EDL; the USB ID is generic, so physically confirm the model.
+6. Select a backup destination with sufficient free disk space and choose **Backup OS + data**. It works before any Linux image exists.
+7. For experimental flash, verify the images, reconnect the same already-unlocked device, and explicitly confirm. The app checks the ADB GPT hash against the EDL backup, then verifies the full backup manifest, size, SHA-256 and connected GPT before writing. GPT matching is a consistency check, not guaranteed unique hardware identity. Userdata is overwritten.
 
 ## Linux
 
@@ -24,4 +26,4 @@ Separate hardware boot LUNs, RPMB, removable microSD, and any encryption keys st
 
 ## Provenance
 
-Zadig 2.9 and its corresponding libwdi v1.5.1 source are included in the Windows package. The build verifies the pinned binary hash and its Authenticode signature. Windows app binaries are not independently code-signed by this project.
+Zadig 2.9 and its corresponding libwdi v1.5.1 source are included in the Windows package. The build verifies the pinned binary hash and its Authenticode signature. The ADB tools archive is pinned by SHA-256 against the Microsoft WinGet manifest, with its notices retained. Review upstream SDK redistribution terms before publishing a public release. Windows may require a compatible ADB interface driver in addition to the EDL driver; the app does not silently replace drivers. Windows app binaries are not independently code-signed by this project.
