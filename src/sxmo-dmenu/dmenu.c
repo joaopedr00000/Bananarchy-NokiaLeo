@@ -826,6 +826,7 @@ drawhighlights(struct item *item, int x, int y, int maxw)
   }
 }
 
+static long long dmenu_now_ms(void);
 static char marquee_label[1024];
 static struct item *marquee_item;
 static long long marquee_start, marquee_last_draw;
