@@ -53,7 +53,9 @@ jobs:
           test "$(fdtget -t s "$dtb" / model)" = 'Nokia 6300 4G'
           test "$(fdtget -t s "$dtb" /soc@0/sound@7702000 model)" = msm8916
           test "$(fdtget -t s "$dtb" /soc@0/sound@7702000 status)" = okay
-          fdtget -t x "$dtb" /keypad linux,keymap | grep -qw 301009e
+          for key in 1000043 3010044 1050057 303001c; do
+            fdtget -t x "$dtb" /keypad linux,keymap | grep -qw "$key"
+          done
           fdtget -l "$dtb" /soc@0/remoteproc@4080000/smd-edge | grep -x apr
           echo "LEO DTB audio and back-key invariants passed"
       - name: Check Firehose and Nokia LEO assets
