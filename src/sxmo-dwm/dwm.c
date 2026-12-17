@@ -2430,7 +2430,7 @@ flush_pending_softkey(void)
 	XFlush(dpy);
 	if (dwm_now_ms() < read_softkey_suppress())
 		return;
-	/* LEO: left physical softkey opens Settings; right is Back.
+	/* LEO: left selection key opens the main menu; dedicated F9 opens Settings.
 	 * Preserve the existing simultaneous-softkey launcher chord. */
 	if (pending == SOFTKEY_LEFT) {
 		if (is_plugin_loaded("dmenu")) {
@@ -2864,6 +2864,7 @@ leo_task_monitor(void)
 static int
 leo_focus_is_menu(void)
 {
+	if (access("/tmp/dwm_plugin_dmenu.active", F_OK) == 0 && is_plugin_daemon_alive("dmenu")) return 1;
 	Window w;
 	int revert;
 	XClassHint hint = { NULL, NULL };
