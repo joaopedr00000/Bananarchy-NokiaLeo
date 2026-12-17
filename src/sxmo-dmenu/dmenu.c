@@ -1508,17 +1508,7 @@ handle_builtin_toggle(const char *toggle_name)
   } else if (strcmp(toggle_name, "leo_vol_up") == 0 || strcmp(toggle_name, "leo_vol_down") == 0) {
     (void)system(strcmp(toggle_name, "leo_vol_up") == 0 ? "sxmo_audio.sh vol up 5" : "sxmo_audio.sh vol down 5");
   } else if (strcmp(toggle_name, "flashlight") == 0) {
-    char buf[32] = "";
-    const char *path = "/sys/class/leds/white:torch/brightness";
-    if (access(path, R_OK) != 0)
-      path = "/sys/class/leds/white:flash/brightness";
-    if (read_first_line(path, buf, sizeof(buf))) {
-      int cur = atoi(buf);
-      if (!write_str_file(path, cur > 0 ? "0\n" : "255\n"))
-        spawn_detached_sh("sxmo_flashtoggle.sh");
-    } else {
-      spawn_detached_sh("sxmo_flashtoggle.sh");
-    }
+    (void)system("sh /usr/bin/leo-torch-toggle.sh");
   } else if (strcmp(toggle_name, "bright_up") == 0 || strcmp(toggle_name, "bright_down") == 0) {
     char cur_s[32] = "", max_s[32] = "";
     const char *bpath = "/sys/class/backlight/backlight/brightness";
@@ -3200,8 +3190,8 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
     add_menu_item(label, "@toggle:bright_up", 1);
     LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
-    LEO_MENU(ICON_MUS, neoui_tr("Volume +5%"), "@toggle:leo_vol_up", 1);
-    LEO_MENU(ICON_MUS, neoui_tr("Volume -5%"), "@toggle:leo_vol_down", 1);
+    LEO_MENU(ICON_MUS, "Volume +5%", "@toggle:leo_vol_up", 1);
+    LEO_MENU(ICON_MUS, "Volume -5%", "@toggle:leo_vol_down", 1);
     int wifi = system("LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled") == 0;
     snprintf(label, sizeof(label), "%s Wi-Fi %s", ICON_NET, wifi ? ICON_TON : ICON_TOF);
     add_menu_item(label, "@toggle:leo_wifi", 1);
@@ -3313,7 +3303,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
   } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
     reset_session_defaults(1, neoui_tr("System"));
     LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "sxmo_terminal.sh htop", 0);
-    LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; printf \\n; read -r _'", 0);
+    LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; read -r _'", 0);
     LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
     if (!duress) {
       LEO_MENU(ICON_SHD, neoui_tr("Blackbox"), "@plugin:blackbox", 0);
