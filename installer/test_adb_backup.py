@@ -39,9 +39,9 @@ class BackupTests(unittest.TestCase):
         raw=bytearray(1048576)
         raw[:13]=b"ANDROID-BOOT!"
         self.assertEqual(devinfo_flags(raw)["is_unlocked"],0)
-        raw[16]=1
+        raw[13]=1
         self.assertEqual(devinfo_flags(raw)["is_unlocked"],1)
-        raw[16]=2
+        raw[13]=2
         with self.assertRaises(ValueError): devinfo_flags(raw)
 
     def test_valid_and_extract(self):
