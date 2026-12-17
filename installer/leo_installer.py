@@ -174,7 +174,7 @@ class Installer:
         devices=list(usb.core.find(find_all=True,idVendor=0x05c6,idProduct=0x9008))
         if len(devices)!=1:
             raise RuntimeError("Connect exactly one Qualcomm EDL device in 9008 mode.")
-        cmd=[sys.executable,"-u",str(root/"flash-edl.py"),"nokia-leo","--pid","0x9008","--timeout","30","--backup-dir",str(backup),*flags]
+        cmd=[sys.executable,"-u",str(ROOT/"flash-edl.py"),"nokia-leo","--pid","0x9008","--timeout","30","--backup-dir",str(backup),"--image",str(root/FILES[0]),"--boot-image",str(root/FILES[1]),"--bootloader",str(root/FILES[2]),"--loader",str(root/FILES[3]),*flags]
         self.events.put(("log","Executing: "+" ".join(cmd)))
         with subprocess.Popen(cmd,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",stdin=subprocess.DEVNULL) as proc:
             for line in proc.stdout:
