@@ -63,9 +63,10 @@ def classify(props, cmdline):
 
 def devinfo_flags(raw):
     # Qualcomm LK reference layout observed on LEO. Not fuse-state proof.
-    if len(raw) < 24 or raw[:13] != b"ANDROID-BOOT!" or raw[13:16] != b"\x00"*3:
+    if len(raw) < 16 or raw[:13] != b"ANDROID-BOOT!":
         raise ValueError("Unrecognized devinfo layout")
-    unlocked, tampered = struct.unpack_from("<II", raw, 16)
+    # Use the byte offsets used by upstream Bananarchy, not aligned words.
+    unlocked, tampered = raw[13], raw[14]
     if unlocked not in (0,1) or tampered not in (0,1):
         raise ValueError("Unrecognized devinfo flags")
     return {"is_unlocked":unlocked,"is_tampered":tampered,
@@ -103,6 +104,7 @@ def diagnose(adb, run=subprocess.run):
             cmdline[key] = value[:100]
     model, lock = classify(props,cmdline)
     report = {"model":model,"bootloader":lock,"properties":props,
+              "adb_serial_sha256":hashlib.sha256(serial.encode()).hexdigest(),
               "boot_flags":cmdline,"root":False,"gpt":None}
     if model != "leo":
         return report
@@ -162,9 +164,11 @@ def ready_for_flash(report):
     return bool(report and report.get("model")=="leo" and report.get("root")
                 and report.get("bootloader")=="unlocked_reported" and report.get("gpt"))
 
-def verify_backup_identity(report, backup):
-    if not ready_for_flash(report):
-        raise ValueError("ADB model, root, GPT or unlock status not confirmed; flash blocked")
+def verify_backup_identity(report, backup, require_unlocked=True):
+    if not report or report.get("model")!="leo" or not report.get("root") or not report.get("gpt"):
+        raise ValueError("ADB model, root or GPT not confirmed")
+    if require_unlocked and not ready_for_flash(report):
+        raise ValueError("Unlock status not confirmed; flash blocked")
     backup = Path(backup)
     with (backup/"emmc-userarea.img").open("rb") as f:
         actual = gpt_identity(f.read(GPT_BYTES))
