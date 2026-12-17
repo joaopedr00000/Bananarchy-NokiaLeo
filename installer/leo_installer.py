@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from adb_diagnostics import diagnose, locate_adb, ready_for_flash, verify_backup_identity, reboot_to_edl
 from adb_backup import backup_adb
+from progress import decode_progress, format_progress
 from fastboot_diagnostics import inspect_fastboot
 
 FILES = (
@@ -135,6 +136,12 @@ class Installer:
         self.status.pack(anchor="w", pady=(2,6))
         self.flash_status = ttk.Label(frame, text="", wraplength=870)
         self.flash_status.pack(anchor="w", pady=(0,6))
+        self.progress_phase = "Idle"
+        self.progress_label = ttk.Label(frame, text="Idle", wraplength=870)
+        self.progress_label.pack(anchor="w", pady=(3,2))
+        self.progress_bar = ttk.Progressbar(frame, mode="determinate", maximum=100)
+        self.progress_bar.pack(fill="x", pady=(0,8))
+        self.progress_spinning = False
         self.log = tk.Text(frame, wrap="word", height=15, state="disabled", font=("TkFixedFont",10))
         scroll = ttk.Scrollbar(frame, orient="vertical", command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
@@ -190,10 +197,26 @@ class Installer:
         self.log.see("end")
         self.log.configure(state="disabled")
 
+    def set_phase(self, phase):
+        self.progress_phase=phase
+        self.progress_label.configure(text=phase)
+        if not self.progress_spinning:
+            self.progress_bar.configure(mode="indeterminate",value=0)
+            self.progress_bar.start(15)
+            self.progress_spinning=True
+
+    def set_progress(self, done, total):
+        if self.progress_spinning:
+            self.progress_bar.stop()
+            self.progress_spinning=False
+        self.progress_bar.configure(mode="determinate",value=100*done/total)
+        self.progress_label.configure(text=self.progress_phase+"  •  "+format_progress(done,total))
+
     def run(self, action, task):
         if self.busy: return
         self.busy=True
         self.status.configure(text=action+"…")
+        self.set_phase(action)
         self.refresh()
         def work():
             try:
@@ -210,10 +233,21 @@ class Installer:
             if event[0]=="log":
                 self.append(event[1])
                 continue
+            if event[0]=="stage":
+                self.set_phase(event[1])
+                continue
+            if event[0]=="progress":
+                self.set_progress(event[1],event[2])
+                continue
             self.busy=False
+            if self.progress_spinning:
+                self.progress_bar.stop()
+                self.progress_spinning=False
+                self.progress_bar.configure(mode="determinate",value=0)
             _, action, value=event
             if event[0]=="error":
                 self.status.configure(text=action+" failed.")
+                self.progress_label.configure(text="Failed: "+self.progress_phase)
                 self.append("ERROR: "+value)
                 messagebox.showerror("Operation failed",value)
             else:
@@ -221,6 +255,8 @@ class Installer:
                 if action=="Verify bundle": self.verified=value
                 if action=="Stock backup": self.backup=value
                 self.status.configure(text=action+" completed.")
+                self.progress_bar.configure(mode="determinate",value=100)
+                self.progress_label.configure(text=action+" completed")
                 self.append(action+" completed.")
             self.refresh()
         self.window.after(80,self.poll)
@@ -317,8 +353,14 @@ class Installer:
             cmd+=["--image",str(root/FILES[0]),"--boot-image",str(root/FILES[1]),"--bootloader",str(root/FILES[2]),"--loader",str(root/FILES[3])]
         cmd+=flags
         self.events.put(("log","Executing: "+" ".join(cmd)))
-        with subprocess.Popen(cmd,cwd=ROOT,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",stdin=subprocess.DEVNULL) as proc:
+        env={**os.environ,"LEO_GUI_PROGRESS":"1","PYTHONUNBUFFERED":"1"}
+        with subprocess.Popen(cmd,cwd=ROOT,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",stdin=subprocess.DEVNULL) as proc:
             for line in proc.stdout:
+                event=decode_progress(line)
+                if event:
+                    self.events.put(event)
+                    if line.startswith("LEO_"):
+                        continue
                 self.events.put(("log",line))
             if proc.wait()!=0: raise RuntimeError("EDL tool returned an error; inspect log and keep backups.")
 
