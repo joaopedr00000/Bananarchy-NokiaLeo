@@ -204,7 +204,10 @@ if [ "$(read_value "$LID_PROFILE")" != "flip" ]; then
     [ -w "$GPU_GOV_PATH" ] && set_if_changed "$GPU_GOV_PATH" "powersave"
     [ -w "$WIFI_OFFLOAD_PATH" ] && set_if_changed "$WIFI_OFFLOAD_PATH" "Y"
     sync_bms_screen_off "Y"
+    # A stale udev blank event must not override a newer wake request.
+    [ "$(read_value "$BR_PATH")" = "0" ] || exit 0
     force_dpms "Off"
+    [ "$(read_value "$BR_PATH")" = "0" ] || { force_dpms "On"; sync_spm_screen_off "N"; exit 0; }
     sync_spm_screen_off "Y"
     sync_standby_policy "screenoff"
   else
