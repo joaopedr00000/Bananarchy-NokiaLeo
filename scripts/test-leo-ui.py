@@ -19,3 +19,36 @@ assert "htop" in (root/"scripts/rootfs-packages.txt").read_text().splitlines()
 for name in ["leo-torch-toggle.sh","leo-manual-time.sh","bananarchy-time-sync.sh"]:
     subprocess.run(["sh","-n",str(root/"overlay/rootfs/usr/bin"/name)],check=True)
 print("[ok] LEO quick settings, gesture, grouped menus, monitor and offline clock wiring")
+
+# Exercise the actual governor logic against a disposable sysfs/config fixture.
+# No real sysfs or package manager writes are made by these tests.
+import tempfile
+for name in ["leo-cpu-governor.sh","leo-cpu-governor-menu.sh","leo-app-install.sh","leo-app-store.sh"]:
+    subprocess.run(["sh","-n",str(root/"overlay/rootfs/usr/bin"/name)],check=True)
+subprocess.run(["sh","-n",str(root/"overlay/rootfs/etc/local.d/11-leo-cpu-governor.start")],check=True)
+assert "leo-cpu-governor-menu.sh" in menu and "leo-app-store.sh" in menu
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td)
+    cpu=t/"cpufreq"
+    cfg=t/"etc/bananarchy"
+    cfg.mkdir(parents=True)
+    for name,governors in [("policy0","schedutil performance powersave\n"),("policy4","schedutil performance\n")]:
+        pol=cpu/name
+        pol.mkdir(parents=True)
+        (pol/"scaling_available_governors").write_text(governors)
+        (pol/"scaling_governor").write_text("schedutil\n")
+    source=(root/"overlay/rootfs/usr/bin/leo-cpu-governor.sh").read_text()
+    script=t/"ctl.sh"
+    script.write_text(source.replace("/etc/bananarchy",str(cfg)).replace("/sys/devices/system/cpu/cpufreq",str(cpu)).replace("$(id -u)","0"))
+    def ctl(*args,check=True):
+        return subprocess.run(["sh",str(script),*args],capture_output=True,text=True,check=check)
+    assert set(ctl("list").stdout.split()) == {"auto","schedutil","performance"}
+    assert ctl("set","powersave",check=False).returncode != 0
+    assert not (cfg/"cpu-governor").exists()
+    ctl("set","performance")
+    assert ctl("get").stdout.strip()=="performance"
+    assert all((p/"scaling_governor").read_text().strip()=="performance" for p in cpu.glob("policy*"))
+    ctl("set","auto")
+    assert ctl("get").stdout.strip()=="auto"
+    assert all((p/"scaling_governor").read_text().strip()=="schedutil" for p in cpu.glob("policy*"))
+print("[ok] LEO governor fixture and store wiring")
