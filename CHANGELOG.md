@@ -1,6 +1,6 @@
 # Bananarchy Linux changelog
 
-This file tracks public release builds of **Bananarchy Linux**.
+This file preserves the upstream **Bananarchy Linux** public release history and separately records experimental Nokia LEO builds.
 
 Release versions follow the `<year-letter><MM><DD>` format (where `2026` is `a`, followed by the two-digit month and day).
 
@@ -9,6 +9,51 @@ Release versions follow the `<year-letter><MM><DD>` format (where `2026` is `a`,
 - **Nokia 2720 Flip (`nokia-beatles`)** — `bananarchy-nokia-beatles-a1205-airtrain.zip`
 - **Nokia 800 Tough (`nokia-coconut`)** — `bananarchy-nokia-coconut-a1205-airtrain.zip`
 - **Nokia 8000 4G (`nokia-sparkler`)** — `bananarchy-nokia-sparkler-a1205-airtrain.zip`
+
+---
+
+## Nokia 6300 4G (LEO) — build experimental 26 (2026-12-18)
+
+Compilação de desenvolvimento exclusiva do LEO. Incorpora as mudanças posteriores à Hardware Fix 04, incluindo o commit `8ebae2fc` de rede, tela, interface e J2ME e o commit `72a3650` de tradução. Esta entrada registra a build experimental, preservando abaixo o histórico de releases do projeto original.
+
+### Adicionado
+
+- Grade principal 3 × 4, ícone de grade junto ao Menu, atalhos configuráveis na tela inicial e navegação contextual.
+- Painel rápido com seis atalhos, ajustes de brilho/volume com porcentagem, indicação de mute e níveis de volume. Controles de música por pausa, reprodução, faixa anterior/próxima e encerramento.
+- Ver senha com checkbox nos campos de Wi-Fi e APN, mantendo máscara de senha por padrão.
+- Monitor de tarefas em linguagem simples, acionado por Configurações → Sistema ou toque longo (2 s) nas três listras, com RAM, quatro núcleos de CPU, swap/zram, temperatura condicional, atualização, fechamento individual, Fechar tudo e encerramento forçado individual. Htop permanece acessível.
+- Limite de economia automática configurável (5–30%, padrão 15%) e notificação de carga completa a 100%. Seleção de governors da CPU e menu para salvar debounce de 45, 55, 80, 120 ou 160 ms, anunciado para reinicialização.
+- Acesso ao microSD no gerenciador de arquivos e automontagem no boot.
+- Loja por categorias Internet, Arquivos e Organizador, ação Atualizar, instalação de pacote nativo via repositórios assinados e catálogo de seis ferramentas de terminal.
+- Jogos → Jogos J2ME com navegador em grade, importação de JAR/JAD para `~/Games` e acesso ao SD. FreeJ2ME como motor alternativo na tecla 3, com Java 8, revisão fixa, fontes e licença.
+- Suporte experimental aos sensores VGA GC030A/BF20A1 do LEO no driver de câmera.
+
+### Corrigido e alterado
+
+- Wi-Fi — recuperação de DHCP, reconexão, detecção de rota e DNS, atualização do resolvedor e mensagens de diagnóstico.
+- Dados móveis — descoberta do APN pelo operador de origem do SIM, tratamento de autenticação e verificação de rota de dados na ativação.
+- Relógio — retentativas de sincronização via rede e servidores NTP alternativos durante o boot, com ajuste manual offline e opção GPS mantidos.
+- Tela — revisão do despertar, bloqueio imediato após apagar por inatividade e timeout padrão de 15 s. Redução de brilho aos 10 s em uso comum. Jogos reconhecidos passam a reduzir aos 15 s e apagar aos 5 min. Fotos/câmera reconhecidas usam 1 min. Vídeos mpv em primeiro plano não apagam por inatividade. A tela bloqueada usa 10 s.
+- Botões — Back direcionado a Backspace nos campos nativos de edição, retorno pelo botão superior direito e confirmação de rascunho SMS. Botão vermelho prioriza chamadas e saída de menus/apps. Power com toque curto de bloqueio/despertar e toque longo para energia.
+- Interface — três regiões delimitadas para legendas inferiores, truncamento/rolagem de textos, eliminação de algumas duplicidades visuais e remoção de atalhos de categorias repetidos em Mais.
+- Câmera — sondagem experimental VGA, tratamento de imagem RAW10/RGB24, rotação e adaptação do formato de captura. O driver preserva o formato de compatibilidade 800 × 600 sem alterar a resolução física VGA.
+- J2ME — reconhecimento de JAD em maiúsculas junto ao JAR e correções LCDUI/GameCanvas, com dimensões declaradas pelo MIDlet e saída redimensionada para 240 × 320. Adaptação da navegação e teclas no FreeJ2ME.
+- Tela cheia — prioridade de empilhamento das janelas fullscreen, restauração das dimensões na saída e tratamento do FreeJ2ME.
+- Segurança — Webarchy passa a rejeitar erros de certificado TLS. O transporte nativo OpenSSL verifica certificado e identidade do servidor, mantendo TLS 1.2 mínimo. ReMEdy também verifica certificados HTTPS, restringe redirecionamentos e limita downloads de arquivos a 32 MiB.
+- Compilação — correções de empacotamento, permissões de rootfs e links de dependências. Controle de notificações com limite de comprimento de caminho. Compilação de Java/emuladores e inclusão dos testes de rede e câmera.
+- Traduções — corrigida a regressão do gettext que causou a falha da build 25. Oito catálogos ficaram com 2.554 chaves, com `15 s` e `Show password` localizadas. Catálogos regenerados/compilados antes do rebuild ARMv7, erros de chaves ausentes/excedentes detalhados e catálogo PT-BR novamente gerado.
+
+### Validação automatizada
+
+- [LEO source checks 175](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149603), sucesso.
+- [Build Nokia LEO images 26](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664), sucesso. Device Tree, Firehose, simulação de APN/DHCP/DNS/rotas, conversão VGA RAW10, compilação ARMv7/Java, suíte completa do host, imagens rootfs/boot, verificações de partições e hashes e instalador Windows offline aprovados.
+- [Pacote Windows Offline](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664/artifacts/17197262588) e [pacote de flash experimental](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664/artifacts/17197791354) associados ao commit da build. Os artefatos têm retenção limitada.
+
+### Pendências e próximos testes
+
+A build 26 ainda não foi validada fisicamente. Em especial, Wi-Fi/4G, relógio, áudio frontal, câmera, despertar, cartão SD e J2ME.
+
+O [roteiro de testes físicos](TESTES-LEO.md) detalha as verificações e limitações. A revisão do código também identificou que prioridade visual da softkey esquerda, duplicações de apps individuais em Mais, configuração/integração universal de senha, rádio, brilho mínimo em jogos, aplicação do debounce no boot, vídeo WebKit e encerramento de apps nativos ainda precisam de teste ou ajustes. Doom e jogos extras na loja não fazem parte do catálogo confirmado.
 
 ---
 

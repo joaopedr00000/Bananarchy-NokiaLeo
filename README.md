@@ -1,74 +1,116 @@
 # Bananarchy-NokiaLeo
 
-Port experimental do [Bananarchy Linux de Luxferre](https://code.luxferre.top/luxferre/bananarchy) dedicado ao Nokia 6300 4G (LEO).
+Port experimental do [Bananarchy Linux de Luxferre](https://code.luxferre.top/luxferre/bananarchy) dedicado ao Nokia 6300 4G (LEO). O projeto oferece um ambiente Linux nativo para teclado físico, com interface adaptada à tela de 240 × 320.
 
-**Estado em 17/12/2026 — Hardware Fix 04:** compilação Linux e pacote Windows offline aprovados no GitHub Actions. Uma versão anterior iniciou no Nokia físico após instalação EDL + Fastboot; o SIM foi reconhecido. A Hardware Fix 04 ainda precisa de validação física. Não é uma release estável.
+**Estado em 18/12/2026 — build experimental 26.** A compilação Linux, a suíte de regressão e o instalador Windows offline passaram no GitHub Actions. Uma versão anterior iniciou no Nokia físico e houve relatos de SIM reconhecido, áudio pelo alto-falante e leitura do microSD. Wi-Fi, 4G, câmera, áudio frontal e demais alterações da build 26 ainda precisam de validação no aparelho.
 
 ## Downloads
 
 | Pacote | Download |
 | --- | --- |
-| Windows 10/11 x64 — instalador portátil com imagens, aproximadamente 520 MB | [Hardware Fix 04](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50172505718/artifacts/17170129580) |
-| Imagens Linux e ferramentas de flash, aproximadamente 502 MB | [Flash experimental](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50172505718/artifacts/17172431069) |
-| Logs de compilação | [Diagnósticos](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50172505718/artifacts/17172485848) |
+| Windows 10/11 x64 — instalador portátil com imagens, aproximadamente 569 MB | [Build 26 — Windows offline](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664/artifacts/17197262588) |
+| Imagens Linux e ferramentas de flash, aproximadamente 552 MB | [Build 26 — Flash experimental](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664/artifacts/17197791354) |
+| Logs de compilação | [Diagnósticos](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664/artifacts/17197107357) |
 
-Build: [50172505718](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50172505718), commit `d07ec9f0b6fceb917bc2ce1b41cae476fce0a0c3`. Os artefatos do Actions exigem login e têm prazo de retenção. As imagens anteriores não contêm as correções desta build. Não há release oficial estável.
+[GitHub Actions — build 26](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149664) · [Verificações do código-fonte](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/actions/runs/50230149603) · [Commit da compilação](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/commit/72a3650e619530078eea3e327a796324d25a3b6a)
+
+Os artefatos do Actions exigem login e têm prazo de retenção. Esta é uma compilação experimental, sem release oficial estável. Consulte o [changelog](CHANGELOG.md) e o [roteiro de testes no Nokia](TESTES-LEO.md).
 
 ## Aparelho suportado
 
 - Nokia 6300 4G (`nokia-leo`), Qualcomm MSM8909, Cortex-A7 ARMv7, quatro núcleos, 512 MB de RAM.
 - Tela GC9305 de 240 × 320 e teclado físico T9.
+- Câmera VGA de 0,3 MP (640 × 480). O driver também expõe um formato de compatibilidade RGB24 de 800 × 600, sem aumentar a resolução óptica do sensor.
 - Linux 6.12 / Alpine armv7 / Sxmo derivado do postmarketOS.
-- Device Tree: `qcom-msm8909-nokia-leo.dtb`.
-- Firmware do painel: `nokia,leo-gc9305-hlt-24-panel.bin`.
-- Firehose: `8k.mbn` (compartilhado com Sparkler; não identifica o modelo por si só).
+- Device Tree `qcom-msm8909-nokia-leo.dtb`.
+- Firmware do painel `nokia,leo-gc9305-hlt-24-panel.bin`.
+- Firehose `8k.mbn` (compartilhado com Sparkler e insuficiente para identificar o modelo).
 
-## Hardware Fix 04 — interface e controles
+## Melhorias da build 26
 
-A interface mantém o DWM, os menus e os plugins nativos do Bananarchy. O menu principal foi agrupado em Telefone, Mensagens, Contatos, Internet, Multimídia, Arquivos, Organizador, Aplicativos, Jogos e Configurações. O menu Todos os recursos preserva o acesso às opções antigas.
+As mudanças abaixo estão presentes no código compilado. O [roteiro de testes](TESTES-LEO.md) diferencia os resultados esperados das limitações ainda abertas.
 
-| Tecla | Ação implementada na HF04 (pendente de teste físico) |
+### Interface e navegação
+
+- Grade principal 3 × 4, com Telefone, SMS, Contatos, Internet, Mídia, Arquivos, Agenda, Apps, Loja, Jogos, Configurações e Mais.
+- Remoção de atalhos de categorias repetidos em Mais. Alguns aplicativos individuais (por exemplo, Câmera e Música) ainda aparecem ali e nas respectivas categorias.
+- Atalhos esquerdo, central e direito da tela inicial configuráveis. O padrão é Avisos, Menu e Web.
+- Ícone de grade ao lado da legenda Menu, textos longos com rolagem nos menus e divisão da barra inferior em três áreas para reduzir sobreposição.
+- Supressão de legendas duplicadas em controles nativos. A implementação atual ainda mantém a legenda central quando coincide com a esquerda. A prioridade visual à esquerda continua pendente.
+- Histórico de navegação dos menus e retorno contextual de aplicativos. Testar aberturas diretas e por submenus.
+
+| Tecla | Comportamento implementado ou esperado no LEO |
 | --- | --- |
-| OK / centro | Abrir menu principal na tela inicial ou selecionar |
-| Seta para cima, toque curto na tela inicial | Abrir Atalhos rápidos ao soltar |
-| Seta para cima, segurar 2 segundos na tela inicial | Alternar lanterna uma única vez, se o LED estiver disponível no kernel |
-| Três listras / tecla de configurações | Abrir configurações |
-| Voltar | Retornar/cancelar nos menus; aplicativos externos podem ter comportamento próprio |
-| Vermelho | Fechar aplicativo em primeiro plano ou encerrar chamada |
-| Power | Despertar a tela, preservando o bloqueio |
+| OK / centro | Abre o menu na tela inicial (configurável) ou seleciona. |
+| Seta para cima na tela inicial | Toque curto abre os atalhos rápidos ao soltar. Segurar 2 s alterna a lanterna, se houver LED disponível. |
+| Três listras | Toque curto abre configurações. Segurar 2 s abre o monitor de tarefas. |
+| Back físico | Apaga um caractere em editores com foco de digitação. Fora da edição, trata retorno ou segundo plano conforme o aplicativo. |
+| Superior direito (um risco) | Voltar/cancelar. No editor de SMS, aciona a confirmação de saída quando houve mudanças. |
+| Vermelho | Prioriza encerrar chamada, fecha menus e solicita saída de aplicativos para retornar à tela inicial. Confirmar encerramento real dos apps nativos e o comportamento com rascunhos. |
+| Power | Toque curto bloqueia/apaga ou desperta. Segurar 2 s com a tela ativa abre o menu de energia. |
 
-Debounce específico do LEO: **120 ms**. O filtro de repetição do kernel continua ativo.
+Português brasileiro (`pt_BR`) é o padrão das novas imagens, com catálogo adaptado da tradução upstream.
 
-### Atalhos rápidos
+### Atalhos rápidos e multimídia
 
-Menu nativo em lista com brilho +/−, volume +/−, Wi-Fi, Bluetooth, localização/GPS, lanterna, modo avião e acesso às configurações. A localização abre o aplicativo GPS; ainda não é um interruptor global. A lanterna depende de um LED exposto em `/sys/class/leds`; a existência do atalho não comprova suporte físico. Não é uma reprodução gráfica pixel a pixel do KaiOS.
+- Painel em grade acionado pela seta para cima na tela inicial, com Wi-Fi, Bluetooth, GPS, lanterna, modo avião e configurações.
+- Controles de brilho e volume com porcentagem e botões +/−. O volume é ajustado em passos de 5%.
+- Indicador de som silenciado e três níveis de ondas do volume na barra de status. O painel também representa o volume graficamente.
+- Quando o player de música está tocando ou pausado, o painel disponibiliza Pausar/Reproduzir, Anterior, Próxima e Fechar player. A integração do rádio ainda precisa ser verificada separadamente.
+- GPS abre o aplicativo de localização e a lanterna depende da interface de LED exposta no kernel.
 
-### Configurações por setores
+### Conectividade, relógio e segurança
 
-- Conectividade: Wi-Fi, dados móveis/APN, Bluetooth, modo avião, rádio celular, GPS.
-- Sons e vibração: áudio e toques.
-- Tela: brilho, temas, papel de parede, tempo para apagar.
-- Data e hora: ajuste manual offline (`AAAA-MM-DD HH:MM`), fuso horário, sincronização por NTP/GPS e servidor NTP.
-- Idioma e teclado: idioma e opções do teclado.
-- Armazenamento: microSD.
-- Segurança e privacidade: bloqueio e opções de privacidade.
-- Energia e Sistema: opções de energia, informações da versão, monitor de tarefas, uso de armazenamento, ferramentas avançadas e diagnóstico.
+- Wi-Fi com nova tentativa de DHCP, verificação de rota e DNS, reconexão automática e recarga do resolvedor quando necessário. O sistema distingue situações sem rota IP e sem DNS.
+- Dados móveis com busca do APN de internet pelo operador de origem do SIM, configuração manual, autenticação e verificação de rota IPv4/IPv6. A conexão efetiva depende da rede e do modem.
+- Opção Ver senha nos editores de Wi-Fi e APN, senha mascarada por padrão. A cobertura de outros campos protegidos ainda precisa de revisão.
+- Sincronização do relógio ao iniciar e quando a rede ficar disponível. O modo NTP tenta os servidores alternativos `time.google.com` e `time.nist.gov` no boot. Há ajuste manual offline, fuso horário e modo GPS.
+- Webarchy (WebKit) passa a rejeitar erros de certificado TLS. O transporte TLS nativo verifica certificado e identidade do servidor, mantendo TLS 1.2 como mínimo. Não há promessa de atualização integral da engine nem de compatibilidade com todos os sites. O ReMEdy também verifica certificados HTTPS e limita downloads de arquivos a 32 MiB.
 
-Português brasileiro (`pt_BR`) é o padrão das novas imagens, com catálogo adaptado da tradução upstream. A revisão completa dos textos, do T9 e do instalador Windows ainda não foi concluída.
+### Armazenamento e câmera
 
-### Monitor de tarefas
+- Automontagem do microSD no boot e na inserção. O gerenciador de arquivos oferece acesso rápido a `/media/sdcard` e opção de montar o cartão.
+- Driver experimental para os sensores VGA GC030A e BF20A1, com sondagem dos sensores, conversão RAW10/RGB24 e adaptação ao formato esperado pela interface da câmera.
+- A captura física ainda precisa ser testada. A validação automatizada verificou a conversão de pixels com dados de teste.
 
-Acesse **Configurações → Sistema → Monitor de tarefas**. A HF04 usa `htop`, exibindo CPU por núcleo, RAM, swap, carga, uptime e processos. Uso do armazenamento é uma opção separada. Não há monitor permanente em segundo plano.
+### Energia, tela e tarefas
 
-**Próxima build (planejado, ainda não implementado):** toque curto no botão de três listras mantém configurações; segurar por 2 segundos abre o monitor de tarefas, inclusive a partir de outros aplicativos, sem disparar ambos os comandos.
+| Situação | Política presente no código |
+| --- | --- |
+| Uso comum em repouso | Reduz brilho após 10 s e apaga após 15 s por padrão, com bloqueio imediato. |
+| Tela de bloqueio | Apaga após 10 s sem teclas. |
+| Jogos reconhecidos | Reduz brilho após 15 s e apaga após 5 min. |
+| Fotos/câmera reconhecidas | Apaga após 1 min. |
+| Vídeo em primeiro plano (mpv reconhecido) | Mantém a tela ligada. Testar também vídeos no navegador. |
 
-## Próxima build — configurações de CPU e loja
+A redução implementada usa aproximadamente um terço do brilho anterior, com restauração após interação. O valor mínimo absoluto solicitado para jogos e a classificação de todos os leitores de mídia ainda precisam de revisão. Configurações persistidas de builds anteriores podem substituir os valores padrão.
 
-Adições no código posterior à HF04 (não incluídas no artefato HF04, ainda sem compilação/validação física):
+- Ajustes na sequência de despertar para reduzir piscadas e preservar o bloqueio.
+- Aviso de carga completa em 100% e economia automática em 15% durante descarga. O limite é configurável de 5% a 30%, em passos de 5%, e usa o governor `powersave` quando disponível.
+- Configurações → Sistema → Governors da CPU permite escolher modos compatíveis com todas as políticas cpufreq, preservando limites térmicos.
+- Configurações → Idioma e teclado → Debounce após reiniciar permite salvar 45, 55, 80, 120 ou 160 ms. O menu salva a escolha, mas o fluxo de aplicação no boot ainda precisa ser confirmado. Não há comprovação da restauração do valor original.
+- Configurações → Sistema → Monitor de tarefas (ou segurar três listras) abre a lista de apps reconhecidos, RAM, swap, zram, uso dos quatro núcleos e temperatura quando o sensor é exposto. Oferece Atualizar, Fechar tudo, fechamento individual e encerramento forçado. A lista é limitada aos aplicativos reconhecidos do usuário, e o Htop original continua disponível.
 
-- **Configurações → Sistema → Governors da CPU:** modo automático e governors presentes em todas as políticas cpufreq do kernel. A escolha é persistida e restaurada ao ligar/reacender a tela; a política de repouso e os limites térmicos permanecem ativos. Performance exige confirmação.
-- **Menu principal → Loja de aplicativos:** catálogo inicial de aplicativos nativos de terminal (Lynx, Midnight Commander, nnn, ncdu, calcurse e Irssi), instalação confirmada e abertura de apps instalados. Usa os repositórios APK assinados já configurados no sistema; exige rede, espaço e disponibilidade para ARMv7. Não instala APKs Android. Compatibilidade das teclas e pacotes ainda precisa ser testada no Nokia.
-- Os testes da próxima compilação incluem sintaxe dos scripts, ligação dos menus e simulação de duas políticas de CPU, sem escrever no sysfs real.
+### Loja de aplicativos
+
+A loja possui categorias Internet, Arquivos e Organizador, além de Atualizar no menu e pelo botão superior esquerdo. O catálogo inicial contém aplicativos nativos de terminal.
+
+| Categoria | Aplicativos |
+| --- | --- |
+| Internet | Lynx, Irssi |
+| Arquivos | Midnight Commander, nnn, ncdu |
+| Organizador | calcurse |
+
+Usa os repositórios APK assinados do Alpine, exige rede, espaço e disponibilidade ARMv7. Um painel próprio de configurações da loja ainda não foi identificado no código. Jogos adicionais, incluindo Doom, não fazem parte desse catálogo confirmado da build 26.
+
+### Jogos e emulação J2ME
+
+- Jogos → Jogos J2ME abre o ReMEdy com navegador em grade de 3 × 4, incluindo acesso à memória interna e ao cartão SD.
+- Suporte a arquivos `.jar` e `.jad` e importação para `~/Games` com a tecla 1. A tecla 3 tenta executar o jogo selecionado no FreeJ2ME.
+- FreeJ2ME alternativo compilado a partir de revisão fixa, com Java 8, janela adaptada a 240 × 320 e controles físicos. A licença e as fontes correspondentes são incluídas no pacote.
+- ReMEdy usa as dimensões declaradas pelo MIDlet quando disponíveis. O renderizador amplia jogos menores e reduz jogos maiores para saída de 240 × 320. A barra de comandos é configurável. Comandos de jogos e sobreposições ainda precisam de teste visual.
+- O gerenciador de janelas trata o modo tela cheia e a janela do FreeJ2ME. Confirme se não há barra de status sobre jogos e vídeos.
+- Compatibilidade J2ME, áudio, gráficos 3D, escalonamento e consumo de RAM só serão confirmados com jogos reais.
 
 ## Instalação e atualização
 
@@ -87,32 +129,20 @@ O caminho EDL + Fastboot foi usado com sucesso em uma unidade física numa vers�
 
 ## Estado dos testes
 
-| Componente | Resultado / próximo teste |
+| Verificação automatizada | Build 26 |
 | --- | --- |
-| Boot Linux, tela e teclado | Inicialização e interface confirmadas em uma build anterior. HF04 ainda não testada fisicamente. |
-| SIM | Reconhecido pelo aparelho em build anterior; chamadas e SMS ainda precisam de validação. |
-| Áudio — P0 | Grafo QDSP6/WCD/APR adaptado; alto-falante, fone, microfone e voz em chamada precisam de testes. |
-| Wi-Fi — P0 | Configuração de associação, MAC e economia de energia revisada; testar autenticação, DHCP, DNS e acesso HTTPS. |
-| Dados móveis — P0 | Ajustes IPv4/IPv6, APN e tempo de ativação; indicador LTE não significa conexão de dados. |
-| MicroSD | Detecção por polling, frequência conservadora e seleção do cartão pelo controlador; testar montagem, leitura/escrita e remoção segura. |
-| Câmera | Dependências experimentais de codec; sensor do LEO ainda não validado. |
-| Power / despertar | Sequência de reativação e disputa entre comandos revisadas; testar primeiro toque após apagar a tela. |
-| Teclas / atalhos | Testar toque curto, toque longo, Voltar, vermelho e prevenção de repetições acidentais. |
-| Data e hora | Testar ajuste offline, persistência após reboot e NTP quando a rede voltar. |
-| Interface PT-BR | Conferir traduções, navegação e dimensões na tela física. |
-| Bluetooth / GPS / lanterna / carga | Pendente de validação física. |
+| Verificações do código-fonte LEO, alvo, assets e debounce em host | Aprovado |
+| Device Tree, Firehose, áudio e mapeamento de teclas | Aprovado |
+| Testes simulados de APN, DHCP, DNS e rotas Wi-Fi/celular | Aprovado |
+| Conversão RAW10 VGA para RGB24 com rotação | Aprovado |
+| Compilação ARMv7, ReMEdy e FreeJ2ME/Java 8 | Aprovado |
+| Suíte de regressões do host e catálogos de oito idiomas + PT-BR | Aprovado |
+| Rootfs, boot, partições, cabeçalhos Android e checksums | Aprovado |
+| Empacotamento experimental Linux e Windows offline | Aprovado |
 
-### Testes automatizados — build 50172505718
+O problema de tradução que interrompeu a build 25 foi corrigido. Os catálogos são regenerados e compilados antes das bibliotecas ARMv7, e os testes informam quais chaves estão ausentes ou excedentes.
 
-- Verificações de alvo LEO, Firehose, estrutura da interface e sintaxe dos scripts: aprovadas.
-- Device Tree compilado e verificações de áudio, tecla Voltar e partições: aprovadas.
-- Regressões LTE, VoWiFi/SWU/IMS e Blackbox: aprovadas.
-- Compilação ARMv7 das bibliotecas, daemons e Sxmo: aprovada.
-- Suite completa de regressão do host e catálogo PT-BR: aprovados.
-- Geração do rootfs e boot, validação da tabela de partições/cabeçalhos Android e checksums: aprovadas.
-- Empacotamento Windows offline: aprovado.
-
-Esses resultados não comprovam funcionamento dos periféricos na unidade física.
+**A validação física desta build ainda está pendente.** A ordem recomendada é boot, Wi-Fi, 4G, relógio, chamadas/áudio, tela, microSD/câmera, teclado, energia, monitor de tarefas, loja, navegador e jogos. Use o [roteiro completo para registrar os resultados](TESTES-LEO.md).
 
 ### Diagnóstico via USB
 
@@ -155,11 +185,15 @@ O objetivo é estabilidade e responsividade **sob carga pesada**, não minimizar
 
 Requer Linux, Docker, Python 3, compilador C/C++, DTC, gettext, dependências descritas no workflow, acesso aos repositórios Alpine/postmarketOS e espaço livre.
 
-A receita reproduzível de referência está em [build-leo.yml](.github/workflows/build-leo.yml), incluindo importação seletiva verificada do upstream, compilação do Device Tree, rebuild ARMv7, regressões, catálogo pt_BR e empacotamento. Os seguintes comandos são etapas de desenvolvimento, não substituem a receita completa:
+A receita reproduzível de referência está em [build-leo.yml](.github/workflows/build-leo.yml), incluindo importação seletiva verificada do upstream, compilação do Device Tree, regeneração e compilação gettext, recompilação ARMv7 e dos emuladores, regressões, catálogo pt_BR e empacotamento. Os seguintes comandos são etapas de desenvolvimento, não substituem a receita completa:
 
 ```sh
 python3 scripts/test-leo-target.py
 python3 scripts/test-leo-ui.py
+python3 scripts/test-leo-network.py
+python3 scripts/test-leo-camera.py
+python3 scripts/extract-pot.py
+./scripts/build-i18n.sh
 ./scripts/check-rebuild.sh --for-rebuild nokia-leo
 ./rebuild-image.sh nokia-leo --mkinitfs
 ```
@@ -170,7 +204,7 @@ Workflows: [imagens Linux](https://github.com/joaopedr00000/Bananarchy-NokiaLeo/
 
 ## Código-fonte e créditos
 
-Base original: `0196610d82da2353ed048d295fff54c61f81c502`. A compilação HF04 importa seletivamente as correções de SIM e kernel de Luxferre `b8e5f117550a50651837c13056666a4e54887d9d`, com verificação SHA-256 dos arquivos originais e ajuste de compatibilidade do aviso systemd. O workflow depende da disponibilidade do servidor upstream.
+Base original: `0196610d82da2353ed048d295fff54c61f81c502`. A compilação experimental do LEO importa seletivamente as correções de SIM e kernel de Luxferre `b8e5f117550a50651837c13056666a4e54887d9d`, com verificação SHA-256 dos arquivos originais e ajuste de compatibilidade do aviso systemd. O workflow depende da disponibilidade do servidor upstream.
 
 Créditos a Luxferre e aos projetos Linux, Alpine, postmarketOS, Sxmo, lk2nd e demais colaboradores. Consulte [README upstream](README.upstream.md), [MANUAL](MANUAL.md), [SDK](SDK.md), [MANIFESTO](MANIFESTO.md) e [port/leo.patch](port/leo.patch) para contexto histórico. A documentação upstream não substitui as instruções específicas do LEO. Licenças e créditos originais são preservados; verifique os termos de redistribuição de firmware proprietário.
 

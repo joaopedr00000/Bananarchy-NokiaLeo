@@ -7,7 +7,7 @@ This manual covers flashing, operating, and customizing **Bananarchy Linux** (`2
 - **Nokia 2720 Flip (`nokia-beatles`)** — verified public release (`bananarchy-nokia-beatles-a1205-airtrain.zip`)
 - **Nokia 800 Tough (`nokia-coconut`)** — verified public release (`bananarchy-nokia-coconut-a1205-airtrain.zip`)
 - **Nokia 8000 4G (`nokia-sparkler`)** — verified public release (`bananarchy-nokia-sparkler-a1205-airtrain.zip`)
-- **Nokia 6300 4G (`nokia-leo`)** — sibling source build via `./rebuild-image.sh nokia-leo`
+- **Nokia 6300 4G (`nokia-leo`)** — experimental build 26. See the [LEO README](README.md), [downloads and controls](README.md#downloads), and [physical test checklist](TESTES-LEO.md). Source build via `./rebuild-image.sh nokia-leo`. CI passed. Hardware validation of this build is pending.
 
 ---
 
