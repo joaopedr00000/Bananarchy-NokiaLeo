@@ -46,7 +46,26 @@ case "${1:-}" in
     done
     ;;
   get) chosen ;;
+  debounce|threshold)
+    [ "$(id -u)" = 0 ] && [ "$#" = 2 ] || exit 1
+    case "$1:$2" in
+      debounce:45|debounce:55|debounce:80|debounce:120|debounce:160)
+        printf 'KEY_DEBOUNCE_MS=%s\n' "$2" > /etc/bananarchy/key-debounce.conf ;;
+      threshold:5|threshold:10|threshold:15|threshold:20|threshold:25|threshold:30)
+        printf '%s\n' "$2" > /etc/bananarchy/saver-threshold ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  saver)
+    [ "$(id -u)" = 0 ] || exit 1
+    case "${2:-}" in
+      on) apply powersave && touch /run/leo-saver ;;
+      off) if [ -e /run/leo-saver ]; then apply "$(chosen)" && rm -f /run/leo-saver; fi ;;
+      *) exit 2 ;;
+    esac
+    ;;
   foreground)
+    if [ -f /run/leo-saver ]; then echo powersave; exit 0; fi
     v="$(chosen)"
     [ "$v" != auto ] || v=schedutil
     printf '%s\n' "$v"

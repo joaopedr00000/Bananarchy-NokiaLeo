@@ -3,7 +3,7 @@
  * Qualcomm MSM8905 / Nokia 8110 4G (nokia-argon) Rear Camera V4L2 Driver
  *
  * Drives the GalaxyCore GC2395 (TA-1048), GC2385 (TA-1059), and GC2365 2MP
- * MIPI CSI-2 sensors on BLSP1 I2C3 (GPIO 29/30)
+ * plus LEO GC030A / BF20A1 VGA MIPI CSI-2 sensors on BLSP1 I2C3 (GPIO 29/30)
  * through MSM8909 CAMSS (CSIPHY0 -> CSID0 -> ISPIF RDI0 -> VFE0 WM0 -> VBIF)
  * and exposes /dev/video0 (800x600 RGB24 V4L2 capture device).
  */
@@ -75,6 +75,57 @@
 struct gc2395_reg {
   u8 reg;
   u8 val;
+};
+
+/* Nokia LEO: one CSI-2 lane, BG10, MCLK 24 MHz. Register values
+ * cross-checked against ducmbuii/nokia-leo, system/vendor/lib,
+ * libmmcamera_gc030a and libmmcamera_bf20a1 (no vendor code loaded).
+ * Addresses below are wire bytes, not Linux 7-bit client addresses.
+ */
+#define GC030A_CHIP_ID 0x030aU
+#define BF20A1_CHIP_ID 0x2020U
+#define VGA_STRIDE (640U * 5U / 4U)
+
+static const struct gc2395_reg gc030a_init_regs[] = {
+  { 0xfe, 0x80 }, { 0xfe, 0x80 }, { 0xfe, 0x80 }, { 0xf7, 0x03 },
+  { 0xf8, 0x0a }, { 0xf9, 0x0f }, { 0xfa, 0x00 }, { 0xfc, 0x0f },
+  { 0xfe, 0x00 }, { 0x03, 0x01 }, { 0x04, 0xc8 }, { 0x05, 0x03 },
+  { 0x06, 0x7b }, { 0x07, 0x00 }, { 0x08, 0x06 }, { 0x0a, 0x00 },
+  { 0x0c, 0x08 }, { 0x0d, 0x01 }, { 0x0e, 0xe8 }, { 0x0f, 0x02 },
+  { 0x10, 0x88 }, { 0x12, 0x28 }, { 0x17, 0x54 }, { 0x18, 0x12 },
+  { 0x19, 0x07 }, { 0x1a, 0x1b }, { 0x1d, 0x48 }, { 0x1e, 0x50 },
+  { 0x1f, 0x80 }, { 0x23, 0x01 }, { 0x24, 0xc8 }, { 0x27, 0xaf },
+  { 0x28, 0x24 }, { 0x29, 0x1a }, { 0x2f, 0x14 }, { 0x30, 0x00 },
+  { 0x31, 0x04 }, { 0x32, 0x08 }, { 0x33, 0x0c }, { 0x34, 0x0d },
+  { 0x35, 0x0e }, { 0x36, 0x0f }, { 0x72, 0x98 }, { 0x73, 0x9a },
+  { 0x74, 0x47 }, { 0x76, 0x82 }, { 0x7a, 0xcb }, { 0xc2, 0x0c },
+  { 0xce, 0x03 }, { 0xcf, 0x48 }, { 0xd0, 0x10 }, { 0xdc, 0x75 },
+  { 0xeb, 0x78 }, { 0x90, 0x01 }, { 0x92, 0x01 }, { 0x94, 0x01 },
+  { 0x95, 0x01 }, { 0x96, 0xe0 }, { 0x97, 0x02 }, { 0x98, 0x80 },
+  { 0xb0, 0x46 }, { 0xb1, 0x01 }, { 0xb2, 0x00 }, { 0xb3, 0x40 },
+  { 0xb4, 0x40 }, { 0xb5, 0x40 }, { 0xb6, 0x00 }, { 0x40, 0x26 },
+  { 0x4e, 0x00 }, { 0x4f, 0x3c }, { 0xe0, 0x9f }, { 0xe1, 0x90 },
+  { 0xe4, 0x0f }, { 0xe5, 0xff }, { 0xfe, 0x03 }, { 0x10, 0x00 },
+  { 0x01, 0x03 }, { 0x02, 0x00 }, { 0x03, 0x96 }, { 0x04, 0x01 },
+  { 0x05, 0x00 }, { 0x06, 0x80 }, { 0x11, 0x2b }, { 0x12, 0x20 },
+  { 0x13, 0x03 }, { 0x15, 0x00 }, { 0x21, 0x10 }, { 0x22, 0x00 },
+  { 0x23, 0x30 }, { 0x24, 0x02 }, { 0x25, 0x12 }, { 0x26, 0x02 },
+  { 0x29, 0x01 }, { 0x2a, 0x0a }, { 0x2b, 0x03 }, { 0xfe, 0x00 },
+  { 0xf9, 0x0e }, { 0xfc, 0x0e }, { 0xfe, 0x00 }, { 0x25, 0xa2 },
+  { 0x3f, 0x1a },
+};
+
+static const struct gc2395_reg bf20a1_init_regs[] = {
+  { 0x5d, 0x00 }, { 0x50, 0x50 }, { 0x51, 0x50 }, { 0x52, 0x50 },
+  { 0x53, 0x50 }, { 0xe0, 0x06 }, { 0xe2, 0xac }, { 0xe3, 0xcc },
+  { 0xe5, 0x3b }, { 0xe6, 0x04 }, { 0x7a, 0x2b }, { 0x7e, 0x10 },
+  { 0x07, 0xe1 }, { 0x08, 0x02 }, { 0x09, 0x81 }, { 0x0a, 0x02 },
+  { 0x0b, 0xe1 }, { 0x0c, 0x90 }, { 0x25, 0x4a }, { 0x58, 0x10 },
+  { 0x59, 0x10 }, { 0x5a, 0x10 }, { 0x5b, 0x10 }, { 0x5c, 0x98 },
+  { 0x5e, 0x78 }, { 0x5f, 0x49 }, { 0x2d, 0x02 }, { 0x4f, 0x00 },
+  { 0x10, 0x11 }, { 0xe4, 0x32 }, { 0x15, 0x0f }, { 0x6d, 0x01 },
+  { 0x6e, 0x50 }, { 0x6a, 0x28 }, { 0x6b, 0x03 }, { 0x6c, 0x84 },
+  { 0x00, 0x10 }, { 0x73, 0x04 },
 };
 
 /* Shared 1600x1200 RAW10 MIPI CSI-2 init table for GC2395 (TA-1048) and GC2385 (TA-1059) */
@@ -168,6 +219,7 @@ struct msm8905_cam_dev {
   u32 num_bufs;
   u32 sequence;
   u16 chip_id;
+  u8 wire_addr;
   bool streaming;
   bool hw_initialized;
   bool rotate_180;
@@ -339,53 +391,65 @@ static u8 cam_i2c_rx(struct msm8905_cam_dev *cam, bool ack)
   return val;
 }
 
-static u8 gc2395_read_reg(struct msm8905_cam_dev *cam, u8 reg)
+static int sensor_read(struct msm8905_cam_dev *cam, u8 reg)
 {
-  u8 val;
+  int val = -EIO;
 
   cam_i2c_start(cam);
-  cam_i2c_tx(cam, 0x6eU);
-  cam_i2c_tx(cam, reg);
-  cam_i2c_start(cam);
-  cam_i2c_tx(cam, 0x6fU);
-  val = cam_i2c_rx(cam, false);
+  if (cam_i2c_tx(cam, cam->wire_addr) && cam_i2c_tx(cam, reg)) {
+    cam_i2c_start(cam);
+    if (cam_i2c_tx(cam, cam->wire_addr | 1))
+      val = cam_i2c_rx(cam, false);
+  }
   cam_i2c_stop(cam);
   return val;
 }
 
-static void gc2395_write_reg(struct msm8905_cam_dev *cam, u8 reg, u8 val)
+static int sensor_write(struct msm8905_cam_dev *cam, u8 reg, u8 val)
 {
+  bool ok;
+
   cam_i2c_start(cam);
-  cam_i2c_tx(cam, 0x6eU);
-  cam_i2c_tx(cam, reg);
-  cam_i2c_tx(cam, val);
+  ok = cam_i2c_tx(cam, cam->wire_addr) && cam_i2c_tx(cam, reg) &&
+       cam_i2c_tx(cam, val);
   cam_i2c_stop(cam);
+  return ok ? 0 : -EIO;
 }
 
-static void gc23xx_stream_on(struct msm8905_cam_dev *cam)
+static int sensor_id(struct msm8905_cam_dev *cam, u8 addr, u8 reg)
 {
-  if (cam->chip_id == GC2365_CHIP_ID) {
-    gc2395_write_reg(cam, 0xfeU, 0x03U);
-    gc2395_write_reg(cam, 0x10U, 0x90U);
-    gc2395_write_reg(cam, 0xfeU, 0x00U);
-  } else {
-    gc2395_write_reg(cam, 0xfeU, 0x00U);
-    gc2395_write_reg(cam, 0xedU, 0x90U);
-    gc2395_write_reg(cam, 0xfeU, 0x00U);
-  }
+  int hi, lo;
+
+  cam->wire_addr = addr;
+  hi = sensor_read(cam, reg);
+  if (hi < 0)
+    return hi;
+  lo = sensor_read(cam, reg + 1);
+  return lo < 0 ? lo : (hi << 8) | lo;
 }
 
-static void gc23xx_stream_off(struct msm8905_cam_dev *cam)
+static int sensor_stream(struct msm8905_cam_dev *cam, bool on)
 {
-  if (cam->chip_id == GC2365_CHIP_ID) {
-    gc2395_write_reg(cam, 0xfeU, 0x03U);
-    gc2395_write_reg(cam, 0x10U, 0x00U);
-    gc2395_write_reg(cam, 0xfeU, 0x00U);
-  } else {
-    gc2395_write_reg(cam, 0xfeU, 0x00U);
-    gc2395_write_reg(cam, 0xedU, 0x00U);
+  int err;
+
+  switch (cam->chip_id) {
+  case BF20A1_CHIP_ID:
+    if (on)
+      return sensor_write(cam, 0x5d, 0) ?: sensor_write(cam, 0xe8, 0x11);
+    return sensor_write(cam, 0xe8, 0x10) ?: sensor_write(cam, 0x5d, 0xff);
+  case GC030A_CHIP_ID:
+    if (on && (sensor_write(cam, 0xfe, 0) || sensor_write(cam, 0x25, 0xe2)))
+      return -EIO;
+    fallthrough;
+  case GC2365_CHIP_ID:
+    err = sensor_write(cam, 0xfe, 3) ?: sensor_write(cam, 0x10, on ? 0x90 : 0);
+    break;
+  default:
+    err = sensor_write(cam, 0xfe, 0) ?: sensor_write(cam, 0xed, on ? 0x90 : 0);
   }
+  return sensor_write(cam, 0xfe, 0) ?: err;
 }
+
 
 static void msm8905_cam_enable_clocks(struct msm8905_cam_dev *cam)
 {
@@ -520,7 +584,7 @@ static void msm8905_cam_hw_deinit(struct msm8905_cam_dev *cam)
   /* 1. Stop ISPIF and sensor MIPI CSI-2 stream */
   cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
   wmb();
-  gc23xx_stream_off(cam);
+  sensor_stream(cam, false);
   usleep_range(600, 900);
 
   /* 2. Power down GPIOs, clocks, VFE GDSC, and RPM/SPMI regulators */
@@ -530,7 +594,9 @@ static void msm8905_cam_hw_deinit(struct msm8905_cam_dev *cam)
 static int msm8905_cam_hw_init(struct msm8905_cam_dev *cam)
 {
   size_t i;
-  u16 chip_id;
+  const struct gc2395_reg *regs;
+  size_t nregs;
+  int id;
   u32 r;
   int ret;
 
@@ -594,24 +660,57 @@ static int msm8905_cam_hw_init(struct msm8905_cam_dev *cam)
   cam_gpio_out(cam, GPIO_CAM_RESET, true);
   usleep_range(15000, 18000);
 
-  chip_id = ((u16)gc2395_read_reg(cam, 0xf0U) << 8) | gc2395_read_reg(cam, 0xf1U);
-  if (chip_id != GC2395_CHIP_ID && chip_id != GC2385_CHIP_ID &&
-      chip_id != GC2365_CHIP_ID) {
-    dev_err(&cam->pdev->dev,
-            "GalaxyCore chip ID mismatch: 0x%04x (expected 0x2395/0x2385/0x2365)\n",
-            chip_id);
+  id = sensor_id(cam, 0x6e, 0xf0);
+  if (id == GC2365_CHIP_ID) {
+    regs = gc2365_init_regs;
+    nregs = ARRAY_SIZE(gc2365_init_regs);
+  } else if (id == GC2395_CHIP_ID || id == GC2385_CHIP_ID) {
+    regs = gc2395_init_regs;
+    nregs = ARRAY_SIZE(gc2395_init_regs);
+  } else if (of_machine_is_compatible("nokia,leo")) {
+    int gc = -ENODEV, bf = -ENODEV;
+
+    /* LEO VGA modules can require active-low STANDBY. Try both
+     * polarities, never write a mode table until both ID bytes match. */
+    for (i = 0; i < 2; i++) {
+      if (i) {
+        cam_gpio_out(cam, GPIO_CAM_STANDBY, false);
+        usleep_range(15000, 18000);
+      }
+      gc = sensor_id(cam, 0x42, 0xf0);
+      if (gc == GC030A_CHIP_ID)
+        break;
+      bf = sensor_id(cam, 0x7c, 0xfc);
+      if (bf == BF20A1_CHIP_ID)
+        break;
+    }
+    if (gc == GC030A_CHIP_ID) {
+      id = gc;
+      regs = gc030a_init_regs;
+      nregs = ARRAY_SIZE(gc030a_init_regs);
+    } else if (bf == BF20A1_CHIP_ID) {
+      id = bf;
+      regs = bf20a1_init_regs;
+      nregs = ARRAY_SIZE(bf20a1_init_regs);
+    } else {
+      dev_err(&cam->pdev->dev, "LEO probe: GC23xx=%d GC030A=%d BF20A1=%d\n", id, gc, bf);
+      msm8905_cam_hw_teardown_common(cam);
+      return -ENODEV;
+    }
+  } else {
     msm8905_cam_hw_teardown_common(cam);
     return -ENODEV;
   }
-  cam->chip_id = chip_id;
-  dev_info(&cam->pdev->dev, "detected GalaxyCore GC%04x sensor\n", chip_id);
-
-  if (chip_id == GC2365_CHIP_ID) {
-    for (i = 0; i < ARRAY_SIZE(gc2365_init_regs); i++)
-      gc2395_write_reg(cam, gc2365_init_regs[i].reg, gc2365_init_regs[i].val);
-  } else {
-    for (i = 0; i < ARRAY_SIZE(gc2395_init_regs); i++)
-      gc2395_write_reg(cam, gc2395_init_regs[i].reg, gc2395_init_regs[i].val);
+  cam->chip_id = id;
+  dev_info(&cam->pdev->dev, "detected %s at 0x%02x ID 0x%04x\n",
+           id == GC030A_CHIP_ID ? "GC030A" : id == BF20A1_CHIP_ID ? "BF20A1" : "GC23xx",
+           cam->wire_addr >> 1, id);
+  for (i = 0; i < nregs; i++) {
+    if (sensor_write(cam, regs[i].reg, regs[i].val)) {
+      dev_err(&cam->pdev->dev, "sensor NACK at register 0x%02x\n", regs[i].reg);
+      msm8905_cam_hw_teardown_common(cam);
+      return -EIO;
+    }
   }
 
   /* 5. CSI_CLK_MUX */
@@ -752,6 +851,33 @@ static void msm8905_cam_demosaic(const u8 *raw, u8 *rgb, bool rotate_180)
   }
 }
 
+/* Preserve the existing 800x600 RGB24 ABI. Interpolate BGGR RAW10
+ * before scaling. Each group of four high bytes has one low-bits byte. */
+static void leo_vga_rgb(struct msm8905_cam_dev *cam, u8 *rgb)
+{
+  unsigned int x, y;
+  const u8 *raw = cam->raw_dma_buf;
+
+  for (y = 0; y < CAM_OUT_HEIGHT; y++) {
+    unsigned int sy = y * 480U / CAM_OUT_HEIGHT;
+    unsigned int dy = cam->rotate_180 ? CAM_OUT_HEIGHT - 1 - y : y;
+    u8 *a = cam->row_buf[0], *b = cam->row_buf[1];
+
+    memcpy(a, raw + (sy & ~1U) * VGA_STRIDE, VGA_STRIDE);
+    memcpy(b, raw + (sy | 1U) * VGA_STRIDE, VGA_STRIDE);
+    for (x = 0; x < CAM_OUT_WIDTH; x++) {
+      unsigned int sx = x * 640U / CAM_OUT_WIDTH;
+      unsigned int dx = cam->rotate_180 ? CAM_OUT_WIDTH - 1 - x : x;
+      unsigned int off = (sx / 4) * 5 + (sx & 2);
+      u8 *out = rgb + dy * CAM_OUT_STRIDE + dx * 3;
+
+      out[0] = b[off + 1];
+      out[1] = (a[off + 1] + b[off]) / 2;
+      out[2] = a[off];
+    }
+  }
+}
+
 static int msm8905_cam_capture_rgb(struct msm8905_cam_dev *cam, u8 *dst_rgb)
 {
   int ret;
@@ -769,7 +895,10 @@ static int msm8905_cam_capture_rgb(struct msm8905_cam_dev *cam, u8 *dst_rgb)
   /* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
   cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
   wmb();
-  gc23xx_stream_off(cam);
+  if (sensor_stream(cam, false)) {
+    msm8905_cam_hw_deinit(cam);
+    return -EIO;
+  }
   usleep_range(600, 900);
   cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
   cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
@@ -810,14 +939,14 @@ static int msm8905_cam_capture_rgb(struct msm8905_cam_dev *cam, u8 *dst_rgb)
   cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xfffffdffU);
   wmb();
 
-  gc23xx_stream_on(cam);
+  ret = sensor_stream(cam, true);
 
   /*
    * Poll for WM0 PING_PONG_IRQ (bit 6 = 0x40) with sub-millisecond sleep so we
    * catch EOF right inside the 14 ms vertical blanking window before Frame 2.
    */
   irq0 = 0;
-  for (poll_cnt = 0; poll_cnt < 400; poll_cnt++) {
+  for (poll_cnt = 0; !ret && poll_cnt < 400; poll_cnt++) {
     irq0 = cam_r32(cam->camss_base, VFE0_BASE + 0x02cU);
     if (irq0 & 0x00000040U)
       break;
@@ -832,7 +961,8 @@ static int msm8905_cam_capture_rgb(struct msm8905_cam_dev *cam, u8 *dst_rgb)
    */
   cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
   wmb();
-  gc23xx_stream_off(cam);
+  if (sensor_stream(cam, false))
+    ret = -EIO;
   usleep_range(800, 1200);
   cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
   cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
@@ -841,12 +971,15 @@ static int msm8905_cam_capture_rgb(struct msm8905_cam_dev *cam, u8 *dst_rgb)
   cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
   wmb();
 
-  if (!(irq0 & 0x00000040U)) {
-    cam->hw_initialized = false;
-    return -ETIMEDOUT;
+  if (ret || !(irq0 & 0x00000040U)) {
+    msm8905_cam_hw_deinit(cam);
+    return ret ?: -ETIMEDOUT;
   }
 
-  msm8905_cam_demosaic(cam->raw_dma_buf, dst_rgb, cam->rotate_180);
+  if (cam->chip_id == GC030A_CHIP_ID || cam->chip_id == BF20A1_CHIP_ID)
+    leo_vga_rgb(cam, dst_rgb);
+  else
+    msm8905_cam_demosaic(cam->raw_dma_buf, dst_rgb, cam->rotate_180);
   cam->sequence++;
   return 0;
 }
@@ -856,7 +989,7 @@ static int msm8905_cam_querycap(struct file *file, void *priv,
                                 struct v4l2_capability *cap)
 {
   strscpy(cap->driver, "msm8905-cam", sizeof(cap->driver));
-  strscpy(cap->card, "Nokia 8110 4G Rear Camera", sizeof(cap->card));
+  strscpy(cap->card, "Nokia Rear Camera", sizeof(cap->card));
   strscpy(cap->bus_info, "platform:msm8905-cam", sizeof(cap->bus_info));
   return 0;
 }
@@ -932,7 +1065,13 @@ static int msm8905_cam_enum_input(struct file *file, void *priv,
 
   if (inp->index > 0)
     return -EINVAL;
-  if (cam->chip_id == GC2385_CHIP_ID)
+  if (cam->chip_id == GC030A_CHIP_ID)
+    strscpy(inp->name, "GC030A Rear Camera", sizeof(inp->name));
+  else if (cam->chip_id == BF20A1_CHIP_ID)
+    strscpy(inp->name, "BF20A1 Rear Camera", sizeof(inp->name));
+  else if (!cam->chip_id)
+    strscpy(inp->name, "Nokia Rear Camera", sizeof(inp->name));
+  else if (cam->chip_id == GC2385_CHIP_ID)
     strscpy(inp->name, "GC2385 Rear Camera", sizeof(inp->name));
   else if (cam->chip_id == GC2365_CHIP_ID)
     strscpy(inp->name, "GC2365 Rear Camera", sizeof(inp->name));
@@ -1287,7 +1426,7 @@ static int __init msm8905_cam_init(void)
     goto err_v4l2;
 
   g_cam = cam;
-  pr_info("msm8905-cam: registered /dev/video%d (GC2395/GC2385 800x600 RGB24, dma=0x%08llx, rotate180=%u)\n",
+  pr_info("msm8905-cam: registered /dev/video%d (GC23xx/GC030A/BF20A1 800x600 RGB24, dma=0x%08llx, rotate180=%u)\n",
           cam->vdev.num, (unsigned long long)cam->raw_dma_phys, cam->rotate_180);
   return 0;
 

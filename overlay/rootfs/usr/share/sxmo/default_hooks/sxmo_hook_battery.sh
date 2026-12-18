@@ -128,6 +128,31 @@ fi
 CACHE_FILE="${XDG_RUNTIME_DIR:-/tmp}/sxmo_bat_state_${name}"
 ICON_FILE="${XDG_RUNTIME_DIR:-/run/user/10000}/sxmo_status/${SXMO_STATUS_NAME:-default}/040-battery-icon-${name}"
 NEW_VAL="${state}:${percentage}"
+case "$percentage" in
+  ''|*[!0-9]*) ;;
+  *)
+    threshold=15
+    if [ -r /etc/bananarchy/saver-threshold ]; then
+      read -r threshold < /etc/bananarchy/saver-threshold || threshold=15
+    fi
+    if [ "$state" = discharging ] && [ "$percentage" -le "$threshold" ]; then
+      mode=on
+    else
+      mode=off
+    fi
+    if [ -x /usr/bin/leo-cpu-governor.sh ]; then
+      if { [ "$mode" = on ] && [ ! -f /run/leo-saver ]; } || { [ "$mode" = off ] && [ -f /run/leo-saver ]; }; then
+        if [ "$(id -u)" = 0 ]; then /usr/bin/leo-cpu-governor.sh saver "$mode"
+        else doas -n /usr/bin/leo-cpu-governor.sh saver "$mode"; fi
+      fi
+    fi
+    if [ "$percentage" = 100 ] && ! grep -qs ':100$' "$CACHE_FILE"; then
+      if [ "$(id -u)" = 0 ]; then
+        su user -s /bin/sh -c 'DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/10000/bus notify-send Bateria "Carga completa (100%)"' 8>&- &
+      else notify-send Bateria "Carga completa (100%)" 8>&- & fi
+    fi
+    ;;
+esac
 if [ "$FORCE_UPDATE" != "1" ] && [ -r "$CACHE_FILE" ] && [ -s "$ICON_FILE" ]; then
   OLD_VAL=""
   read -r OLD_VAL < "$CACHE_FILE" 2>/dev/null || true

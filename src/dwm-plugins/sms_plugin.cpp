@@ -151,6 +151,7 @@ enum class ViewMode {
   Blocklist = 6,
   AddBlock = 7,
   SelectSim = 8,
+  ConfirmExit = 9,
 };
 
 int runSmsApp(int argc, char** argv) {
@@ -261,6 +262,8 @@ int runSmsApp(int argc, char** argv) {
   int selectedOption = 0;
   int selectedPicker = 0;
   int confirmSelected = 0;
+  bool exitToHome = false;
+  std::string originalRecipient, originalText;
   int blockSelected = 0;
   int simPickIdx = 0;
   DualSimInfo simInfo;
@@ -386,6 +389,8 @@ int runSmsApp(int argc, char** argv) {
     } else {
       composeText.clear();
     }
+    originalRecipient=composeRecipient;
+    originalText=composeText;
     composeField = composeRecipient.empty() ? 0 : 1;
     smsTap.reset(composeText, 0);
     smsTap.allowSym = true;
@@ -1047,21 +1052,14 @@ int runSmsApp(int argc, char** argv) {
       XDrawRectangle(dpy, pix, gc, 130, 234, 103, 29);
       drawPango(layoutMain, &colYellow, 146, 234, 30, _("Draft"), 84);
 
-      if (composeField == 0) {
-        drawSoftkeyBar(_("Contacts"),
-                       composeRecipient.empty() ? _("Contacts") : _("Next"),
-                       composeRecipient.empty() ? _("Cancel") : _("Clear"));
-      } else if (composeField == 1) {
-        drawSoftkeyBar(_("Send"), _("Send"),
-                       (composeText.empty() && !smsTap.pinyinComposing)
-                           ? _("Cancel")
-                           : _("Del"));
-      } else if (composeField == 2) {
-        drawSoftkeyBar(_("Send"), _("Send"), _("Cancel"));
-      } else {
-        drawSoftkeyBar(_("Send"), _("Draft"), _("Cancel"));
-      }
-
+      drawSoftkeyBar(composeField==0 ? _("Contacts") : _("Send"),
+                     composeField==0 ? (composeRecipient.empty()?_("Contacts"):_("Next")) :
+                     (composeField==3 ? _("Draft") : _("Send")), _("Back"));
+    } else if (mode == ViewMode::ConfirmExit) {
+      drawPango(layoutMain,&colYellow,8,76,32,"Sair da mensagem?",224);
+      drawPango(layoutSmall,&colWhite,8,120,32,
+                composeRecipient.empty()?"Descartar texto sem número?":"Salvar rascunho e sair?",224);
+      drawSoftkeyBar("", "Sim", "Não");
     } else if (mode == ViewMode::PickContact) {
       XSetForeground(dpy, gc, pt.spec.bgHeader);
       XFillRectangle(dpy, pix, gc, 0, 0, kWinWidth, 34);
@@ -1515,6 +1513,21 @@ int runSmsApp(int argc, char** argv) {
     }
   };
 
+  auto requestExit = [&](bool home) {
+    if (mode==ViewMode::ConfirmExit) return;
+    if (mode==ViewMode::Compose && (composeText!=originalText ||
+        composeRecipient!=originalRecipient || smsTap.pinyinComposing)) {
+      exitToHome=home;
+      mode=ViewMode::ConfirmExit;
+      drawUI();
+    } else if (home) hideWindow();
+    else {
+      reloadAllData(true);
+      mode=prevMode==ViewMode::ThreadView ? ViewMode::ThreadView : ViewMode::Threads;
+      drawUI();
+    }
+  };
+
   auto handleSoftkeyAction = [&](bool isLeft) {
     if (mode == ViewMode::Threads) {
       if (isLeft) {
@@ -1558,22 +1571,20 @@ int runSmsApp(int argc, char** argv) {
           startAsyncSendSms(composeRecipient, composeText);
         }
       } else {
-        if (composeField == 0 && !composeRecipient.empty()) {
-          TextCursor::backspaceAt(composeRecipient, recipientCursor);
-        } else if (composeField == 1 &&
-                   (!composeText.empty() || smsTap.tapActive ||
-                    smsTap.pinyinComposing)) {
-          smsTap.backspaceInto(composeText);
-        } else {
-          if (!composeRecipient.empty()) {
-            smsTap.commitPinyinInto(composeText);
-            smsTap.commitTap();
-            saveSmsDraft(normalizePhone(composeRecipient), composeText);
-          }
-          reloadAllData(true);
-          mode = (prevMode == ViewMode::ThreadView) ? ViewMode::ThreadView
-                                                    : ViewMode::Threads;
-        }
+        requestExit(false);
+        return;
+      }
+    } else if (mode==ViewMode::ConfirmExit) {
+      mode=ViewMode::Compose;
+      if (isLeft) {
+        smsTap.commitPinyinInto(composeText);
+        smsTap.commitTap();
+        if (!composeRecipient.empty()) saveSmsDraft(normalizePhone(composeRecipient),composeText);
+        else composeText.clear();
+        originalText=composeText;
+        originalRecipient=composeRecipient;
+        requestExit(exitToHome);
+        return;
       }
     } else if (mode == ViewMode::PickContact) {
       if (isLeft) {
@@ -1705,7 +1716,7 @@ int runSmsApp(int argc, char** argv) {
         reloadAllData(true);
         if (visible) drawUI();
       } else if (cmd == "CLOSE") {
-        hideWindow();
+        if (visible) requestExit(true);
       } else if (cmd == "OPEN") {
         showWindow("");
       } else if (cmd.rfind("OPEN ", 0) == 0) {
@@ -1784,8 +1795,13 @@ int runSmsApp(int argc, char** argv) {
           continue;
         }
 
+        if (mode==ViewMode::ConfirmExit) {
+          if (sym==XK_Return || sym==XK_KP_Enter) handleSoftkeyAction(true);
+          else if (sym==XK_Escape || sym==XK_BackSpace) handleSoftkeyAction(false);
+          continue;
+        }
         if (sym == XK_Escape) {
-          hideWindow();
+          requestExit(true);
           continue;
         }
 
@@ -1841,6 +1857,8 @@ int runSmsApp(int argc, char** argv) {
         }
 
         if (sym == XK_BackSpace) {
+          if (mode==ViewMode::Compose && ((composeField==0 && composeRecipient.empty()) ||
+              (composeField==1 && composeText.empty() && !smsTap.tapActive && !smsTap.pinyinComposing))) continue;
           if (mode == ViewMode::Compose && composeField == 0 &&
               !composeRecipient.empty()) {
             TextCursor::backspaceAt(composeRecipient, recipientCursor);
@@ -2362,7 +2380,7 @@ int runSmsApp(int argc, char** argv) {
             reloadAllData(true);
             if (visible) drawUI();
           } else if (cmd == "CLOSE") {
-            hideWindow();
+            if (visible) requestExit(true);
           } else if (cmd == "OPEN") {
             showWindow("");
           } else if (cmd.rfind("OPEN ", 0) == 0) {

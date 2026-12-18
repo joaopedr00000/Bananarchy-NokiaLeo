@@ -579,7 +579,7 @@ int locker_run_main(int argc, char** argv) {
   PasscodeVerifier verifier;
   verifier.refreshIfNeeded();
 
-  constexpr int64_t kLockerIdleBlankMs = 30000;
+  constexpr int64_t kLockerIdleBlankMs = 10000;
   bool visible = false;
   bool grabHeld = false;
   bool wasScreenBlanked = isScreenBlanked();

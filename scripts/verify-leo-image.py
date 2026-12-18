@@ -80,6 +80,18 @@ def main():
             require(output("e2label", fs).strip() == label, f"bad label for {fs}")
         compare(bootfs, "/" + dtb.name, dtb, tmp)
         compare(bootfs, "/boot.img", boot, tmp)
+        module = "msm8905-cam.ko.zst"
+        camera = compare(root, "/lib/modules/6.12.1-msm8916/kernel/drivers/media/platform/qcom/camss/" + module,
+                         dtb.parent.parent / "camera" / module, tmp)
+        driver = subprocess.check_output(["zstd", "-dc", camera])
+        require(driver == (dtb.parent.parent / "camera/msm8905-cam.ko").read_bytes()
+                and driver[18:20] == b"\x28\x00" and b"vermagic=6.12.1-msm8916 " in driver
+                and all(name in driver for name in (b"bf20a1_init_regs", b"gc030a_init_regs")),
+                "wrong ARM camera module or missing VGA mode tables")
+        for path in ("/usr/bin/remedy", "/usr/share/freej2me/freej2me.jar"):
+            compare(root, path, Path("prebuilt/games" + path), tmp)
+        check_mode(root, "/usr/bin/remedy", 0, 0, 0o755)
+        check_mode(root, "/usr/lib/jvm/java-1.8-openjdk/bin/java", 0, 0, 0o755)
         plugin = "/usr/lib/dwm/plugins/dmenu.so"
         elf = compare(root, plugin, Path("prebuilt/sxmo-x11" + plugin), tmp)
         require(elf.read_bytes()[:5] == b"\x7fELF\x01" and
@@ -90,6 +102,7 @@ def main():
         compare(root, catalog, Path("prebuilt/i18n" + catalog), tmp)
         for path in [plugin, "/usr/bin/dwm", "/etc/local.d/11-leo-cpu-governor.start",
                      "/usr/bin/leo-cpu-governor.sh", "/usr/bin/leo-cpu-governor-menu.sh",
+                     "/usr/bin/leo-apn.py", "/usr/bin/leo-wifi-check.sh", "/usr/bin/leo-tasks.py",
                      "/usr/bin/leo-app-install.sh", "/usr/bin/leo-app-store.sh",
                      "/usr/bin/leo-torch-toggle.sh", "/usr/bin/bananarchy-imsd"]:
             check_mode(root, path, 0, 0, 0o755)

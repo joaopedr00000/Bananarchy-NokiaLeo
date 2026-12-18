@@ -58,7 +58,7 @@ EOF
     libpng-dev \
     libjpeg-turbo-dev \
     curl-dev \
-    mesa-dev >/dev/null
+    mesa-dev pc:egl pc:glesv2 >/dev/null
 
   cp /bananarchy/prebuilt/sxmo-x11/usr/lib/libneoui.so "$SYSROOT/usr/lib/libneoui.so"
   cp /bananarchy/src/neoui/neoui.h "$SYSROOT/usr/include/neoui.h"

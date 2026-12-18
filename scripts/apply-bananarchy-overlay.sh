@@ -163,7 +163,7 @@ echo "[1/4] Installing Bananarchy rootfs overlay (artwork, branding, Sxmo 240x32
 rm -f "$TARGET_ROOTFS/usr/bin/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam" "$TARGET_ROOTFS/etc/doas.d/wheel.conf"
 copy_overlay "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"
 # LEO helper scripts are trusted root-owned executable entrypoints.
-for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh leo-torch-toggle.sh leo-manual-time.sh leo-home-keys.sh; do
+for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh leo-torch-toggle.sh leo-manual-time.sh leo-home-keys.sh leo-apn.py leo-wifi-check.sh leo-tasks.py; do
   chown 0:0 "$TARGET_ROOTFS/usr/bin/$helper"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$helper"
 done
@@ -654,7 +654,7 @@ else
         "$TARGET_ROOTFS/etc/runlevels/default/bananarchy-volume-keys" \
         "$TARGET_ROOTFS/etc/udev/rules.d/72-nokia-beatles-cover.rules" \
         "$TARGET_ROOTFS/etc/bananarchy/cover-display.conf"
-  printf '# Bananarchy hardware drivers that are not probed from a DT node.\n# msm8905-cam registers /dev/video0 (GC2395/GC2385 rear camera).\nmsm8905-cam\n' \
+  printf '# Bananarchy hardware drivers that are not probed from a DT node.\n# msm8905-cam registers /dev/video0 (GC23xx/GC030A/BF20A1 rear camera).\nmsm8905-cam\n' \
     > "$TARGET_ROOTFS/etc/modules-load.d/bananarchy-hardware.conf"
   chmod 0644 "$TARGET_ROOTFS/etc/modules-load.d/bananarchy-hardware.conf"
 fi

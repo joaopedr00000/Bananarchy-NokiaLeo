@@ -415,12 +415,12 @@ inline void registerLcduiAndM3gNatives(Jvm& vm, RuntimeAppContext* ctx) {
                                return JValue::Null();
                              });
     v.registerWildcardNative(cls, "getWidth",
-                             [](Jvm&, JThread&, JValue*) -> JValue {
-                               return JValue::FromInt(240);
+                             [ctx](Jvm&, JThread&, JValue*) -> JValue {
+                               return JValue::FromInt(ctx->canvasFb.width);
                              });
     v.registerWildcardNative(cls, "getHeight",
-                             [](Jvm&, JThread&, JValue*) -> JValue {
-                               return JValue::FromInt(320);
+                             [ctx](Jvm&, JThread&, JValue*) -> JValue {
+                               return JValue::FromInt(ctx->canvasFb.height);
                              });
     v.registerWildcardNative(cls, "isDoubleBuffered",
                              [](Jvm&, JThread&, JValue*) -> JValue {
@@ -638,6 +638,8 @@ inline void registerLcduiAndM3gNatives(Jvm& vm, RuntimeAppContext* ctx) {
   vm.registerWildcardNative(
       "javax/microedition/lcdui/game/GameCanvas", "flushGraphics",
       [ctx](Jvm&, JThread&, JValue*) -> JValue {
+        ctx->canvasFb.maxDrawnX = ctx->gameCanvasBuffer.maxDrawnX;
+        ctx->canvasFb.maxDrawnY = ctx->gameCanvasBuffer.maxDrawnY;
         ctx->canvasFb.pixels = ctx->gameCanvasBuffer.pixels;
         ctx->repaintPending = true;
         return JValue::Null();

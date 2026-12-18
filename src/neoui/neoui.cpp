@@ -1104,21 +1104,17 @@ void neoDrawSoftbar(Display* dpy, Pixmap pix, GC gc, XftDraw* xftDraw,
   XSetForeground(dpy, gc, theme.spec.border);
   XFillRectangle(dpy, pix, gc, 0, sbY, winW, 1);
 
-  if (!leftLabel.empty()) {
-    neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, 6, sbY + 1,
-                 softbarH - 1, leftLabel);
-  }
-  if (!centerLabel.empty()) {
-    int cw = neoPangoWidth(theme.layoutMain, centerLabel);
-    neoDrawPango(xftDraw, theme.layoutMain,
-                 centerCol ? centerCol : &theme.colGreen, (winW - cw) / 2,
-                 sbY + 1, softbarH - 1, centerLabel);
-  }
-  if (!rightLabel.empty()) {
-    int rw = neoPangoWidth(theme.layoutMain, rightLabel);
-    neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, winW - rw - 6,
-                 sbY + 1, softbarH - 1, rightLabel);
-  }
+  const int cell = winW / 3;
+  const int width = std::max(1, cell - 8);
+  if (!leftLabel.empty() && leftLabel != centerLabel)
+    neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, 4, sbY+1,
+                 softbarH-1, leftLabel, width, 0);
+  if (!centerLabel.empty())
+    neoDrawPango(xftDraw, theme.layoutMain, centerCol ? centerCol : &theme.colGreen,
+                 cell+4, sbY+1, softbarH-1, centerLabel, width, 1);
+  if (!rightLabel.empty() && rightLabel != centerLabel && rightLabel != leftLabel)
+    neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, 2*cell+4, sbY+1,
+                 softbarH-1, rightLabel, width, 2);
 }
 
 void neoDrawScrollbar(Display* dpy, Pixmap pix, GC gc, const PluginTheme& theme,

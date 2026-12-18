@@ -345,12 +345,23 @@ case "${1:-status}" in
       [ "${1:-}" = "boot" ] && "$GPS_TIME_HELPER" boot >/dev/null 2>&1 || true
       exit 0
     fi
-    if trigger "$1"; then
-      if wait_sync_complete; then
-        chronyc_cmd makestep || true
-        persist_rtc
-      fi
+    if trigger "$1" && wait_sync_complete; then
+      chronyc_cmd makestep || true
+      persist_rtc
       refresh_statusbar
+    elif [ "$1" = boot ] && [ ! -e "$AIRPLANE_FLAG" ] && [ "$(time_source)" != gps ]; then
+      # Independent boot fallback without changing the configured source list.
+      for server in time.google.com time.nist.gov; do
+        [ ! -e "$AIRPLANE_FLAG" ] && [ "$(time_source)" != gps ] || break
+        chronyc_cmd add server "$server" iburst || continue
+        chronyc_cmd online
+        if wait_sync_complete; then
+          chronyc_cmd makestep || true
+          persist_rtc
+          refresh_statusbar
+          break
+        fi
+      done
     fi
     ;;
   network-down)

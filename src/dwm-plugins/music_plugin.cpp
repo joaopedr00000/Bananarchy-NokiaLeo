@@ -520,6 +520,10 @@ int runMusicApp(int argc, char** argv) {
 
   auto syncPlaybackPowerState = [&]() {
     bool activePlaying = (isPlaying && !isPaused && mpvPid > 0);
+    const char *pausedPath = "/tmp/bananarchy_music_paused.pid";
+    if (isPaused && mpvPid > 0) {
+      if (::access(pausedPath, F_OK) != 0) writeIntFile(pausedPath, static_cast<int>(mpvPid));
+    } else if (::access(pausedPath, F_OK) == 0) ::unlink(pausedPath);
     if (activePlaying) {
       powerSyncAfterStopMs = 0;
       if (!lastPublishedPlaying || lastPublishedMpvPid != mpvPid) {
@@ -1964,6 +1968,9 @@ int runMusicApp(int argc, char** argv) {
             if (queue.empty()) populateDefaultQueue();
             stepTrack(-1);
             if (visible) render();
+          } else if (cmd == "QUIT") {
+            stopPlayback();
+            gRunning = 0;
           } else if (cmd == "STOP") {
             stopPlayback();
             if (visible) render();
@@ -1983,6 +1990,7 @@ int runMusicApp(int argc, char** argv) {
   hideWindow();
   stopMpvDaemon();
   ::unlink(kMusicPlayingPidPath);
+  ::unlink("/tmp/bananarchy_music_paused.pid");
   if (fifoFd >= 0) ::close(fifoFd);
   ::unlink(daemonPidPath.c_str());
   return 0;

@@ -62,6 +62,10 @@ msm-firmware-loader
 msm-firmware-loader-openrc
 msm-firmware-loader-wcnss
 nano
+python3
+mobile-broadband-provider-info
+ca-certificates
+openjdk8-jre
 openssh
 openssh-server-pam
 openvpn

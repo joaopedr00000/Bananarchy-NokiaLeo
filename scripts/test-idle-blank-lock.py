@@ -103,10 +103,12 @@ def main():
 
     # Defaults and user configuration.
     dark()
-    if run(LOCK, "get").stdout.strip() != "30":
-      return failure("default lock delay is not 30 s")
-    if run(LOCK, "label").stdout.strip() != "30s":
+    if run(LOCK, "get").stdout.strip() != "0":
+      return failure("expected immediate lock by default")
+    if run(LOCK, "label").stdout.strip() != "Immediately":
       return failure("default lock delay label")
+    if run(LOCK, "set", "30").stdout.strip() != "30" or run(LOCK, "label").stdout.strip() != "30s":
+      return failure("30 s delay cannot be configured")
     if run(LOCK, "set", "off").stdout.strip() != "off" or \
        run(LOCK, "label").stdout.strip() != "Off":
       return failure("lock delay cannot be disabled")

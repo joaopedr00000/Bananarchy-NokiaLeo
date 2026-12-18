@@ -227,7 +227,8 @@ class RemedyEmulator {
 
   static bool isExternalOverlayActive() {
     if (::access("/tmp/bananarchy_screen_locked", F_OK) == 0 ||
-        ::access("/tmp/dwm_plugin_dmenu.active", F_OK) == 0 ||
+        (::access("/tmp/dwm_plugin_dmenu.active", F_OK) == 0 &&
+         isPidAliveFile("/tmp/dwm_plugin_dmenu.pid")) ||
         ::access("/tmp/sxmo_call_ringing", F_OK) == 0 ||
         ::access("/tmp/sxmo_active_call", F_OK) == 0) {
       return true;
@@ -422,6 +423,7 @@ class RemedyEmulator {
     std::vector<std::string> quickDirs = {
         home + "/Games",
         home + "/Downloads",
+        "/media/sdcard/Games", "/media/sdcard",
         home,
         "/usr/share/games/j2me"};
 
@@ -481,6 +483,8 @@ class RemedyEmulator {
 
     std::error_code ec;
     fs::path cur(browserDir);
+    if (browserDir != "/media/sdcard" && fs::is_directory("/media/sdcard",ec))
+      browserEntries.push_back({"[SD]","/media/sdcard","Cartão SD",true});
     if (cur.has_parent_path() && cur.parent_path() != cur) {
       BrowserEntry up;
       up.label = ".. (Parent Directory)";
@@ -550,8 +554,16 @@ class RemedyEmulator {
     appCtx.sound = &cldcRuntime.sound;
     appCtx.m3g = &m3g;
     appCtx.neoWin = &neoWin;
-    appCtx.canvasFb.clear(0xFF000000u);
-    appCtx.gameCanvasBuffer.clear(0xFF000000u);
+    int width = 240, height = 320;
+    for (const char* key : {"Nokia-MIDlet-Original-Display-Size", "MIDlet-Screen-Size"}) {
+      int w=0,h=0;
+      if (sscanf(suite.getProperty(key).c_str(), "%d%*[,xX ]%d", &w, &h)==2 &&
+          w>=64 && h>=64 && w<=1024 && h<=1024) {
+        width=w; height=h; break;
+      }
+    }
+    appCtx.canvasFb.resize(width,height);
+    appCtx.gameCanvasBuffer.resize(width,height);
 
     cldcRuntime.init(*vm);
     registerLcduiAndM3gNatives(*vm, &appCtx);
@@ -730,10 +742,12 @@ class RemedyEmulator {
     // automatically scaling sub-QVGA games (128x128, 128x160, 176x208, 176x220)
     int maxX = appCtx.canvasFb.maxDrawnX;
     int maxY = appCtx.canvasFb.maxDrawnY;
-    if (cfg.scaleMode != 2 && maxX > 0 && maxX < 192 && maxY > 0 && maxY < 236) {
+    if (appCtx.canvasFb.width!=240 || appCtx.canvasFb.height!=320 || (cfg.scaleMode != 2 && maxX > 0 && maxX < 192 && maxY > 0 && maxY < 236)) {
       int srcW = 240;
       int srcH = 320;
-      if (maxX < 128 && maxY < 128) {
+      if (appCtx.canvasFb.width!=240 || appCtx.canvasFb.height!=320) {
+        srcW=appCtx.canvasFb.width; srcH=appCtx.canvasFb.height;
+      } else if (maxX < 128 && maxY < 128) {
         srcW = 128;
         srcH = 128;
       } else if (maxX < 128 && maxY < 160) {
@@ -750,15 +764,13 @@ class RemedyEmulator {
         srcH = maxY + 1;
       }
       int dstW = 240;
-      int dstH = (cfg.scaleMode == 1)
-                     ? 320
-                     : std::min(320, (srcH * 240 + srcW / 2) / srcW);
+      int dstH = 320;
       int dstY0 = (320 - dstH) / 2;
       std::fill(ximgPixels.begin(), ximgPixels.end(), 0xFF000000u);
       const uint32_t* srcPx = appCtx.canvasFb.pixels.data();
       for (int dy = 0; dy < dstH; ++dy) {
         int sy = (dy * srcH) / dstH;
-        const uint32_t* sRow = srcPx + sy * 240;
+        const uint32_t* sRow = srcPx + sy * appCtx.canvasFb.width;
         uint32_t* dRow = ximgPixels.data() + (dstY0 + dy) * 240;
         for (int dx = 0; dx < dstW; ++dx) {
           int sx = (dx * srcW) / dstW;
@@ -852,33 +864,23 @@ class RemedyEmulator {
                      NEO_HEADER_H + 2, 18, fitted, 224, 0);
 
     int listTop = NEO_HEADER_H + 24;
-    int visibleRows = 7;
-    int rowH = 33;
-    int total = static_cast<int>(browserEntries.size());
-    if (browserSel < browserScroll) browserScroll = browserSel;
-    if (browserSel >= browserScroll + visibleRows) {
-      browserScroll = browserSel - visibleRows + 1;
+    int page=browserSel/12*12;
+    for (int i=0;i<12 && page+i<(int)browserEntries.size();++i) {
+      const auto& entry=browserEntries[page+i];
+      int x=i%3*80, y=listTop+i/3*55;
+      bool selected=page+i==browserSel;
+      if(selected) neoui_fill_rect(x+1,y,78,54,neoui_color(NEO_COLOR_SEL_BG));
+      neoui_set_clip(x+2,y,76,54);
+      neoui_draw_text_centered(NEO_FONT_ICON,entry.isDir?NEO_TEXT_YELLOW:NEO_TEXT_GREEN,
+          x,y,80,30,neoui_icon(entry.isDir?"folder":"gamepad"));
+      neoui_draw_text_centered(NEO_FONT_SMALL,NEO_TEXT_WHITE,x+2,y+30,76,22,
+          (entry.isDir?entry.label:stripExtension(entry.label)).c_str());
+      neoui_reset_clip();
     }
-
-    for (int i = 0; i < visibleRows; ++i) {
-      int idx = browserScroll + i;
-      if (idx >= total) break;
-      int ry = listTop + i * rowH;
-      bool isSel = (idx == browserSel);
-      const auto& en = browserEntries[idx];
-      const char* ic = en.isDir ? neoui_icon("folder") : neoui_icon("gamepad");
-      int icCol = en.isDir ? NEO_TEXT_YELLOW : NEO_TEXT_GREEN;
-      neoui_draw_list_row(idx, ry, rowH, isSel ? 1 : 0, ic, icCol,
-                          en.label.c_str(), "", "");
-    }
-    if (total > visibleRows) {
-      neoui_draw_scrollbar(235, listTop + 2, visibleRows * rowH - 4, total,
-                           visibleRows, browserScroll);
-    }
-
-    neoDrawSoftbar(neoWin.dpy, neoWin.pix, neoWin.gc, neoWin.xftDraw,
-                   neoWin.theme, 240, 320, 26, "Options", "Launch",
-                   hasLoadedMidlet ? "Resume" : "Exit");
+    neoui_draw_text_centered(NEO_FONT_SMALL,NEO_TEXT_YELLOW,0,273,240,20,
+        statusBanner.empty()?"1 Importar   3 FreeJ2ME":statusBanner.c_str());
+    neoDrawSoftbar(neoWin.dpy,neoWin.pix,neoWin.gc,neoWin.xftDraw,
+                   neoWin.theme,240,320,26,"Opções","Abrir",hasLoadedMidlet?"Retomar":"Sair");
     neoWin.present();
   }
 
@@ -1364,6 +1366,8 @@ class RemedyEmulator {
   }
 
   bool handleKeyPress(KeySym ks, unsigned int keycode = 0) {
+    if (ks==XK_F11) return false;
+    if (ks==XK_F10) ks=XK_BackSpace;
     // Normalize Nokia 8110 4G hardware softkeys, Call key, & End/Power key
     if (keycode == 135 || ks == XK_Menu || ks == XF86XK_KbdLcdMenu1 ||
         ks == _EVDEVK(0x246)) {
@@ -1645,11 +1649,40 @@ class RemedyEmulator {
 
     if (mode == EmuUiMode::BROWSER) {
       int total = static_cast<int>(browserEntries.size());
-      if (ks == XK_Up || ks == XK_2) {
-        if (total > 0) browserSel = (browserSel + total - 1) % total;
+      statusBanner.clear();
+      if (total && (ks==XK_1 || ks==XK_3) && !browserEntries[browserSel].isDir) {
+        ZipArchive archive;
+        decltype(suite) info;
+        std::string err;
+        if (!loadSuiteFromJarOrJad(browserEntries[browserSel].fullPath,&archive,&info,&err)) {
+          statusBanner=err;
+        } else if (ks==XK_3) {
+          std::string path=fs::absolute(info.jarPath).string();
+          std::string home=bananarchy::getHomeDirPath();
+          if (chdir(home.c_str())==0) {
+            execl("/usr/lib/jvm/java-1.8-openjdk/bin/java","java","-Xmx80m","-jar",
+                  "/usr/share/freej2me/freej2me.jar",path.c_str(),"240","320",(char*)nullptr);
+          }
+          statusBanner="FreeJ2ME indisponível";
+        } else {
+          std::error_code ec;
+          fs::path dest=fs::path(bananarchy::getHomeDirPath())/"Games";
+          fs::create_directories(dest,ec);
+          auto target=dest/fs::path(info.jarPath).filename();
+          bool ok=!ec && fs::copy_file(info.jarPath,target,fs::copy_options::none,ec);
+          if (ok && !info.jadPath.empty()) {
+            target.replace_extension(".jad");
+            ok=fs::copy_file(info.jadPath,target,fs::copy_options::none,ec);
+          }
+          statusBanner=ok?"Importado":"Confira espaço ou duplicata";
+          scanBrowser();
+        }
         renderBrowserMenu();
-      } else if (ks == XK_Down || ks == XK_8) {
-        if (total > 0) browserSel = (browserSel + 1) % total;
+      } else if (total && (ks==XK_Up || ks==XK_Down || ks==XK_Right || ks==XK_Left ||
+                           ks==XK_2 || ks==XK_8 || ks==XK_4 || ks==XK_6)) {
+        int delta=(ks==XK_Up||ks==XK_2)?-3:(ks==XK_Down||ks==XK_8)?3:
+                  (ks==XK_Left||ks==XK_4)?-1:1;
+        browserSel=(browserSel+delta+3*total)%total;
         renderBrowserMenu();
       } else if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_5) {
         if (total > 0 && browserSel >= 0 && browserSel < total) {

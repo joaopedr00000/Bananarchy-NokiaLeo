@@ -369,7 +369,11 @@ class NetStream {
       lastErr_ = "SSL_CTX_new failed";
       return false;
     }
-    SSL_CTX_set_verify(ctx_, SSL_VERIFY_NONE, nullptr);
+    SSL_CTX_set_verify(ctx_, SSL_VERIFY_PEER, nullptr);
+    if (serverName.empty() || !SSL_CTX_set_default_verify_paths(ctx_)) {
+      lastErr_ = "Missing TLS hostname or certificate store";
+      return false;
+    }
     SSL_CTX_set_min_proto_version(ctx_, TLS1_2_VERSION);
 
     ssl_ = SSL_new(ctx_);
@@ -377,8 +381,11 @@ class NetStream {
       lastErr_ = "SSL_new failed";
       return false;
     }
-    if (!serverName.empty()) {
-      SSL_set_tlsext_host_name(ssl_, serverName.c_str());
+    if (!X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl_), serverName.c_str()) &&
+        (!SSL_set1_host(ssl_, serverName.c_str()) ||
+         !SSL_set_tlsext_host_name(ssl_, serverName.c_str()))) {
+      lastErr_ = "Invalid TLS hostname";
+      return false;
     }
     SSL_set_fd(ssl_, fd_);
 

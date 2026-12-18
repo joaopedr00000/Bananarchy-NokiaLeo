@@ -434,6 +434,7 @@ inline size_t curlWriteVector(void* ptr, size_t size, size_t nmemb,
   size_t total = size * nmemb;
   auto* vec = static_cast<std::vector<uint8_t>*>(userdata);
   const auto* bytes = static_cast<const uint8_t*>(ptr);
+  if (total > 32*1024*1024 - vec->size()) return 0;
   vec->insert(vec->end(), bytes, bytes + total);
   return total;
 }
@@ -445,10 +446,11 @@ inline bool downloadUrlToFile(const std::string& url,
   std::vector<uint8_t> body;
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, url.rfind("https:",0)==0 ? "https" : "http,https");
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+  curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
   curl_easy_setopt(curl, CURLOPT_USERAGENT,
                    "Nokia8110-4G/2.0 (Bananarchy; ReMEdy/1.0) Profile/MIDP-2.0 Configuration/CLDC-1.1");
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curlWriteVector);
@@ -569,6 +571,7 @@ inline bool loadSuiteFromJarOrJad(const std::string& inputPath,
     std::string baseNoExt = stripExtension(inputPath);
     std::string siblingJad = dir + "/" + baseNoExt + ".jad";
     struct stat st {};
+    if (::stat(siblingJad.c_str(), &st) != 0) siblingJad = dir + "/" + baseNoExt + ".JAD";
     if (::stat(siblingJad.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
       outInfo->jadPath = siblingJad;
       std::ifstream in(siblingJad);

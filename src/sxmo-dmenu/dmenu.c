@@ -943,6 +943,7 @@ leo_quick_panel(void)
       && items_count == 11 && mw >= 180 && mh >= 180 && !text[0];
 }
 
+static int leo_brightness, leo_volume, leo_music;
 static const int leo_quick_order[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8, 10};
 
 static int
@@ -1104,13 +1105,32 @@ leo_quick_draw(void)
       else if (i != 5)
         drw_rect(drw, x+w-14, y+9, 8, 2, 1, 0);
     } else {
-      const char *label = i == 10 ? (pt ? "Fechar" : "Close") : (i % 2 ? "+" : "-");
+      const char *label = i == 10 ? (leo_music ? (pt ? "Música" : "Music") : (pt ? "Fechar" : "Close")) : (i % 2 ? "+" : "-");
       leo_quick_center(x + 2, y + 1, w - 4, h - 2, label);
       if (i == 6 || i == 8) {
         drw_setscheme(drw, scheme[SchemeNorm]);
-        drw_text(drw, 8, y, 24, h, 1, neoui_icon(i == 6 ? "brightness" : "speaker"), 0);
-        drw_text(drw, 32, y, MAX(1, x - 38), h, 0,
-                 i == 6 ? (pt ? "Brilho" : "Brightness") : "Volume", 0);
+        char value[48];
+        snprintf(value, sizeof(value), "%s %d%%", i == 6 ? (pt ? "Brilho" : "Brightness") : "Volume",
+                 i == 6 ? leo_brightness : leo_volume);
+        pango_layout_set_font_description(layout, tile);
+        if (i == 6) {
+          drw_text(drw, 5, y, 24, h, 1, neoui_icon("brightness"), 0);
+        } else {
+          int cy = y + h/2;
+          XPoint horn[] = {{5,cy-3},{9,cy-3},{14,cy-8},{14,cy+8},{9,cy+3},{5,cy+3}};
+          XSetForeground(dpy, drw->gc, drw->scheme[ColFg].pixel);
+          XFillPolygon(dpy, drw->drawable, drw->gc, horn, 6, Nonconvex, CoordModeOrigin);
+          if (!leo_volume) {
+            XDrawLine(dpy,drw->drawable,drw->gc,17,cy-4,24,cy+4);
+            XDrawLine(dpy,drw->drawable,drw->gc,17,cy+4,24,cy-4);
+          }
+          for (int k=0; k<3 && leo_volume>33*k; k++) {
+            int r=4+3*k;
+            XDrawArc(dpy,drw->drawable,drw->gc,14-r,cy-r,2*r,2*r,-45*64,90*64);
+          }
+        }
+        drw_text(drw, 29, y, MAX(1, x - 31), h, 0, value, 0);
+        pango_layout_set_font_description(layout, normal);
       }
     }
     if (selected) {
@@ -1799,7 +1819,15 @@ static const char *read_time_source(void);
 static void
 handle_builtin_toggle(const char *toggle_name)
 {
-  if (strcmp(toggle_name, "leo_wifi") == 0) {
+  if (!strncmp(toggle_name,"music_",6)) {
+    int fd=open("/tmp/dwm_plugin_music.fifo",O_WRONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
+    if (fd>=0) {
+      char line[32];
+      snprintf(line,sizeof(line),"%s\n",toggle_name+6);
+      (void)write(fd,line,strlen(line));
+      close(fd);
+    }
+  } else if (strcmp(toggle_name, "leo_wifi") == 0) {
     if (access("/run/bananarchy/airplane-mode", F_OK) != 0)
       (void)system("if LC_ALL=C nmcli radio wifi 2>/dev/null | grep -qx enabled; then doas -n /usr/bin/sxmo_wifitoggle.sh off; else doas -n /usr/bin/sxmo_wifitoggle.sh on; fi");
     spawn_detached_sh("sxmo_hook_statusbar.sh wifi");
@@ -2074,7 +2102,7 @@ activate_selection(unsigned int ev_state)
     }
     if (strncmp(act, "@toggle:", 8) == 0) {
       handle_builtin_toggle(act + 8);
-      if (strcmp(act + 8, "notif_clear_all") == 0) {
+      if (!strcmp(act + 8,"music_QUIT") || strcmp(act + 8, "notif_clear_all") == 0) {
         hide_menu();
         menu_mode = MODE_NONE;
         return;
@@ -3410,11 +3438,11 @@ read_idle_blank_secs(void)
     home = "/home/user";
   snprintf(path, sizeof(path), "%s/.config/sxmo/idle_blank_timeout", home);
   if (!read_first_line(path, buf, sizeof(buf)))
-    return 300;
+    return 15;
   char *end = NULL;
   long v = strtol(buf, &end, 10);
   if (end == buf || v < 0 || v > 86400)
-    return 300;
+    return 15;
   return (int)v;
 }
 
@@ -3570,12 +3598,28 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     char br[32] = "0", mx[32] = "1";
     read_first_line("/sys/class/backlight/backlight/brightness", br, sizeof(br));
     read_first_line("/sys/class/backlight/backlight/max_brightness", mx, sizeof(mx));
+    leo_brightness = 100 * atoi(br) / MAX(1, atoi(mx));
+    FILE *vol = popen("timeout 1 sxmo_audio.sh vol get 2>/dev/null", "r");
+    if (vol) {
+      char pct[24];
+      if (fgets(pct, sizeof(pct), vol)) leo_volume = MIN(100, MAX(0, atoi(pct)));
+      pclose(vol);
+    }
+    leo_music = access("/tmp/bananarchy_music_playing.pid", F_OK)==0 ||
+                access("/tmp/bananarchy_music_paused.pid", F_OK)==0;
     snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
     add_menu_item(label, "@toggle:bright_up", 1);
     LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
     LEO_MENU(ICON_MUS, "Volume +5%", "@toggle:leo_vol_up", 1);
     LEO_MENU(ICON_MUS, "Volume -5%", "@toggle:leo_vol_down", 1);
-    LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
+    if (leo_music) LEO_MENU(ICON_MUS, neoui_tr("Music"), "@menu:leo_player", 1);
+    else LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
+  } else if (!strcmp(menu_name, "leo_player")) {
+    reset_session_defaults(1, neoui_tr("Music"));
+    LEO_MENU(ICON_MUS, LEO_LOCAL("Pausar / reproduzir","Pause / play"), "@toggle:music_PLAYPAUSE", 1);
+    LEO_MENU(ICON_MUS, LEO_LOCAL("Anterior","Previous"), "@toggle:music_PREV", 1);
+    LEO_MENU(ICON_MUS, LEO_LOCAL("Próxima","Next"), "@toggle:music_NEXT", 1);
+    LEO_MENU(ICON_CLS, LEO_LOCAL("Fechar player","Close player"), "@toggle:music_QUIT", 0);
   } else if (strcmp(menu_name, "sys") == 0) {
     reset_session_defaults(1, LEO_LOCAL("Menu principal", "Main menu"));
     append_active_call_entries();
@@ -3593,9 +3637,16 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     LEO_MENU(ICON_MNU, LEO_LOCAL("Todos os recursos", "All features"), "@menu:leo_all", 1);
   } else if (!duress && !strcmp(menu_name,"leo_store")) {
     reset_session_defaults(1, LEO_LOCAL("Loja","Store"));
+    LEO_MENU(ICON_GLB, "Internet", "@menu:store_net", 1);
+    LEO_MENU(ICON_DIR, neoui_tr("Files"), "@menu:store_files", 1);
+    LEO_MENU(ICON_CAL, LEO_LOCAL("Organizador","Organizer"), "@menu:store_tools", 1);
+    LEO_MENU(ICON_CFG, LEO_LOCAL("Atualizar","Refresh"), "sxmo_terminal.sh sh -c 'doas -n /usr/bin/leo-app-install.sh update; read -r _'", 0);
+  } else if (!duress && !strncmp(menu_name,"store_",6)) {
+    reset_session_defaults(1, LEO_LOCAL("Loja","Store"));
     const char *packages[]={"lynx","mc","nnn","ncdu","calcurse","irssi"};
     const char *descs[]={"Navegador","Arquivos","Explorador","Espaço","Agenda","IRC"};
     for (int i=0;i<6;i++) {
+      if (strcmp(menu_name,(i==0||i==5)?"store_net":(i==4?"store_tools":"store_files"))) continue;
       snprintf(cmd,sizeof cmd,"sh /usr/bin/leo-app-store.sh %s",packages[i]);
       snprintf(label,sizeof label,"%s %s - %s",ICON_GRD,packages[i],descs[i]);
       add_menu_item(label,cmd,0);
@@ -3669,6 +3720,17 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     reset_session_defaults(1, LEO_LOCAL("Idioma e teclado", "Language and keyboard"));
     LEO_MENU(ICON_GLB, neoui_tr("Language"), "@plugin:locale", 0);
     LEO_MENU(ICON_KBD, neoui_tr("Keyboard"), "@plugin:kbd", 0);
+    if (!duress) LEO_MENU(ICON_KBD, LEO_LOCAL("Debounce após reiniciar","Debounce after reboot"), "@menu:leo_debounce", 1);
+  } else if (!duress && (!strcmp(menu_name,"leo_debounce") || !strcmp(menu_name,"leo_saver"))) {
+    int keys = !strcmp(menu_name,"leo_debounce");
+    int values[] = {45,55,80,120,160};
+    reset_session_defaults(1, keys ? LEO_LOCAL("Após reiniciar","After reboot") : LEO_LOCAL("Economia","Battery saver"));
+    for (int i=0; i < (keys ? 5 : 6); ++i) {
+      int v = keys ? values[i] : (i+1)*5;
+      snprintf(label,sizeof(label),"%s %d%s",keys ? ICON_KBD : ICON_PWR,v,keys ? " ms" : "%");
+      snprintf(cmd,sizeof(cmd),"doas -n /usr/bin/leo-cpu-governor.sh %s %d",keys ? "debounce" : "threshold",v);
+      add_menu_item(label,cmd,0);
+    }
   } else if (strcmp(menu_name, "leo_cfg_security") == 0) {
     reset_session_defaults(1, LEO_LOCAL("Segurança e privacidade", "Security and privacy"));
     if (!duress) {
@@ -3678,7 +3740,9 @@ open_builtin_menu(const char *menu_name, int keep_idx)
   } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
     reset_session_defaults(1, neoui_tr("System"));
     if (!duress) LEO_MENU(ICON_CFG, LEO_LOCAL("Governors da CPU", "CPU governors"), "sh /usr/bin/leo-cpu-governor-menu.sh", 0);
-    LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "sxmo_terminal.sh htop", 0);
+    if (!duress) LEO_MENU(ICON_PWR, LEO_LOCAL("Economia automática","Automatic saver"), "@menu:leo_saver", 1);
+    LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "/usr/bin/leo-tasks.py", 0);
+    LEO_MENU(ICON_INF, "Htop", "sxmo_terminal.sh htop", 0);
     LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; read -r _'", 0);
     LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
     if (!duress) {
@@ -3734,19 +3798,10 @@ open_builtin_menu(const char *menu_name, int keep_idx)
       add_menu_item_key(label, "Terminal", cmd, 0);
     }
 
-    snprintf(label, sizeof(label), "%s %s", ICON_GRD, neoui_tr("Apps"));
-    add_menu_item_key(label, "Apps", "@menu:applications", 1);
-
-    snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("Games"));
-    add_menu_item_key(label, "Games", "@menu:games", 1);
-
     if (!duress) {
       snprintf(label, sizeof(label), "%s %s", ICON_GRD, neoui_tr("Scripts"));
       add_menu_item_key(label, "Scripts", "@menu:scripts", 1);
     }
-
-    snprintf(label, sizeof(label), "%s %s", ICON_DIR, neoui_tr("Files"));
-    add_menu_item_key(label, "Files", "@plugin:files", 0);
 
     if (!duress) {
       snprintf(label, sizeof(label), "%s %s %s", ICON_DIR, neoui_tr("SD Card"), sdcard_is_mounted_fast() ? ICON_TON : ICON_TOF);
@@ -3758,12 +3813,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
 
     snprintf(label, sizeof(label), "%s %s", ICON_PHL, neoui_tr("Call Log"));
     add_menu_item_key(label, "Call Log", "@plugin:calllog", 0);
-
-    snprintf(label, sizeof(label), "%s %s", ICON_MSG, neoui_tr("Texts"));
-    add_menu_item_key(label, "Texts", "@plugin:sms", 0);
-
-    snprintf(label, sizeof(label), "%s %s", ICON_USR, neoui_tr("Contacts"));
-    add_menu_item_key(label, "Contacts", "@plugin:contacts", 0);
 
     snprintf(label, sizeof(label), "%s %s", ICON_BEL, neoui_tr("Alarms"));
     add_menu_item_key(label, "Alarms", "@plugin:alarm", 0);
@@ -3860,9 +3909,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     snprintf(label, sizeof(label), "%s %s", ICON_WIN, neoui_tr("Windows"));
     add_menu_item_key(label, "Windows", "@menu:wm", 1);
 
-    snprintf(label, sizeof(label), "%s %s", ICON_CFG, neoui_tr("Config"));
-    add_menu_item_key(label, "Config", "@menu:config", 1);
-
     snprintf(label, sizeof(label), "%s %s", ICON_PWR, neoui_tr("Power"));
     add_menu_item_key(label, "Power", "@menu:power", 1);
 
@@ -3880,7 +3926,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
       add_menu_item_key(label, "Bantam", "cd \"$HOME\" && sxmo_terminal.sh bantam", 0);
     }
     if (access("/usr/bin/remedy", X_OK) == 0) {
-      snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("ReMEdy (J2ME)"));
+      snprintf(label, sizeof(label), "%s %s", ICON_GAM, (!strncmp(neoui_i18n_locale(),"pt",2) ? "Jogos J2ME" : neoui_tr("ReMEdy (J2ME)")));
       add_menu_item_key(label, "ReMEdy (J2ME)", "remedy", 0);
     }
     if (!duress) {
@@ -3966,7 +4012,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
       add_menu_item(label, "gambatte", 0);
     }
     if (access("/usr/bin/remedy", X_OK) == 0) {
-      snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("ReMEdy (J2ME)"));
+      snprintf(label, sizeof(label), "%s %s", ICON_GAM, (!strncmp(neoui_i18n_locale(),"pt",2) ? "Jogos J2ME" : neoui_tr("ReMEdy (J2ME)")));
       add_menu_item(label, "remedy", 0);
     }
     const char *rdir = getenv("XDG_RUNTIME_DIR");
@@ -4249,7 +4295,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     reset_session_defaults(1, neoui_tr("Screen blank"));
     int cur = read_idle_blank_secs();
     static const struct { int secs; const char *name; } opts[] = {
-      { 0, N_("Off") }, { 30, N_("30 seconds") }, { 60, N_("1 minute") },
+      { 0, N_("Off") }, { 15, N_("15 s") }, { 30, N_("30 seconds") }, { 60, N_("1 minute") },
       { 300, N_("5 minutes") }, { 600, N_("10 minutes") }, { 1800, N_("30 minutes") }
     };
     for (size_t i = 0; i < sizeof(opts) / sizeof(opts[0]); i++) {
@@ -5232,7 +5278,11 @@ check_softkey_timeout(void)
     soft_deadline = 0;
     clear_softkey_state();
     write_softkey_suppress(now + 250);
-    if (action == 1) {
+    if (action == 1 && menu_mode == MODE_BUILTIN && !strcmp(current_builtin_menu,"leo_store")) {
+      hide_menu();
+      menu_mode=MODE_NONE;
+      spawn_detached_sh("sxmo_terminal.sh sh -c 'doas -n /usr/bin/leo-app-install.sh update; read -r _'");
+    } else if (action == 1) {
       activate_selection(0);
     } else {
       cancel_session();

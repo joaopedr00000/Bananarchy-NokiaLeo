@@ -1,3 +1,4 @@
+#include <sys/wait.h>
 // SPDX-License-Identifier: GPL-2.0-only
 // Bananarchy Networks & Bluetooth Manager Plugin (networks.so / xnetworks)
 
@@ -460,7 +461,7 @@ std::vector<WifiApEntry> queryWifiList(bool forceRescan) {
   std::unordered_set<std::string> savedSsids;
 
   std::string conOut = runCaptureCmd(
-      "nmcli -t -f NAME,TYPE connection show 2>/dev/null");
+      "LC_ALL=C nmcli -t -e no -f NAME,TYPE connection show 2>/dev/null");
   {
     std::istringstream ss(conOut);
     std::string line;
@@ -505,7 +506,7 @@ std::vector<WifiApEntry> queryWifiList(bool forceRescan) {
         ssid.push_back(rawSsid[i]);
       }
     }
-    ssid = trimStr(ssid);
+    // Leading and trailing spaces are significant in an SSID.
     if (ssid.empty()) continue;
 
     WifiApEntry ap;
@@ -1257,7 +1258,7 @@ int runNetworksApp(int argc, char** argv) {
   // Wi-Fi Password modal state
   WifiApEntry targetAp;
   std::string wifiPassword;
-  bool showPassword = false;
+  bool showPassword = false, showApnPassword = false;
   bool airplaneMode = (::access("/run/bananarchy/airplane-mode", F_OK) == 0);
   bool cellOffMode = (::access("/run/bananarchy/cell-off", F_OK) == 0);
 
@@ -1934,7 +1935,7 @@ int runNetworksApp(int argc, char** argv) {
                 (netTap.tapActive || netTap.pinyinComposing) ? &colYellow : &colMuted,
                 18, 144, 18, cand, kWinWidth - 36);
       drawPango(layoutSmall, &colMuted, 18, 164, 18,
-                _("[*] Toggle Show/Hide password"), kWinWidth - 36);
+                showPassword ? "[*] [x] Ver senha" : "[*] [ ] Ver senha", kWinWidth - 36);
       drawPango(layoutSmall, &colMuted, 18, 184, 18,
                 _("[BackSpace] Delete character"), kWinWidth - 36);
 
@@ -1976,7 +1977,7 @@ int runNetworksApp(int argc, char** argv) {
         drawEditableSingleLine(dpy, pix, gc, neo.xftDraw, layoutSmall, &colWhite,
                                &colMuted, 22, fy + 18, kWinWidth - 44, 20,
                                vals[f], isF ? netTap.cursor : vals[f].size(),
-                               isF, pt.spec.accent, "", false, 0, apnComp);
+                               isF, pt.spec.accent, "", f==2 && !showApnPassword, 0, apnComp);
       }
 
       bool saveSel = (apnFieldSel == 3);
@@ -1990,6 +1991,7 @@ int runNetworksApp(int argc, char** argv) {
       drawPango(layoutMain, saveSel ? &colWhite : &colGreen,
                 saveTx, 202, 26, saveLabel, btnW - 8);
 
+      drawPango(layoutSmall, &colWhite, 18, 230, 20, showApnPassword ? "[*] [x] Ver senha" : "[*] [ ] Ver senha", 200);
       drawSoftkeyBar(_("Save"), _("Select"), _("Cancel"));
     } else if (modal == NetModal::HotspotEditor) {
       XSetForeground(dpy, gc, pt.spec.bgOverlay);
@@ -2490,14 +2492,8 @@ int runNetworksApp(int argc, char** argv) {
   // An association can succeed before IPv4 DHCP and routing are usable.
   auto verifyWifi = [](int& rc) {
     if (rc) return;
-    runCaptureCmd("dev=$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE dev status | "
-                  "awk -F: '$2==\"wifi\" && $3==\"connected\"{print $1;exit}'); "
-                  "test -n \"$dev\" || exit 1; "
-                  "ip -4 route show default dev \"$dev\" | grep -q default && exit 0; "
-                  "uuid=$(nmcli -g GENERAL.CON-UUID dev show \"$dev\"); "
-                  "test -n \"$uuid\" && test \"$(nmcli -g ipv4.method con show uuid \"$uuid\")\" = auto || exit 1; "
-                  "nmcli --wait 45 con up uuid \"$uuid\" ifname \"$dev\" >/dev/null && "
-                  "ip -4 route show default dev \"$dev\" | grep -q default", &rc);
+    runCaptureCmd("/usr/bin/leo-wifi-check.sh >/dev/null 2>&1", &rc);
+    rc = rc >= 0 && WIFEXITED(rc) ? WEXITSTATUS(rc) : 1;
   };
 
   auto connectWifiNow = [&](const std::string& ssid, const std::string& pass) {
@@ -2505,22 +2501,24 @@ int runNetworksApp(int argc, char** argv) {
     setBanner(trFmt(_("Connecting to %s..."), ssid.c_str()));
     render();
     int rc = 0;
-    std::string cmd = "nmcli --wait 45 device wifi connect " + shellQuote(ssid);
+    std::string cmd = "LC_ALL=C nmcli --wait 45 device wifi connect " + shellQuote(ssid);
     if (!pass.empty()) {
       cmd += " password " + shellQuote(pass);
     }
     cmd += " >/dev/null 2>&1";
     runCaptureCmd(cmd, &rc);
-    verifyWifi(rc);
+    if (rc) rc = 1; else verifyWifi(rc);
+    std::fill(wifiPassword.begin(),wifiPassword.end(),0);
+    wifiPassword.clear();
     refreshCurrentTab(false);
     runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
-    setBanner(rc == 0 ? trFmt(_("Connected to %s"), ssid.c_str())
+    setBanner(rc == 3 ? "Wi-Fi sem DNS" : rc == 2 ? "Wi-Fi sem rota IP" : rc == 0 ? trFmt(_("Connected to %s"), ssid.c_str())
                       : trFmt(_("Failed to connect to %s"), ssid.c_str()));
   };
 
   auto saveAndConnectApn = [&]() {
     std::string cleanApn = trimStr(apnName);
-    if (cleanApn.empty()) {
+    if (cleanApn.empty() || cleanApn=="LEO-Auto") {
       setBanner(_("APN name cannot be empty"));
       return;
     }
@@ -2528,12 +2526,11 @@ int runNetworksApp(int argc, char** argv) {
     setBanner(trFmt(_("Saving APN %s..."), cleanApn.c_str()));
     render();
     XFlush(dpy);
-    if (cellInfo.gsmConfigured && !cellInfo.gsmConName.empty()) {
-      runCaptureCmd("nmcli connection delete " +
-                    shellQuote(cellInfo.gsmConName) + " >/dev/null 2>&1");
-    }
-    std::string addCmd = "nmcli connection add type gsm con-name " +
-                         shellQuote(cleanApn) + " ifname '*' apn " +
+
+    std::string addCmd = (cellInfo.gsmConName == cleanApn && cleanApn!="LEO-Auto"
+                         ? "nmcli connection modify id " + shellQuote(cleanApn) + " gsm.apn "
+                         : "nmcli connection add type gsm con-name " +
+                           shellQuote(cleanApn) + " ifname '*' apn ") +
                          shellQuote(cleanApn) +
                          " ipv4.method auto ipv4.may-fail yes ipv6.method auto ipv6.may-fail yes"
                          " connection.autoconnect no";
@@ -2546,6 +2543,10 @@ int runNetworksApp(int argc, char** argv) {
     addCmd += " >/dev/null 2>&1";
     int addRc = 0;
     runCaptureCmd(addCmd, &addRc);
+    if (addRc) {
+      setBanner("Erro ao salvar APN");
+      return;
+    }
 
     setBanner(trFmt(_("Connecting APN %s..."), cleanApn.c_str()));
     render();
@@ -2656,10 +2657,19 @@ int runNetworksApp(int argc, char** argv) {
           runCaptureCmd("nmcli device wifi connect " + shellQuote(targetAp.ssid) +
                         " >/dev/null 2>&1", &rc);
         }
-        verifyWifi(rc);
+        if (rc && targetAp.isSaved && !targetAp.security.empty()) {
+          wifiPassword.clear();
+          showPassword=false;
+          netTap.reset("",1);
+          modal=NetModal::WifiPassword;
+          setBanner("Confira a senha Wi-Fi");
+          render();
+          return;
+        }
+        if (rc) rc = 1; else verifyWifi(rc);
         refreshCurrentTab(true);
         runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
-        setBanner(rc == 0 ? trFmt(_("Connected: %s"), targetAp.ssid.c_str())
+        setBanner(rc == 3 ? "Wi-Fi sem DNS" : rc == 2 ? "Wi-Fi sem rota IP" : rc == 0 ? trFmt(_("Connected: %s"), targetAp.ssid.c_str())
                           : std::string(_("Connection failed")));
       }
     } else if (act == 1) {
@@ -2963,7 +2973,7 @@ int runNetworksApp(int argc, char** argv) {
         if (!cellInfo.gsmConfigured && !airplaneMode && !cellOffMode) {
           // NetworkManager selects the internet APN from the SIM home operator.
           int status = 0;
-          runCaptureCmd("nmcli connection add type gsm ifname '*' con-name LEO-Auto "
+          runCaptureCmd("/usr/bin/leo-apn.py || nmcli connection add type gsm ifname '*' con-name LEO-Auto "
                         "gsm.auto-config yes connection.autoconnect no ipv4.method auto "
                         "ipv6.method auto >/dev/null 2>&1", &status);
           if (status == 0) cellInfo = queryCellularInfo();
@@ -2974,6 +2984,7 @@ int runNetworksApp(int argc, char** argv) {
           apnPass.clear();
           apnFieldSel = 0;
           netTap.reset(apnName, 1);
+          showApnPassword=false;
           modal = NetModal::ApnEditor;
         } else {
           bool turnOn = !cellInfo.gsmActive;
@@ -2997,12 +3008,18 @@ int runNetworksApp(int argc, char** argv) {
           runCaptureCmd(std::string("nmcli --wait 75 connection ") +
                         (turnOn ? "up " : "down ") +
                         shellQuote(cellInfo.gsmConName) + " >/dev/null 2>&1", &rc);
+          if (turnOn && rc==0)
+            runCaptureCmd("/usr/bin/leo-wifi-check.sh cellular", &rc);
           if (turnOn && rc != 0 && cellInfo.gsmConName != "LEO-Auto") {
             // Retry with the operator profile without deleting manual credentials.
-            runCaptureCmd("nmcli con show id LEO-Auto >/dev/null 2>&1 || "
+            runCaptureCmd("nmcli con show id LEO-Auto >/dev/null 2>&1 || /usr/bin/leo-apn.py || "
                           "nmcli con add type gsm ifname '*' con-name LEO-Auto "
                           "gsm.auto-config yes connection.autoconnect no >/dev/null 2>&1");
-            runCaptureCmd("nmcli --wait 75 con up id LEO-Auto >/dev/null 2>&1", &rc);
+            runCaptureCmd("apn=$(nmcli -g gsm.apn con show id LEO-Auto) && "
+                          "user=$(nmcli -g gsm.username con show id LEO-Auto) && "
+                          "doas -n /usr/libexec/msm-modem-uim-selection mobile-data-prep "
+                          "\"$apn\" \"$user\" >/dev/null 2>&1 && "
+                          "nmcli --wait 75 con up id LEO-Auto >/dev/null 2>&1 && /usr/bin/leo-wifi-check.sh cellular", &rc);
           }
           if (turnOn && rc != 0) {
             runCaptureCmd("doas -n /usr/libexec/msm-modem-uim-selection restore-dsds >/dev/null 2>&1");
@@ -3010,12 +3027,13 @@ int runNetworksApp(int argc, char** argv) {
           refreshCurrentTab(false);
           runAsyncCmd("sxmo_hook_statusbar.sh modem >/dev/null 2>&1");
           setBanner(turnOn ? (rc == 0 ? _("Mobile Data connected") : _("Mobile Data failed"))
-                           : _("Mobile Data disabled"));
+                           : (rc==0 ? _("Mobile Data disabled") : "Falha ao desligar dados"));
         }
       } else if (cellRowSel == 3) {
         apnName = cellInfo.apn;
         apnUser = cellInfo.username;
         apnPass.clear();
+        showApnPassword=false;
         apnFieldSel = 0;
         netTap.reset(apnName, 1);
         modal = NetModal::ApnEditor;
@@ -3275,6 +3293,11 @@ int runNetworksApp(int argc, char** argv) {
         }
 
         if (modal == NetModal::ApnEditor) {
+          if (!isExternalKeyboardActive() && mapDialKey(sym,kc,ev.xkey.state)=='*') {
+            showApnPassword=!showApnPassword;
+            render();
+            continue;
+          }
           if (sym == XK_Up || sym == XK_KP_Up) {
             if (apnFieldSel < 3) {
               std::string& cur = (apnFieldSel == 0) ? apnName

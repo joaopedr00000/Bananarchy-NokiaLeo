@@ -1249,11 +1249,11 @@ int runFilesApp(int argc, char** argv) {
     if (!duress) {
       if (sdMounted) {
         if (currentDir != "/media/sdcard") {
-          actionsList.push_back({18, kIconFolderOpen, _("Open SD Card (/media/sdcard)")});
+          actionsList.insert(actionsList.begin(), {18, kIconFolderOpen, _("Open SD Card (/media/sdcard)")});
         }
         actionsList.push_back({19, kIconOutCall, _("Unmount / Eject SD Card")});
       } else {
-        actionsList.push_back({20, kIconFolder, _("Mount SD Card (/media/sdcard)")});
+        actionsList.insert(actionsList.begin(), {20, kIconFolder, _("Mount SD Card (/media/sdcard)")});
       }
       actionsList.push_back({12, kIconTerm, _("Open Terminal Here")});
     }
@@ -2103,6 +2103,11 @@ int runFilesApp(int argc, char** argv) {
                 kWinWidth - 28);
     }
 
+    Atom photo = XInternAtom(dpy,"_LEO_PHOTO",False);
+    if (mode==ViewMode::ImageView) {
+      unsigned char value=1;
+      XChangeProperty(dpy,win,photo,photo,8,PropModeReplace,&value,1);
+    } else XDeleteProperty(dpy,win,photo);
     bananarchy::publishEditing(dpy, win);
     XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
     XFlush(dpy);

@@ -290,7 +290,7 @@ static long long dwm_now_ms(void);
 static const char *leo_home_key(int slot)
 {
   static const char *defaults[] = {"notifications","sys","webarchy"};
-  static const char *choices[] = {"notifications","sys","webarchy","config","contacts","sms","camera","quick"};
+  static const char *choices[] = {"notifications","sys","webarchy","config","contacts","sms","camera"};
   char path[512], value[32];
   const char *home=getenv("HOME");
   int n=snprintf(path,sizeof path,"%s/.config/bananarchy/home-%d",home?home:"/home/user",slot);
@@ -307,7 +307,7 @@ static const char *leo_home_label(int slot)
 {
   const char *key=leo_home_key(slot);
   if (!strcmp(key,"notifications")) return "Avisos";
-  if (!strcmp(key,"sys")) return "Menu";
+  if (!strcmp(key,"sys")) return "\xef\x86\xb2 Menu";
   if (!strcmp(key,"webarchy")) return "Web";
   if (!strcmp(key,"config")) return "Config.";
   if (!strcmp(key,"contacts")) return neoui_tr("Names");
@@ -384,7 +384,7 @@ static int leo_menu_fired, leo_power_fired;
  * with evdev input because dwm consumes key events before X sees them,
  * which made the screen turn back off immediately after a wake. */
 static long long last_input_ms = 0;
-static int idle_blank_secs = 300;
+static int idle_blank_secs = 15;
 static int idle_blank_enabled = 1;
 static int idle_blanked = 0;
 static int idle_cfg_loaded = 0;
@@ -1600,6 +1600,7 @@ set_hw_backlight(int on)
 		write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil");
 		char selected_gov[64];
 		read_sysfs_str("/etc/bananarchy/cpu-governor", selected_gov, sizeof(selected_gov));
+		if (!access("/run/leo-saver",F_OK)) strcpy(selected_gov,"powersave");
 		if (selected_gov[0] && strcmp(selected_gov, "auto") != 0)
 			write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", selected_gov);
 		write_sysfs_str("/sys/class/devfreq/1c00000.gpu/governor", "simple_ondemand");
@@ -2810,8 +2811,7 @@ wake_phone(void)
 		set_sxmo_state_str("lock");
 		host_spawn_plugin("locker", "wake");
 		set_hw_backlight(1);
-		const Arg displaycmd = SHCMD("sxmo_wm.sh display on");
-		spawn(&displaycmd);
+		/* locker WAKE restores the backlight without a second asynchronous DPMS cycle. */
 		return;
 	}
 	set_hw_backlight(1);
@@ -2906,7 +2906,7 @@ leo_task_monitor(void)
 	if (is_phone_locked()) return;
 	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
 	(void)leo_hide_native_app();
-	const Arg a = SHCMD("sxmo_terminal.sh htop");
+	const Arg a = SHCMD("/usr/bin/leo-tasks.py");
 	spawn(&a);
 }
 
@@ -2966,6 +2966,7 @@ leo_back(void)
 		return;
 	}
 	if (leo_backspace_if_editing()) return;
+	if (selmon && selmon->sel && !strcmp(selmon->sel->name,"FreeJ2ME")) return;
 	if (leo_hide_native_app()) {
 		int fd = open("/tmp/dwm_plugin_dmenu.fifo", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 		if (fd >= 0) {
@@ -3009,7 +3010,10 @@ leo_red(void)
 		if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
 		return;
 	}
-	if (!is_phone_locked() && !leo_hide_native_app()) killclient(NULL);
+	if (!is_phone_locked()) {
+		if (selmon && selmon->sel) killclient(NULL);
+		else (void)leo_hide_native_app();
+	}
 }
 
 static void
@@ -3372,6 +3376,7 @@ manage(Window w, XWindowAttributes *wa)
 	XSetWindowBorder(dpy, w, scheme[SchemeNorm][ColBorder].pixel);
 	configure(c); /* propagates border_width, if size doesn't change */
 	updatewindowtype(c);
+	if (!strcmp(c->name,"FreeJ2ME")) setfullscreen(c,1);
 	updatesizehints(c);
 	updatewmhints(c);
 	XSelectInput(dpy, w, EnterWindowMask|FocusChangeMask|PropertyChangeMask|StructureNotifyMask);
@@ -3703,6 +3708,10 @@ restack(Monitor *m)
 	drawbar(m);
 	if (!m->sel)
 		return;
+	if (m->sel->isfullscreen) {
+		XRaiseWindow(dpy,m->sel->win);
+		return;
+	}
 	if (m->sel->isfloating || !m->lt[m->sellt]->arrange)
 		XRaiseWindow(dpy, m->sel->win);
 	if (m->lt[m->sellt]->arrange) {
@@ -3719,13 +3728,63 @@ restack(Monitor *m)
 }
 
 /* U1: read the Config-menu timeout live.  0 / sxmo.noidle disables it. */
+/* Foreground override-redirect games are not part of the managed client list. */
+static int leo_idle_seconds(int *dim)
+{
+	Window w;
+	int revert;
+	XClassHint hint = {0};
+	int off = idle_blank_secs;
+	*dim=10;
+	XGetInputFocus(dpy,&w,&revert);
+	if (w>PointerRoot && XGetClassHint(dpy,w,&hint)) {
+		const char *name=hint.res_name ? hint.res_name : "";
+		const char *klass=hint.res_class ? hint.res_class : "";
+		if (!strcasecmp(name,"remedy") || !strcasecmp(name,"gambatte") ||
+		    !strcasecmp(name,"snake") || !strcasecmp(name,"tetris") ||
+		    !strcasecmp(name,"scoundrel") || strstr(klass,"FreeJ2ME")) {
+			*dim=15;
+			off=300;
+		} else if (strstr(name,"camera") || strstr(name,"imv")) off=60;
+		else if (!strcasecmp(name,"mpv") && selmon && selmon->sel && selmon->sel->win==w)
+			off=0;
+		Atom prop=XInternAtom(dpy,"_LEO_PHOTO",False), actual;
+		int format;
+		unsigned long count,rest;
+		unsigned char *value=NULL;
+		if (XGetWindowProperty(dpy,w,prop,0,1,False,prop,&actual,&format,&count,&rest,&value)==Success && actual==prop && count==1) off=60;
+		if (value) XFree(value);
+		if (hint.res_name) XFree(hint.res_name);
+		if (hint.res_class) XFree(hint.res_class);
+	}
+	return off;
+}
+
+static int dim_saved;
+static void leo_dim(int enable)
+{
+	const char *path="/sys/class/backlight/backlight/brightness";
+	char value[32]="";
+	if (enable && !dim_saved) {
+		read_sysfs_str(path,value,sizeof value);
+		if (atoi(value)<2) return;
+		dim_saved=atoi(value);
+		snprintf(value,sizeof value,"%d",MAX(1,dim_saved/3));
+		write_sysfs_str(path,value);
+	} else if (!enable && dim_saved) {
+		snprintf(value,sizeof value,"%d",dim_saved);
+		if (!is_screen_off()) write_sysfs_str(path,value);
+		dim_saved=0;
+	}
+}
+
 static void
 read_idle_blank_config(void)
 {
 	const char *env = getenv("SXMO_UNLOCK_IDLE_TIME");
 	const char *home = getenv("HOME");
 	char path[256], buf[32] = "";
-	int secs = 300;
+	int secs = 15;
 
 	if (!home || !home[0])
 		home = "/home/user";
@@ -3908,16 +3967,17 @@ run(void)
 				timeout_ms = (int)rem;
 			}
 		}
-		/* U1: arm the poll timeout for the idle-blank deadline. */
-		if (idle_blank_enabled && idle_blank_secs > 0 && !idle_blanked &&
-		    !is_screen_off() && !is_passcode_locked() && !is_phone_locked()) {
-			long long now = dwm_now_ms();
-			long long rem = (long long)idle_blank_secs * 1000LL - (now - last_input_ms);
-			if (rem < 50)
-				rem = 50;
-			if (timeout_ms < 0 || rem < timeout_ms)
-				timeout_ms = (int)rem;
-		}
+		int dim_at=10, blank_at=idle_blank_secs;
+		if (idle_blank_enabled && idle_blank_secs>0 && !idle_blanked &&
+		    !is_screen_off() && !is_phone_locked()) {
+			long long age=dwm_now_ms()-last_input_ms;
+			if (age>=9000) blank_at=leo_idle_seconds(&dim_at);
+			leo_dim(blank_at>0 && age>=dim_at*1000LL && age<blank_at*1000LL);
+			long long rem=age<9000 ? 9000-age : (age<dim_at*1000LL ? dim_at*1000LL-age : blank_at*1000LL-age);
+			if (!blank_at) rem=2000;
+			if (rem<50) rem=50;
+			if (timeout_ms<0 || rem<timeout_ms) timeout_ms=(int)rem;
+		} else leo_dim(0);
 		if (poll(fds, nfds, timeout_ms) < 0) {
 			if (errno == EINTR)
 				continue;
@@ -3925,9 +3985,14 @@ run(void)
 		}
 		/* U1: blank only after a genuine period with no keypad/X input.
 		 * wake_phone() clears idle_blanked on the next key press. */
-		if (idle_blank_enabled && idle_blank_secs > 0 && !idle_blanked &&
+		if (idle_blank_enabled && blank_at>0 && !idle_blanked &&
 		    !is_screen_off() && !is_passcode_locked() && !is_phone_locked() &&
-		    (dwm_now_ms() - last_input_ms) >= (long long)idle_blank_secs * 1000LL) {
+		    (dwm_now_ms() - last_input_ms) >= (long long)blank_at * 1000LL &&
+		    !fds[0].revents) {
+			int activity=0;
+			for (int k=0;k<num_input_fds;k++) if (fds[k+1].revents & POLLIN) activity=1;
+			if (activity) { last_input_ms=dwm_now_ms(); continue; }
+			leo_dim(0);
 			const Arg blankcmd = SHCMD("bananarchy-idle-blank.sh off");
 			idle_blanked = 1;
 			spawn(&blankcmd);
@@ -4127,6 +4192,10 @@ setfullscreen(Client *c, int fullscreen)
 		XChangeProperty(dpy, c->win, netatom[NetWMState], XA_ATOM, 32,
 			PropModeReplace, (unsigned char*)0, 0);
 		c->isfullscreen = 0;
+		c->isfloating = c->oldstate;
+		c->bw = c->oldbw;
+		resizeclient(c,c->oldx,c->oldy,c->oldw,c->oldh);
+		arrange(c->mon);
 	}
 }
 

@@ -951,7 +951,7 @@ bool initBrowserEngine(BrowserRuntimeState& st, const std::string& userAgent) {
       "base-cache-directory", cacheDir.c_str(),
       nullptr);
   webkit_website_data_manager_set_tls_errors_policy(
-      dataMgr, WEBKIT_TLS_ERRORS_POLICY_IGNORE);
+      dataMgr, WEBKIT_TLS_ERRORS_POLICY_FAIL);
   WebKitWebContext* webCtx = webkit_web_context_new_with_website_data_manager(dataMgr);
   g_object_unref(dataMgr);
 

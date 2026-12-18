@@ -8,7 +8,7 @@ if [ "$(id -u)" -eq 0 ] && [ "$USER_HOME" = "/root" ] && [ -d /home/user ]; then
 fi
 CFGDIR="${XDG_CONFIG_HOME:-$USER_HOME/.config}/sxmo"
 CFG="$CFGDIR/idle_blank_timeout"
-DEFAULT=300
+DEFAULT=15
 
 get_secs() {
   v="$DEFAULT"

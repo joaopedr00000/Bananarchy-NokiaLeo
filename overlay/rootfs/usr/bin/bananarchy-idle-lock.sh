@@ -11,13 +11,13 @@
 # still returns to the unlocked desktop on every target.
 #
 # Config: ~/.config/sxmo/idle_lock_delay (seconds, "off" disables, 0 locks
-# immediately when the panel blanks).  Default 30 s.
+# immediately when the panel blanks).  Default immediate.
 set -u
 
 CFGDIR="${XDG_CONFIG_HOME:-${HOME:-/home/user}/.config}/sxmo"
 CFG="$CFGDIR/idle_lock_delay"
 PIDFILE="${BANANARCHY_IDLE_LOCK_PIDFILE:-/tmp/bananarchy_idle_lock.pid}"
-DEFAULT=30
+DEFAULT=0
 MAX_DELAY=3600
 LOCK_FLAG="${BANANARCHY_LOCK_FLAG:-/tmp/bananarchy_screen_locked}"
 STATE_CMD="${BANANARCHY_STATE_CMD:-/usr/bin/sxmo_state.sh}"

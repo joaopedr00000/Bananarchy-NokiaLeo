@@ -60,7 +60,13 @@ jobs:
           set -euo pipefail
           python3 scripts/test-leo-target.py
           python3 scripts/test-leo-ui.py
+          python3 scripts/test-leo-network.py
+          python3 scripts/test-leo-camera.py
           sha256sum bootloader/lk2nd-msm8909.img bootloader/loaders/8k.mbn prebuilt/kernel-6.12.1-msm8916/dtbs/qcom-msm8909-nokia-leo.dtb
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
       - name: Rebuild affected ARMv7 libraries and daemons
         run: |
           set -euo pipefail
@@ -68,6 +74,8 @@ jobs:
           ./scripts/build-liblapse.sh 2>&1 | tee liblapse-build.log
           ./scripts/build-bananarchy-daemons.sh 2>&1 | tee daemons-build.log
           ROOTFS_DIR="$PWD/rootfs-leo" ./scripts/build-sxmo-x11.sh 2>&1 | tee sxmo-build.log
+          ROOTFS_DIR="$PWD/rootfs-leo" ./scripts/build-games.sh 2>&1 | tee games-build.log
+          ./scripts/build-freej2me.sh
           ./scripts/sync-prebuilt-overlay.sh
       - name: Refresh gettext source references after keyboard and network changes
         run: python3 scripts/extract-pot.py
@@ -128,6 +136,7 @@ jobs:
             liblapse-build.log
             daemons-build.log
             sxmo-build.log
+            games-build.log
             verify-leo.log
           if-no-files-found: ignore
 
