@@ -310,7 +310,7 @@ static const char *leo_home_label(int slot)
   if (!strcmp(key,"sys")) return "Menu";
   if (!strcmp(key,"webarchy")) return "Web";
   if (!strcmp(key,"config")) return "Config.";
-  if (!strcmp(key,"contacts")) return "Contatos";
+  if (!strcmp(key,"contacts")) return neoui_tr("Names");
   if (!strcmp(key,"camera")) return "Câmera";
   if (!strcmp(key,"quick")) return "Atalhos";
   return "SMS";
