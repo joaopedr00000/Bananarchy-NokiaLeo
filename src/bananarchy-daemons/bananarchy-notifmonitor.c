@@ -59,21 +59,36 @@ static void mkdir_p(const char *path)
   mkdir(buf, 0755);
 }
 
-static void resolve_notifdir(char *out, size_t len)
+static int notif_path(char *out, size_t len, const char *dir, const char *name)
+{
+  size_t d = strlen(dir), n = strlen(name);
+  if(d >= len || len - d < 2 || n >= len - d - 1) {
+    fprintf(stderr, "Notification path exceeds buffer limit\n");
+    return -1;
+  }
+  memcpy(out, dir, d);
+  out[d] = '/';
+  memcpy(out + d + 1, name, n + 1);
+  return 0;
+}
+
+static int resolve_notifdir(char *out, size_t len)
 {
   const char *env_dir = getenv("SXMO_NOTIFDIR");
   const char *xdg_data = getenv("XDG_DATA_HOME");
   const char *home = getenv("HOME");
   if(env_dir && *env_dir && strcmp(env_dir, "/") != 0) {
+    if(strlen(env_dir) >= len) {
+      fprintf(stderr, "SXMO_NOTIFDIR exceeds buffer limit\n");
+      return -1;
+    }
     safe_copy(out, len, env_dir);
-    return;
+    return 0;
   }
-  if(xdg_data && *xdg_data) {
-    snprintf(out, len, "%s/sxmo/notifications", xdg_data);
-    return;
-  }
-  snprintf(out, len, "%s/.local/share/sxmo/notifications",
-           (home && *home) ? home : "/home/user");
+  if(xdg_data && *xdg_data)
+    return notif_path(out, len, xdg_data, "sxmo/notifications");
+  return notif_path(out, len, (home && *home) ? home : "/home/user",
+                    ".local/share/sxmo/notifications");
 }
 
 static void strip_eol(char *s)
@@ -98,7 +113,8 @@ static void clear_notif_group(const char *notifdir, const char *group)
     struct stat st;
     if(de->d_name[0] == '.')
       continue;
-    snprintf(path, sizeof(path), "%s/%s", notifdir, de->d_name);
+    if(notif_path(path, sizeof(path), notifdir, de->d_name) < 0)
+      continue;
     if(stat(path, &st) < 0 || !S_ISREG(st.st_mode))
       continue;
     if(read_first_line(path, line, sizeof(line)) == 0 &&
@@ -122,7 +138,8 @@ static void notifications_hook(const char *notifdir)
       struct stat st;
       if(de->d_name[0] == '.')
         continue;
-      snprintf(path, sizeof(path), "%s/%s", notifdir, de->d_name);
+      if(notif_path(path, sizeof(path), notifdir, de->d_name) < 0)
+        continue;
       if(stat(path, &st) == 0 && S_ISREG(st.st_mode))
         count++;
     }
@@ -329,7 +346,8 @@ int main(void)
   sigaction(SIGINT, &sa, NULL);
   signal(SIGPIPE, SIG_IGN);
 
-  resolve_notifdir(notifdir, sizeof(notifdir));
+  if(resolve_notifdir(notifdir, sizeof(notifdir)) < 0)
+    return 1;
   mkdir_p(notifdir);
 
   dir = opendir(notifdir);
@@ -338,7 +356,8 @@ int main(void)
       char path[PATH_MAX];
       if(de->d_name[0] == '.')
         continue;
-      snprintf(path, sizeof(path), "%s/%s", notifdir, de->d_name);
+      if(notif_path(path, sizeof(path), notifdir, de->d_name) < 0)
+        continue;
       handle_new_notif_file(notifdir, path, 1);
     }
     closedir(dir);
@@ -375,8 +394,8 @@ int main(void)
       if(ev->len > 0 && ev->name[0] != '.' &&
          (ev->mask & (IN_CLOSE_WRITE | IN_MOVED_TO))) {
         char path[PATH_MAX];
-        snprintf(path, sizeof(path), "%s/%s", notifdir, ev->name);
-        handle_new_notif_file(notifdir, path, 0);
+        if(notif_path(path, sizeof(path), notifdir, ev->name) == 0)
+          handle_new_notif_file(notifdir, path, 0);
       }
       off += (int)(sizeof(*ev) + ev->len);
     }
