@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "phone_data.h"
 #include "media_utils.h"
 #include "../sxmo-dwm/dwm_plugin.h"
@@ -273,16 +274,35 @@ int runCameraApp(int argc, char** argv) {
     {
       std::lock_guard<std::mutex> lk(frameMutex);
       cameraReady = false;
-      cameraStatus = _("Starting /dev/video0...");
+      cameraStatus = _("Iniciando câmera...");
     }
 
     int writePipe = vfPipe[1];
     vfThread = std::thread([&, writePipe]() {
-      int fd = ::open("/dev/video0", O_RDWR | O_CLOEXEC);
+      int fd = -1;
+      struct v4l2_format fmt {};
+      for (int idx=0; idx<16; ++idx) {
+        std::string node = "/dev/video" + std::to_string(idx);
+        fd = ::open(node.c_str(), O_RDWR | O_CLOEXEC);
+        if (fd < 0) continue;
+        fmt = {};
+        fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        fmt.fmt.pix.width = kCamW;
+        fmt.fmt.pix.height = kCamH;
+        fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB24;
+        fmt.fmt.pix.field = V4L2_FIELD_NONE;
+        if (::ioctl(fd, VIDIOC_S_FMT, &fmt) == 0 &&
+            fmt.fmt.pix.pixelformat == V4L2_PIX_FMT_RGB24 &&
+            ((fmt.fmt.pix.width == kCamW && fmt.fmt.pix.height == kCamH) ||
+             (fmt.fmt.pix.width == 640 && fmt.fmt.pix.height == 480)) &&
+            (!fmt.fmt.pix.bytesperline || fmt.fmt.pix.bytesperline == fmt.fmt.pix.width*3)) break;
+        ::close(fd);
+        fd = -1;
+      }
       if (fd < 0) {
         std::lock_guard<std::mutex> lk(frameMutex);
         cameraReady = false;
-        cameraStatus = _("/dev/video0 not available");
+        cameraStatus = _("Sem câmera RGB24 compatível");
         if (writePipe >= 0) {
           char c = 'E';
           (void)::write(writePipe, &c, 1);
@@ -291,14 +311,9 @@ int runCameraApp(int argc, char** argv) {
         return;
       }
 
-      struct v4l2_format fmt {};
-      fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-      fmt.fmt.pix.width = kCamW;
-      fmt.fmt.pix.height = kCamH;
-      fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_RGB24;
-      fmt.fmt.pix.field = V4L2_FIELD_NONE;
-      (void)::ioctl(fd, VIDIOC_S_FMT, &fmt);
-
+      const size_t bytes = fmt.fmt.pix.width * fmt.fmt.pix.height * 3;
+      std::vector<uint8_t> scaled;
+      if (bytes != kCamFrameBytes) scaled.resize(kCamFrameBytes);
       bool useMmap = false;
       void* mmapPtr = MAP_FAILED;
       size_t mmapLen = 0;
@@ -318,7 +333,8 @@ int runCameraApp(int argc, char** argv) {
                            fd, buf.m.offset);
           if (mmapPtr != MAP_FAILED) {
             enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-            if (::ioctl(fd, VIDIOC_STREAMON, &type) == 0) {
+            if (mmapLen >= bytes && ::ioctl(fd, VIDIOC_QBUF, &buf) == 0 &&
+                ::ioctl(fd, VIDIOC_STREAMON, &type) == 0) {
               useMmap = true;
             }
           }
@@ -330,6 +346,7 @@ int runCameraApp(int argc, char** argv) {
         localRgb.resize(kCamFrameBytes);
       }
 
+      bool queued = useMmap;
       while (!vfShouldStop && gRunning) {
         bool doSnap = snapRequested.exchange(false);
         bool usedTempFlash = false;
@@ -346,14 +363,16 @@ int runCameraApp(int argc, char** argv) {
           buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
           buf.memory = V4L2_MEMORY_MMAP;
           buf.index = 0;
-          if (::ioctl(fd, VIDIOC_QBUF, &buf) == 0 &&
-              ::ioctl(fd, VIDIOC_DQBUF, &buf) == 0) {
+          if (!queued) queued = ::ioctl(fd, VIDIOC_QBUF, &buf) == 0;
+          if (queued && ::ioctl(fd, VIDIOC_DQBUF, &buf) == 0) {
+            queued = false;
+            if (!buf.bytesused || buf.bytesused >= bytes)
             framePtr = static_cast<const uint8_t*>(mmapPtr);
           }
         } else {
           ::lseek(fd, 0, SEEK_SET);
-          ssize_t r = ::read(fd, localRgb.data(), kCamFrameBytes);
-          if (r == static_cast<ssize_t>(kCamFrameBytes)) {
+          ssize_t r = ::read(fd, localRgb.data(), bytes);
+          if (r == static_cast<ssize_t>(bytes)) {
             framePtr = localRgb.data();
           }
         }
@@ -363,6 +382,13 @@ int runCameraApp(int argc, char** argv) {
         }
 
         if (framePtr) {
+          if (!scaled.empty()) {
+            for (int y=0; y<kCamH; ++y)
+              for (int x=0; x<kCamW; ++x)
+                std::copy_n(framePtr+3*((y*480/kCamH)*640+x*640/kCamW),3,
+                            scaled.data()+3*(y*kCamW+x));
+            framePtr = scaled.data();
+          }
           int zf = zoomFactor.load();
           downscaleViewfinder800x600To240x180(framePtr, vfBack.data(), zf);
 

@@ -111,7 +111,10 @@ xorgdisplay() {
         fi
       fi
       timeout 1 xset s off s noblank >/dev/null 2>&1 || true
-      timeout 1 xset dpms force off >/dev/null 2>&1 || true
+      # LEO already blanks via bl_power. A second DPMS cycle races wake.
+      if ! grep -aq 'nokia,leo' /sys/firmware/devicetree/base/compatible; then
+        timeout 1 xset dpms force off >/dev/null 2>&1 || true
+      fi
       # K5: pin the Adreno 304 devfreq to its minimum OPP while dark.
       if [ -w /sys/class/devfreq/1c00000.gpu/governor ]; then
         printf 'powersave\n' > /sys/class/devfreq/1c00000.gpu/governor 2>/dev/null || true

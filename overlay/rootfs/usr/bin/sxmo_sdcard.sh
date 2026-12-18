@@ -43,6 +43,11 @@ find_sd_disk() {
     case "$bname" in
       *boot*|*rpmb*) continue ;;
     esac
+    # The MMC core distinguishes SD from internal MMC regardless of host number.
+    if [ "$LEO_POLL" = 1 ] && [ "$(cat "$sysblk/device/type" 2>/dev/null)" = SD ] && [ -b "/dev/$bname" ]; then
+      printf '/dev/%s\n' "$bname"
+      return 0
+    fi
     link="$(readlink -f "$sysblk" 2>/dev/null || true)"
     case "$link" in
       *7864900.sdhci*|*7864000.sdhci*)
@@ -155,7 +160,7 @@ do_mount() {
   (
     if command -v flock >/dev/null 2>&1; then
       exec 9>/run/sxmo_sdcard.lock 2>/dev/null || true
-      flock -w 10 9 2>/dev/null || true
+      flock -w 10 9 || exit 1
     fi
 
     if is_mounted; then
@@ -254,7 +259,7 @@ do_unmount() {
   (
     if command -v flock >/dev/null 2>&1; then
       exec 9>/run/sxmo_sdcard.lock 2>/dev/null || true
-      flock -w 10 9 2>/dev/null || true
+      flock -w 10 9 || exit 1
     fi
 
     sync
@@ -417,7 +422,11 @@ case "$cmd" in
         if [ ! -e /sys/bus/platform/drivers/sdhci_msm/7864900.sdhci ] && [ -w /sys/bus/platform/drivers/sdhci_msm/bind ]; then
           printf "7864900.sdhci" > /sys/bus/platform/drivers/sdhci_msm/bind 2>/dev/null || true
         fi
-        printf "auto" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
+        if [ "$LEO_POLL" = 1 ]; then
+          for ctl in /sys/bus/platform/devices/7864*.sdhci; do
+            [ ! -w "$ctl/power/control" ] || printf 'on' > "$ctl/power/control"
+          done
+        fi
         if [ -n "$kname" ]; then
           do_mount "/dev/$kname" >/dev/null 2>&1 || true
         elif [ "$LEO_POLL" = 1 ] || find_sd_part >/dev/null 2>&1; then
@@ -430,7 +439,6 @@ case "$cmd" in
           [ -f "$STATE_FILE" ] && was_mounted=1
           umount -l "$MOUNT_POINT" 2>/dev/null || true
           rm -f "$STATE_FILE" 2>/dev/null || true
-          printf "auto" > /sys/devices/platform/soc@0/7864900.sdhci/power/control 2>/dev/null || true
           if [ "$was_mounted" -eq 1 ] && [ ! -f /tmp/bananarchy_duress_mode ]; then
             notify_user "SD Card" "SD card removed"
           fi

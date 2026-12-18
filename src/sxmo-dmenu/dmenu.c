@@ -144,6 +144,9 @@ static int daemon_mode = 0;
 static int menu_active = 0;
 static int menu_mode = MODE_NONE;
 static int active_client_fd = -1;
+static char parents[16][64], settings_return[64];
+static int settings_pos;
+static int parent_pos[16], depth;
 static char current_builtin_menu[64] = "";
 static int adaptive_menu_active = 0;
 static char pending_keep_key[ADAPTIVE_KEY_MAX] = "";
@@ -719,7 +722,7 @@ reset_session_defaults(int case_insensitive, const char *new_prompt)
   oldcurlen = 0;
   inputw = 0;
   reset_t9_state();
-  if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK")))
+  if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK") || strstr(prompt, "DDMMAAAA") || strstr(prompt, "HHMM")))
     t9_mode = T9_NUM;
   else
     t9_mode = T9_LOWER;
@@ -957,6 +960,44 @@ leo_quick_center(int x, int y, int w, int h, const char *str)
   drw_text(drw, x, y, w, h, pad, str, 0);
 }
 
+static int leo_grid(void)
+{
+  return menu_mode == MODE_BUILTIN && !strcmp(current_builtin_menu,"sys")
+      && items_count == 12 && !text[0] && mw >= 180 && mh >= 200;
+}
+
+static void leo_grid_draw(void)
+{
+  const char *pt[] = {"Telefone","SMS","Contatos","Internet","Mídia","Arquivos",
+                      "Agenda","Apps","Loja","Jogos","Config.","Mais"};
+  const char *en[] = {"Phone","Texts","Contacts","Internet","Media","Files",
+                      "Planner","Apps","Store","Games","Settings","More"};
+  const char **labels = !strncmp(neoui_i18n_locale(),"pt",2) ? pt : en;
+  PangoLayout *layout = drw->fonts->layout;
+  PangoFontDescription *old = pango_font_description_copy(pango_layout_get_font_description(layout));
+  PangoFontDescription *font = pango_font_description_from_string("DejaVuSansM Nerd Font 36px");
+  PangoFontDescription *small = pango_font_description_from_string("Sans 13px");
+  drw_setscheme(drw, scheme[SchemeNorm]);
+  drw_rect(drw,0,0,mw,mh,1,1);
+  for (int i=0;i<12;i++) {
+    int x=i%3*mw/3+2, y=i/3*mh/4+2, w=mw/3-4, h=mh/4-4;
+    drw_setscheme(drw, scheme[sel==items+i ? SchemeSel : SchemeOut]);
+    drw_rect(drw,x,y,w,h,1,1);
+    char icon[16];
+    snprintf(icon,sizeof icon,"%.*s",(int)strcspn(items[i].text," "),items[i].text);
+    pango_layout_set_font_description(layout,font);
+    leo_quick_center(x,y,w,h-21,icon);
+    pango_layout_set_font_description(layout,small);
+    leo_quick_center(x,y+h-21,w,21,labels[i]);
+    if(sel==items+i) drw_rect(drw,x,y,w-1,h-1,0,0);
+  }
+  pango_layout_set_font_description(layout,old);
+  pango_font_description_free(old);
+  pango_font_description_free(font);
+  pango_font_description_free(small);
+  drw_map(drw,win,0,0,mw,mh);
+}
+
 static void
 leo_quick_bounds(int i, int *x, int *y, int *w, int *h)
 {
@@ -1115,6 +1156,7 @@ drawmenu(void)
   int curlen, rcurlen;
   marquee_active = 0;
   marquee_last_draw = dmenu_now_ms();
+  if (leo_grid()) { leo_grid_draw(); return; }
   if (leo_quick_panel()) { leo_quick_draw(); return; }
 
   drw_setscheme(drw, scheme[SchemeNorm]);
@@ -1977,10 +2019,21 @@ activate_selection(unsigned int ev_state)
     if (adaptive_menu_active)
       adaptive_record_usage_key(sel_canon, sel_text, act, (int64_t)time(NULL));
     if (strncmp(act, "@menu:", 6) == 0) {
+      if (!strcmp(act+6, "sys")) depth = 0;
+      else if (depth && !strcmp(act+6, parents[depth-1])) --depth;
+      else if (depth < 16 && strcmp(act+6, current_builtin_menu)) {
+        strcpy(parents[depth], current_builtin_menu);
+        parent_pos[depth++] = cur_idx;
+      }
       open_builtin_menu(act + 6, 0);
       return;
     }
     if (strncmp(act, "@plugin:", 8) == 0) {
+      settings_return[0] = 0;
+      if (!strncmp(current_builtin_menu,"leo_cfg_",8) || !strcmp(current_builtin_menu,"sdcard")) {
+        strcpy(settings_return,current_builtin_menu);
+        settings_pos=cur_idx;
+      }
       if (strncmp(act + 8, "locker", 6) == 0) {
         int lfd = open("/tmp/bananarchy_screen_locked",
                        O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -2090,6 +2143,11 @@ cancel_session(void)
     exit(1);
   }
   if (menu_mode == MODE_BUILTIN) {
+    if (depth) {
+      --depth;
+      open_builtin_menu(parents[depth], parent_pos[depth]);
+      return;
+    }
     if (strncmp(current_builtin_menu, "leo_cfg_", 8) == 0 || strcmp(current_builtin_menu, "leo_config_all") == 0) {
       open_builtin_menu("config", 0);
       return;
@@ -2395,6 +2453,13 @@ keypress(XKeyEvent *ev)
     break;
   }
 
+  if (leo_grid() && (ksym==XK_Left || ksym==XK_Right || ksym==XK_Up || ksym==XK_Down)) {
+    int i=sel ? (int)(sel-items) : 0;
+    int delta=ksym==XK_Left ? -1 : ksym==XK_Right ? 1 : ksym==XK_Up ? -3 : 3;
+    sel=items+(i+delta+12)%12;
+    drawmenu();
+    return;
+  }
   if (leo_quick_panel() && leo_quick_move(ksym)) { drawmenu(); return; }
   if (ksym == XK_F10 && !leo_quick_panel() && (use_text_input || text[0]))
     ksym = XK_BackSpace;
@@ -2663,7 +2728,7 @@ motionnotify(XEvent *e)
     return;
   if (ev->state & ~Button1Mask)
     return;
-  if (leo_quick_panel()) return;
+  if (leo_grid() || leo_quick_panel()) return;
 
   if (lines > 0) {
     y = bh + input_rows * item_bh;
@@ -2720,6 +2785,11 @@ buttonpress(XEvent *e)
     return;
   }
 
+  if (leo_grid()) {
+    int i=ev->y*4/mh*3+ev->x*3/mw;
+    if (i>=0 && i<12) { sel=items+i; drawmenu(); }
+    return;
+  }
   if (leo_quick_panel()) {
     if (ev->button == Button1) {
       for (int i = 0; i < 11; ++i) {
@@ -3517,12 +3587,19 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     LEO_MENU(ICON_DIR, neoui_tr("Files"), "@plugin:files", 0);
     LEO_MENU(ICON_CAL, LEO_LOCAL("Organizador", "Organizer"), "@menu:leo_tools", 1);
     LEO_MENU(ICON_GRD, neoui_tr("Apps"), "@menu:applications", 1);
-    if (!duress) LEO_MENU(ICON_GRD, LEO_LOCAL("Loja de aplicativos", "App store"), "sh /usr/bin/leo-app-store.sh", 0);
+    if (!duress) LEO_MENU("\xef\x81\xba", LEO_LOCAL("Loja de aplicativos", "App store"), "@menu:leo_store", 1);
     LEO_MENU(ICON_GAM, neoui_tr("Games"), "@menu:games", 1);
-    LEO_MENU(ICON_BEL, neoui_tr("Notifications"), "@menu:notifications", 1);
     LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
     LEO_MENU(ICON_MNU, LEO_LOCAL("Todos os recursos", "All features"), "@menu:leo_all", 1);
-    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
+  } else if (!duress && !strcmp(menu_name,"leo_store")) {
+    reset_session_defaults(1, LEO_LOCAL("Loja","Store"));
+    const char *packages[]={"lynx","mc","nnn","ncdu","calcurse","irssi"};
+    const char *descs[]={"Navegador","Arquivos","Explorador","Espaço","Agenda","IRC"};
+    for (int i=0;i<6;i++) {
+      snprintf(cmd,sizeof cmd,"sh /usr/bin/leo-app-store.sh %s",packages[i]);
+      snprintf(label,sizeof label,"%s %s - %s",ICON_GRD,packages[i],descs[i]);
+      add_menu_item(label,cmd,0);
+    }
   } else if (strcmp(menu_name, "leo_phone") == 0) {
     reset_session_defaults(1, LEO_LOCAL("Telefone", "Phone"));
     LEO_MENU(ICON_PHN, neoui_tr("Dialer"), "@plugin:dialer", 0);
@@ -3548,6 +3625,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     LEO_MENU(ICON_MAP, neoui_tr("GPS & Maps"), "@plugin:gps", 0);
   } else if (strcmp(menu_name, "config") == 0) {
     reset_session_defaults(1, neoui_tr("Config"));
+    if (!duress) LEO_MENU(ICON_KBD, LEO_LOCAL("Botões da tela inicial","Home keys"), "sh /usr/bin/leo-home-keys.sh", 0);
     LEO_MENU(ICON_NET, LEO_LOCAL("Conectividade", "Connectivity"), "@menu:leo_cfg_network", 1);
     LEO_MENU(ICON_MUS, LEO_LOCAL("Sons e vibração", "Sound and vibration"), "@menu:leo_cfg_audio", 1);
     LEO_MENU(ICON_THM, neoui_tr("Screen"), "@menu:leo_cfg_screen", 1);
@@ -3610,6 +3688,8 @@ open_builtin_menu(const char *menu_name, int keep_idx)
     }
   } else if (strcmp(menu_name, "leo_all") == 0) {
     reset_session_defaults(1, neoui_tr("Sys"));
+    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
+    LEO_MENU(ICON_BEL, neoui_tr("Notifications"), "@menu:notifications", 1);
     append_active_call_entries();
     char tdesc[64] = "";
     int tstate = timer_menu_state(tdesc, sizeof(tdesc));
@@ -4890,7 +4970,7 @@ handle_client_socket(int sock_fd)
       free(session_prompt);
       session_prompt = strdup(c_argv[++i]);
       prompt = session_prompt;
-      if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK")))
+      if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK") || strstr(prompt, "DDMMAAAA") || strstr(prompt, "HHMM")))
         t9_mode = T9_NUM;
     } else if ((!strcmp(c_argv[i], "-fn") || !strcmp(c_argv[i], "-nb") ||
                 !strcmp(c_argv[i], "-nf") || !strcmp(c_argv[i], "-sb") ||
@@ -4972,9 +5052,17 @@ handle_fifo_commands(int fifo_fd)
         update_t9_status_indicator();
       if (menu_active)
         drawmenu();
+    } else if (!strcmp(line, "RESUME_SETTINGS")) {
+      if (!menu_active && settings_return[0] && active_client_fd < 0 &&
+          access("/tmp/bananarchy_duress_mode",F_OK) != 0) {
+        open_builtin_menu(settings_return, settings_pos);
+      }
+      settings_return[0]=0;
     } else if (strcmp(line, "OPEN") == 0) {
       if (active_client_fd >= 0)
         finish_client_session(1, NULL);
+      settings_return[0]=0;
+      depth = 0;
       open_builtin_menu("sys", 0);
     } else if (strncmp(line, "OPEN ", 5) == 0) {
       const char *arg = line + 5;
@@ -4982,6 +5070,8 @@ handle_fifo_commands(int fifo_fd)
         arg++;
       if (active_client_fd >= 0)
         finish_client_session(1, NULL);
+      settings_return[0]=0;
+      depth = 0;
       open_builtin_menu(arg[0] ? arg : "sys", 0);
     }
   }

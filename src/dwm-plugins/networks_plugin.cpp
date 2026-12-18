@@ -542,7 +542,7 @@ CellularNetInfo queryCellularInfo() {
   CellularNetInfo info;
 
   std::string allCons = runCaptureCmd(
-      "nmcli -t -f NAME,TYPE,ACTIVE connection show 2>/dev/null");
+      "LC_ALL=C nmcli -t -f NAME,TYPE,ACTIVE connection show 2>/dev/null");
   std::istringstream ss(allCons);
   std::string line;
   while (std::getline(ss, line)) {
@@ -553,7 +553,7 @@ CellularNetInfo queryCellularInfo() {
     std::string nm = line.substr(0, c1);
     std::string tp = line.substr(c1 + 1, c2 - c1 - 1);
     std::string act = line.substr(c2 + 1);
-    if (tp == "gsm" && info.gsmConName.empty()) {
+    if (tp == "gsm" && (info.gsmConName.empty() || act == "yes")) {
       info.gsmConfigured = true;
       info.gsmConName = nm;
       info.gsmActive = (act == "yes");
@@ -593,7 +593,7 @@ CellularNetInfo queryCellularInfo() {
         if (info.username == "--") info.username.clear();
       }
     }
-    if (info.apn.empty()) info.apn = info.gsmConName;
+    if (info.apn.empty() && info.gsmConName != "LEO-Auto") info.apn = info.gsmConName;
   }
 
   std::string ipOut = runCaptureCmd("ip -4 -o addr show 2>/dev/null");
@@ -2487,6 +2487,19 @@ int runNetworksApp(int argc, char** argv) {
     render();
   };
 
+  // An association can succeed before IPv4 DHCP and routing are usable.
+  auto verifyWifi = [](int& rc) {
+    if (rc) return;
+    runCaptureCmd("dev=$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE dev status | "
+                  "awk -F: '$2==\"wifi\" && $3==\"connected\"{print $1;exit}'); "
+                  "test -n \"$dev\" || exit 1; "
+                  "ip -4 route show default dev \"$dev\" | grep -q default && exit 0; "
+                  "uuid=$(nmcli -g GENERAL.CON-UUID dev show \"$dev\"); "
+                  "test -n \"$uuid\" && test \"$(nmcli -g ipv4.method con show uuid \"$uuid\")\" = auto || exit 1; "
+                  "nmcli --wait 45 con up uuid \"$uuid\" ifname \"$dev\" >/dev/null && "
+                  "ip -4 route show default dev \"$dev\" | grep -q default", &rc);
+  };
+
   auto connectWifiNow = [&](const std::string& ssid, const std::string& pass) {
     modal = NetModal::None;
     setBanner(trFmt(_("Connecting to %s..."), ssid.c_str()));
@@ -2498,6 +2511,7 @@ int runNetworksApp(int argc, char** argv) {
     }
     cmd += " >/dev/null 2>&1";
     runCaptureCmd(cmd, &rc);
+    verifyWifi(rc);
     refreshCurrentTab(false);
     runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
     setBanner(rc == 0 ? trFmt(_("Connected to %s"), ssid.c_str())
@@ -2642,6 +2656,7 @@ int runNetworksApp(int argc, char** argv) {
           runCaptureCmd("nmcli device wifi connect " + shellQuote(targetAp.ssid) +
                         " >/dev/null 2>&1", &rc);
         }
+        verifyWifi(rc);
         refreshCurrentTab(true);
         runAsyncCmd("sxmo_hook_statusbar.sh wifi >/dev/null 2>&1");
         setBanner(rc == 0 ? trFmt(_("Connected: %s"), targetAp.ssid.c_str())
@@ -2945,6 +2960,14 @@ int runNetworksApp(int argc, char** argv) {
                               : (airplaneMode ? _("Cell-Off OFF (Airplane active)")
                                               : _("Cellular RF ON")));
       } else if (cellRowSel == 2) {
+        if (!cellInfo.gsmConfigured && !airplaneMode && !cellOffMode) {
+          // NetworkManager selects the internet APN from the SIM home operator.
+          int status = 0;
+          runCaptureCmd("nmcli connection add type gsm ifname '*' con-name LEO-Auto "
+                        "gsm.auto-config yes connection.autoconnect no ipv4.method auto "
+                        "ipv6.method auto >/dev/null 2>&1", &status);
+          if (status == 0) cellInfo = queryCellularInfo();
+        }
         if (!cellInfo.gsmConfigured) {
           apnName = cellInfo.apn;
           apnUser = cellInfo.username;
@@ -2974,6 +2997,13 @@ int runNetworksApp(int argc, char** argv) {
           runCaptureCmd(std::string("nmcli --wait 75 connection ") +
                         (turnOn ? "up " : "down ") +
                         shellQuote(cellInfo.gsmConName) + " >/dev/null 2>&1", &rc);
+          if (turnOn && rc != 0 && cellInfo.gsmConName != "LEO-Auto") {
+            // Retry with the operator profile without deleting manual credentials.
+            runCaptureCmd("nmcli con show id LEO-Auto >/dev/null 2>&1 || "
+                          "nmcli con add type gsm ifname '*' con-name LEO-Auto "
+                          "gsm.auto-config yes connection.autoconnect no >/dev/null 2>&1");
+            runCaptureCmd("nmcli --wait 75 con up id LEO-Auto >/dev/null 2>&1", &rc);
+          }
           if (turnOn && rc != 0) {
             runCaptureCmd("doas -n /usr/libexec/msm-modem-uim-selection restore-dsds >/dev/null 2>&1");
           }

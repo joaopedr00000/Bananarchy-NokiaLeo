@@ -12,7 +12,9 @@ rows() {
   done
 }
 while :; do
-  selection="$(rows | dmenu -i -p 'Loja de aplicativos')" || exit 0
+  if [ "$#" -eq 1 ]; then selection="$1"; shift; else
+    selection="$(rows | dmenu -i -p 'Loja de aplicativos')" || exit 0
+  fi
   pkg="${selection%% *}"
   case "$pkg" in lynx|mc|nnn|ncdu|calcurse|irssi) ;; *) exit 0;; esac
   if /sbin/apk info -e "$pkg" >/dev/null 2>&1; then

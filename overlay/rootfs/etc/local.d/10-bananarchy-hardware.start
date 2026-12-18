@@ -15,3 +15,8 @@ for mod in $HW_MODS; do
     sleep 1
   done
 done
+
+# Catch cards detected before udev or before /media was available.
+if [ -x /usr/bin/sxmo_sdcard.sh ]; then
+  /usr/bin/sxmo_sdcard.sh automount boot >/var/log/leo-sdcard.log 2>&1 &
+fi

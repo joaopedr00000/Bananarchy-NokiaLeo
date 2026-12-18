@@ -163,7 +163,7 @@ echo "[1/4] Installing Bananarchy rootfs overlay (artwork, branding, Sxmo 240x32
 rm -f "$TARGET_ROOTFS/usr/bin/bantam" "$TARGET_ROOTFS/usr/local/bin/bantam" "$TARGET_ROOTFS/etc/doas.d/wheel.conf"
 copy_overlay "$BASE_DIR/overlay/rootfs/." "$TARGET_ROOTFS/"
 # LEO helper scripts are trusted root-owned executable entrypoints.
-for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh leo-torch-toggle.sh leo-manual-time.sh; do
+for helper in leo-cpu-governor.sh leo-cpu-governor-menu.sh leo-app-install.sh leo-app-store.sh leo-torch-toggle.sh leo-manual-time.sh leo-home-keys.sh; do
   chown 0:0 "$TARGET_ROOTFS/usr/bin/$helper"
   chmod 0755 "$TARGET_ROOTFS/usr/bin/$helper"
 done
@@ -500,6 +500,16 @@ if [ "$DEVICE" = "nokia-leo" ]; then
 [connection]
 wifi.powersave=2
 wifi.cloned-mac-address=permanent
+
+[main]
+dhcp=internal
+
+[connection-leo-wlan]
+match-device=type:wifi
+ipv4.route-metric=50
+ipv4.dhcp-timeout=45
+ipv4.dns-priority=40
+ipv6.method=auto
 
 [logging]
 level=WARN

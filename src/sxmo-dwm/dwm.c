@@ -287,6 +287,35 @@ static void reload_dwm_theme(void);
 static void load_plugins(void);
 static void unload_plugins(void);
 static long long dwm_now_ms(void);
+static const char *leo_home_key(int slot)
+{
+  static const char *defaults[] = {"notifications","sys","webarchy"};
+  static const char *choices[] = {"notifications","sys","webarchy","config","contacts","sms","camera","quick"};
+  char path[512], value[32];
+  const char *home=getenv("HOME");
+  int n=snprintf(path,sizeof path,"%s/.config/bananarchy/home-%d",home?home:"/home/user",slot);
+  FILE *f=n>0 && (size_t)n<sizeof path ? fopen(path,"r") : NULL;
+  if (f) {
+    int ok=fscanf(f,"%31s",value);
+    fclose(f);
+    if (ok==1) for(size_t i=0;i<sizeof choices/sizeof choices[0];i++)
+      if (!strcmp(value,choices[i])) return choices[i];
+  }
+  return defaults[slot];
+}
+static const char *leo_home_label(int slot)
+{
+  const char *key=leo_home_key(slot);
+  if (!strcmp(key,"notifications")) return "Avisos";
+  if (!strcmp(key,"sys")) return "Menu";
+  if (!strcmp(key,"webarchy")) return "Web";
+  if (!strcmp(key,"config")) return "Config.";
+  if (!strcmp(key,"contacts")) return "Contatos";
+  if (!strcmp(key,"camera")) return "Câmera";
+  if (!strcmp(key,"quick")) return "Atalhos";
+  return "SMS";
+}
+
 static int is_screen_off(void);
 
 static pid_t getparentprocess(pid_t p);
@@ -1176,8 +1205,8 @@ drawsoftbar(Monitor *m, int force)
 			DefaultVisual(dpy, screen), DefaultColormap(dpy, screen));
 		if (d) {
 			unsigned int ew = 0, eh = 0;
-			const char *left_txt = neoui_tr("Menu");
-			const char *right_txt = neoui_tr("Names");
+			const char *left_txt = leo_home_label(0);
+			const char *right_txt = leo_home_label(2);
 			int sh_bar = 26;
 
 			drw_font_getexts(drw->font, left_txt, strlen(left_txt), &ew, &eh, False);
@@ -1186,7 +1215,13 @@ drawsoftbar(Monitor *m, int force)
 			pango_xft_render_layout(d, &scheme[SchemeSel][ColFg],
 				drw->font->layout, 6 * PANGO_SCALE, ty * PANGO_SCALE);
 
-			drw_font_getexts(drw->font, right_txt, strlen(right_txt), &ew, &eh, False);
+			const char *middle = leo_home_label(1);
+            drw_font_getexts(drw->font, middle, strlen(middle), &ew, &eh, False);
+            pango_layout_set_text(drw->font->layout, middle, -1);
+            pango_xft_render_layout(d, &scheme[SchemeSel][ColFg], drw->font->layout,
+                (m->ww-(int)ew)/2 * PANGO_SCALE, ty * PANGO_SCALE);
+
+            drw_font_getexts(drw->font, right_txt, strlen(right_txt), &ew, &eh, False);
 			ty = (sh_bar - (int)eh) / 2;
 			int rx = m->ww - (int)ew - 6;
 			pango_layout_set_text(drw->font->layout, right_txt, strlen(right_txt));
@@ -2419,6 +2454,18 @@ trigger_softkey_chord(long long now)
 	}
 }
 
+static void leo_open_menu(const char *name);
+static void leo_launch_home(int slot)
+{
+  if (is_phone_locked()) return;
+  const char *key=leo_home_key(slot);
+  if (!strcmp(key,"notifications") || !strcmp(key,"config") || !strcmp(key,"sys") || !strcmp(key,"quick"))
+    leo_open_menu(key);
+  else if (access("/tmp/bananarchy_duress_mode", F_OK) == 0)
+    leo_open_menu("sys");
+  else host_spawn_plugin(key, "");
+}
+
 static void
 flush_pending_softkey(void)
 {
@@ -2430,8 +2477,10 @@ flush_pending_softkey(void)
 	XFlush(dpy);
 	if (dwm_now_ms() < read_softkey_suppress())
 		return;
-	/* LEO: left selection key opens the main menu; dedicated F9 opens Settings.
-	 * Preserve the existing simultaneous-softkey launcher chord. */
+	if (pending && selmon && !selmon->sel) {
+		leo_launch_home(pending == SOFTKEY_LEFT ? 0 : 2);
+		return;
+	}
 	if (pending == SOFTKEY_LEFT) {
 		if (is_plugin_loaded("dmenu")) {
 			host_spawn_plugin("dmenu", "sys");
@@ -2728,7 +2777,7 @@ wake_phone(void)
 	const Arg oncmd = SHCMD("sxmo_state.sh set unlock");
 	long long now = dwm_now_ms();
 
-	if (is_flip_closed_now())
+	if (is_flip_closed_now() || (last_wake_ms && now-last_wake_ms < 800))
 		return;
 
 	lid_close_pending = 0;
@@ -2917,7 +2966,15 @@ leo_back(void)
 		return;
 	}
 	if (leo_backspace_if_editing()) return;
-	if (leo_hide_native_app()) return;
+	if (leo_hide_native_app()) {
+		int fd = open("/tmp/dwm_plugin_dmenu.fifo", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd >= 0) {
+			const char resume[] = "RESUME_SETTINGS\n";
+			(void)write(fd, resume, sizeof resume - 1);
+			close(fd);
+		}
+		return;
+	}
 	Client *c = selmon ? selmon->sel : NULL;
 	if (!c) return;
 	/* Use a hidden workspace, so the existing Windows menu can restore it.
@@ -2995,6 +3052,7 @@ leo_handle_key(unsigned int code, int value)
 		return 1;
 	}
 	if (value == 1) {
+		if (last_wake_ms && now-last_wake_ms < 800) { leo_power_deadline=0; return 1; }
 		if (is_screen_off() || is_phone_locked()) {
 			wake_phone(); leo_power_deadline = 0;
 		} else {
@@ -3173,12 +3231,7 @@ keypress(XEvent *e)
 		if (keysym == XK_Return) {
 			XUngrabKeyboard(dpy, CurrentTime);
 			XFlush(dpy);
-			if (is_plugin_loaded("dmenu")) {
-				host_spawn_plugin("dmenu", "sys");
-				return;
-			}
-			const Arg entercmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
-			spawn(&entercmd);
+			leo_launch_home(1);
 			return;
 		} else if (keysym == XK_Left) {
 			const Arg prevtag = { .i = -1 };
