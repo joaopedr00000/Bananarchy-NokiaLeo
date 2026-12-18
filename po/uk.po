@@ -6728,9 +6728,9 @@ msgstr "Введіть пароль WPA/WEP:"
 msgid "# Input mode"
 msgstr "# Режим вводу"
 
-#: src/dwm-plugins/networks_plugin.cpp:1937
-msgid "[*] Toggle Show/Hide password"
-msgstr "[*] Показати/сховати пароль"
+#: src/dwm-plugins/networks_plugin.cpp:1938 src/dwm-plugins/networks_plugin.cpp:1994
+msgid "Show password"
+msgstr "Показати пароль"
 
 #: src/dwm-plugins/networks_plugin.cpp:1939
 #: src/dwm-plugins/networks_plugin.cpp:2111
@@ -11107,6 +11107,10 @@ msgstr "Власний сервер..."
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "1 minute"
 msgstr "1 хвилина"
+
+#: src/sxmo-dmenu/dmenu.c:4298
+msgid "15 s"
+msgstr "15 с"
 
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "30 seconds"

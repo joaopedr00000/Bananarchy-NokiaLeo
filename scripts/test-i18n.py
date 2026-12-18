@@ -170,7 +170,7 @@ def verify_pot_and_catalogs(td: pathlib.Path) -> None:
     for ctx_req in ("weekday", "weekday_abbr", "month", "month_abbr", "compass", "date_fmt"):
         if not any(e["msgctxt"] == ctx_req for e in pot_entries):
             raise AssertionError(f"po/bananarchy.pot missing context {ctx_req!r}")
-    for req_id in ("Default (NTP Pool)", "30 seconds"):
+    for req_id in ("Default (NTP Pool)", "15 s", "30 seconds", "Show password"):
         if (None, req_id) not in pot_keys:
             raise AssertionError(f"po/bananarchy.pot missing dmenu option {req_id!r}")
 
@@ -196,8 +196,8 @@ def verify_pot_and_catalogs(td: pathlib.Path) -> None:
         po_entries = [e for e in parse_po(po_path.read_text(encoding="utf-8")) if e["msgid"] != ""]
         po_map = {(e["msgctxt"], e["msgid"]): e for e in po_entries}
         if set(po_map.keys()) != set(pot_keys.keys()):
-            missing = len(set(pot_keys.keys()) - set(po_map.keys()))
-            extra = len(set(po_map.keys()) - set(pot_keys.keys()))
+            missing = sorted(map(repr, set(pot_keys) - set(po_map)))
+            extra = sorted(map(repr, set(po_map) - set(pot_keys)))
             raise AssertionError(f"{lang}.po key mismatch vs POT: missing={missing}, extra={extra}")
 
         npl = EXPECTED_NPLURALS[lang]

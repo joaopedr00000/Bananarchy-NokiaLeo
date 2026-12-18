@@ -1935,7 +1935,7 @@ int runNetworksApp(int argc, char** argv) {
                 (netTap.tapActive || netTap.pinyinComposing) ? &colYellow : &colMuted,
                 18, 144, 18, cand, kWinWidth - 36);
       drawPango(layoutSmall, &colMuted, 18, 164, 18,
-                showPassword ? "[*] [x] Ver senha" : "[*] [ ] Ver senha", kWinWidth - 36);
+                std::string(showPassword ? "[*] [x] " : "[*] [ ] ") + _("Show password"), kWinWidth - 36);
       drawPango(layoutSmall, &colMuted, 18, 184, 18,
                 _("[BackSpace] Delete character"), kWinWidth - 36);
 
@@ -1991,7 +1991,7 @@ int runNetworksApp(int argc, char** argv) {
       drawPango(layoutMain, saveSel ? &colWhite : &colGreen,
                 saveTx, 202, 26, saveLabel, btnW - 8);
 
-      drawPango(layoutSmall, &colWhite, 18, 230, 20, showApnPassword ? "[*] [x] Ver senha" : "[*] [ ] Ver senha", 200);
+      drawPango(layoutSmall, &colWhite, 18, 230, 20, std::string(showApnPassword ? "[*] [x] " : "[*] [ ] ") + _("Show password"), 200);
       drawSoftkeyBar(_("Save"), _("Select"), _("Cancel"));
     } else if (modal == NetModal::HotspotEditor) {
       XSetForeground(dpy, gc, pt.spec.bgOverlay);

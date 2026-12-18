@@ -6716,9 +6716,9 @@ msgstr "输入 WPA/WEP 密码:"
 msgid "# Input mode"
 msgstr "# 输入模式"
 
-#: src/dwm-plugins/networks_plugin.cpp:1937
-msgid "[*] Toggle Show/Hide password"
-msgstr "[*] 显示/隐藏密码"
+#: src/dwm-plugins/networks_plugin.cpp:1938 src/dwm-plugins/networks_plugin.cpp:1994
+msgid "Show password"
+msgstr "显示密码"
 
 #: src/dwm-plugins/networks_plugin.cpp:1939
 #: src/dwm-plugins/networks_plugin.cpp:2111
@@ -11081,6 +11081,10 @@ msgstr "自定义服务器..."
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "1 minute"
 msgstr "1 分钟"
+
+#: src/sxmo-dmenu/dmenu.c:4298
+msgid "15 s"
+msgstr "15 秒"
 
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "30 seconds"

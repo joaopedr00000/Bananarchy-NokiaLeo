@@ -6722,9 +6722,9 @@ msgstr "Voer WPA/WEP-wachtwoord in:"
 msgid "# Input mode"
 msgstr "# Invoermodus"
 
-#: src/dwm-plugins/networks_plugin.cpp:1937
-msgid "[*] Toggle Show/Hide password"
-msgstr "[*] Wachtwoord tonen/verbergen"
+#: src/dwm-plugins/networks_plugin.cpp:1938 src/dwm-plugins/networks_plugin.cpp:1994
+msgid "Show password"
+msgstr "Wachtwoord tonen"
 
 #: src/dwm-plugins/networks_plugin.cpp:1939
 #: src/dwm-plugins/networks_plugin.cpp:2111
@@ -11094,6 +11094,10 @@ msgstr "Eigen server..."
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "1 minute"
 msgstr "1 minuut"
+
+#: src/sxmo-dmenu/dmenu.c:4298
+msgid "15 s"
+msgstr "15 s"
 
 #: src/sxmo-dmenu/dmenu.c:3720
 msgid "30 seconds"
