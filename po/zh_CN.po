@@ -11306,3 +11306,15 @@ msgstr "中等"
 #: src/xdrawer/xdrawer.cpp:1029
 msgid "Strong"
 msgstr "强烈"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Invalid timezone"
+msgstr "时区无效"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Could not change timezone"
+msgstr "无法更改时区"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Timezone was not applied"
+msgstr "未应用时区"

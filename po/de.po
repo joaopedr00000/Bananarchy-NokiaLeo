@@ -11319,3 +11319,15 @@ msgstr "Mittel"
 #: src/xdrawer/xdrawer.cpp:1029
 msgid "Strong"
 msgstr "Stark"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Invalid timezone"
+msgstr "Ungültige Zeitzone"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Could not change timezone"
+msgstr "Zeitzone konnte nicht geändert werden"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Timezone was not applied"
+msgstr "Zeitzone wurde nicht übernommen"

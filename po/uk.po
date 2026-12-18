@@ -11332,3 +11332,15 @@ msgstr "Середня"
 #: src/xdrawer/xdrawer.cpp:1029
 msgid "Strong"
 msgstr "Сильна"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Invalid timezone"
+msgstr "Неправильний часовий пояс"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Could not change timezone"
+msgstr "Не вдалося змінити часовий пояс"
+
+#: overlay/rootfs/usr/bin/sxmo_timezonechange.sh
+msgid "Timezone was not applied"
+msgstr "Часовий пояс не застосовано"
