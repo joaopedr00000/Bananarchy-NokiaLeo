@@ -819,6 +819,7 @@ int runThemesApp(int argc, char** argv) {
                 kWinWidth - 28);
     }
 
+    bananarchy::publishEditing(dpy, win);
     XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
     XFlush(dpy);
   };

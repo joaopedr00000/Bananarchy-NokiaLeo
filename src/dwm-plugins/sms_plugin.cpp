@@ -1325,6 +1325,7 @@ int runSmsApp(int argc, char** argv) {
       }
     }
 
+    bananarchy::publishEditing(dpy, win);
     XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
     XFlush(dpy);
   };

@@ -3075,6 +3075,7 @@ int neoui_draw_input_box_ex(int x, int y, int w, int h, int is_focused,
   if (!gCtx || !gCtx->w || !gCtx->w->dpy || w <= 0 || h <= 0) return 0;
   w = std::min(w, neoui_width() - x);
   if (w < 16) return 0;
+  if (is_focused) bananarchy::editingFrame() = true;
   const auto& spec = gCtx->w->theme.spec;
 
   int boxY = y;

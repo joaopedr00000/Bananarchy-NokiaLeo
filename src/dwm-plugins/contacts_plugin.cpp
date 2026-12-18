@@ -733,6 +733,7 @@ int runContactsApp(int argc, char** argv) {
     }
 
     if (visible) {
+      bananarchy::publishEditing(dpy, win);
       XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       XFlush(dpy);
     }
@@ -887,6 +888,7 @@ int runContactsApp(int argc, char** argv) {
       visible = true;
       XMapRaised(dpy, win);
       if (!openNewMode && !openVcfMode && !themeChanged) {
+        bananarchy::publishEditing(dpy, win);
         XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       }
       grabPluginKeyboard(dpy, win);

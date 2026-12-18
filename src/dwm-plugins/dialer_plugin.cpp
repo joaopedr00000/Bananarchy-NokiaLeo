@@ -640,6 +640,7 @@ int dialer_run_main(int argc, char** argv) {
               kSoftbarH - 1, rightLabel);
 
     if (visible) {
+      bananarchy::publishEditing(dpy, win);
       XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       XFlush(dpy);
     }
@@ -770,6 +771,7 @@ int dialer_run_main(int argc, char** argv) {
       visible = true;
       XMapRaised(dpy, win);
       if (cleanArg.empty() && !themeChanged) {
+        bananarchy::publishEditing(dpy, win);
         XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       }
       grabPluginKeyboard(dpy, win);

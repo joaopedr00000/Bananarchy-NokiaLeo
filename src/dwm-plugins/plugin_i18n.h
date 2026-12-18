@@ -260,6 +260,7 @@ inline void drawEditableSingleLine(
     bool passwordMask = false, int rightAlign = 0,
     const std::string& composingSuffix = "") {
   if (!dpy || !xftDraw || !layout || !textCol || w <= 4 || h <= 4) return;
+  if (isFocused) editingFrame() = true;
   size_t clampedCur = clampUtf8Cursor(value, cursorByte);
   if (value.empty() && (!isFocused || composingSuffix.empty())) {
     if (!placeholder.empty() && placeholderCol) {
@@ -400,6 +401,7 @@ inline void drawEditableMultiLine(
     uint32_t caretRgb, const std::string& placeholder = "",
     const std::string& composingSuffix = "") {
   if (!dpy || !xftDraw || !layout || !textCol || w <= 8 || h <= 8) return;
+  if (isFocused) editingFrame() = true;
   size_t clampedCur = clampUtf8Cursor(value, cursorByte);
   if (value.empty() && (!isFocused || composingSuffix.empty())) {
     if (!placeholder.empty() && placeholderCol) {

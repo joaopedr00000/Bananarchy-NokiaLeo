@@ -544,6 +544,7 @@ int calllog_run_main(int argc, char** argv) {
               kSoftbarH - 1, softRight);
 
     if (visible) {
+      bananarchy::publishEditing(dpy, win);
       XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       XFlush(dpy);
     }
@@ -691,6 +692,7 @@ int calllog_run_main(int argc, char** argv) {
       visible = true;
       XMapRaised(dpy, win);
       if (!themeChanged) {
+        bananarchy::publishEditing(dpy, win);
         XCopyArea(dpy, pix, win, gc, 0, 0, kWinWidth, kWinHeight, 0, 0);
       }
       grabPluginKeyboard(dpy, win);

@@ -79,3 +79,10 @@ assert positions == sorted(positions)
 assert 'leo_quick_order[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8, 10}' in menu
 assert 'leo_quick_icon(i,' in menu
 print("[ok] LEO tile order, native X11 icons and +/- action order")
+
+# The dedicated hardware key must route to editing before hiding the app.
+back_handler = wm.split("leo_back(void)\n{", 1)[1].split("\n}", 1)[0]
+assert back_handler.index("leo_backspace_if_editing()") < back_handler.index("leo_hide_native_app()")
+assert 'XKeysymToKeycode(dpy, XK_BackSpace)' in wm
+assert 'ksym == XK_F10 && !leo_quick_panel() && (use_text_input || text[0])' in menu
+print("[ok] LEO editing takes priority over backgrounding")

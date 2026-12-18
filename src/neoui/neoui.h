@@ -438,6 +438,28 @@ const char* neoui_input_pinyin_candidates(void);
 
 namespace bananarchy {
 
+// Publish only focus state, never the contents of a field.
+inline bool& editingFrame() {
+  static thread_local bool focused = false;
+  return focused;
+}
+
+inline void publishEditing(Display* display, Window window) {
+  static thread_local Window lastWindow = None;
+  static thread_local Display* lastDisplay = nullptr;
+  static thread_local bool lastState = false;
+  bool focused = editingFrame();
+  editingFrame() = false;
+  if (lastWindow == window && lastDisplay == display && lastState == focused) return;
+  Atom key = XInternAtom(display, "_LEO_EDITING", False);
+  unsigned char value = focused;
+  XChangeProperty(display, window, key, key, 8, PropModeReplace, &value, 1);
+  lastWindow = window;
+  lastDisplay = display;
+  lastState = focused;
+}
+
+
 std::string themeTrim(const std::string& s);
 int themeHexNibble(char c);
 bool parseHexRgb(const std::string& raw, uint32_t* outRgb);
@@ -691,6 +713,7 @@ class NeoWindow {
 
   void present() {
     if (dpy && pix != None && win != None && gc) {
+      publishEditing(dpy, win);
       XCopyArea(dpy, pix, win, gc, 0, 0, width, height, 0, 0);
       XFlush(dpy);
     }

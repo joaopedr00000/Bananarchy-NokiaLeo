@@ -2879,6 +2879,35 @@ leo_focus_is_menu(void)
 	return result;
 }
 
+static int
+leo_backspace_if_editing(void)
+{
+ Window w;
+ int revert, format;
+ Atom type, key = XInternAtom(dpy, "_LEO_EDITING", False);
+ unsigned long count, remaining;
+ unsigned char *data = NULL;
+ XGetInputFocus(dpy, &w, &revert);
+ if (w == None || w == PointerRoot) return 0;
+ int ok = XGetWindowProperty(dpy, w, key, 0, 1, False, key, &type,
+                             &format, &count, &remaining, &data);
+ int editing = ok == Success && type == key && format == 8 && count == 1 && data && data[0];
+ if (data) XFree(data);
+ if (!editing) return 0;
+ XEvent ev = {0};
+ ev.xkey.display = dpy;
+ ev.xkey.window = w;
+ ev.xkey.root = DefaultRootWindow(dpy);
+ ev.xkey.same_screen = True;
+ ev.xkey.keycode = XKeysymToKeycode(dpy, XK_BackSpace);
+ ev.type = KeyPress;
+ XSendEvent(dpy, w, False, KeyPressMask, &ev);
+ ev.type = KeyRelease;
+ XSendEvent(dpy, w, False, KeyReleaseMask, &ev);
+ XFlush(dpy);
+ return 1;
+}
+
 static void
 leo_back(void)
 {
@@ -2887,6 +2916,7 @@ leo_back(void)
 		/* Menus receive F10 through their own keyboard grab. */
 		return;
 	}
+	if (leo_backspace_if_editing()) return;
 	if (leo_hide_native_app()) return;
 	Client *c = selmon ? selmon->sel : NULL;
 	if (!c) return;

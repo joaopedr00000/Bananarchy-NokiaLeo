@@ -2396,6 +2396,8 @@ keypress(XKeyEvent *ev)
   }
 
   if (leo_quick_panel() && leo_quick_move(ksym)) { drawmenu(); return; }
+  if (ksym == XK_F10 && !leo_quick_panel() && (use_text_input || text[0]))
+    ksym = XK_BackSpace;
   if (leo_quick_panel() && len > 0 && ksym != XK_Return && ksym != XK_KP_Enter && ksym != XK_Escape && ksym != XK_F10 && ksym != XK_BackSpace) return;
 
   if (ev->state & ControlMask) {
