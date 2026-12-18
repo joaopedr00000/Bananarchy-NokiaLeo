@@ -3,6 +3,7 @@
 # Runs inside alpine:3.24 with the target rootfs mounted at /rootfs and the
 # repository mounted read-only at /bananarchy. Invoked by bootstrap-rootfs.sh.
 set -eu
+umask 022
 
 ROOTFS="/rootfs"
 REPO="/bananarchy"

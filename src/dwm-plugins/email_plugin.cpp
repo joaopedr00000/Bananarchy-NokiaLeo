@@ -722,7 +722,7 @@ int email_run_main(int argc, char** argv) {
       neoui_draw_input_box(6, kBodyY + 42, 228, 34, composeField == 1 ? 1 : 0,
                            _("Subject:"), composeField == 1 ? neoui_input_get_text() : composeSubject.c_str(),
                            _("Subject line"), 0);
-      neoui_draw_input_box(6, kBodyY + 80, 228, 86, composeField == 2 ? 1 : 0,
+      neoui_draw_input_box(6, kBodyY + 80, neoui_width() - 12, 86, composeField == 2 ? 1 : 0,
                            _("Message Body:"), composeField == 2 ? neoui_input_get_text() : composeBody.c_str(),
                            _("Write message..."), 0);
       neoui_draw_multitap_bar(0, 296 - NEO_SOFTBAR_H - 22, 240, 22,

@@ -2896,6 +2896,7 @@ if ! grep -qF -- '--uim-get-slot-status' "$BASE_DIR/overlay/rootfs/usr/libexec/m
 fi
 if command -v python3 >/dev/null 2>&1; then
   for tst in \
+    scripts/test-dsds-daemon.py \
     scripts/test-lte-mobile-data.py \
     scripts/test-ims-mbn.py \
     scripts/test-imsd-volte.py \
@@ -3219,6 +3220,9 @@ for f in \
 done
 if ! python3 "$BASE_DIR/scripts/test-editbox-cursor.py"; then
   fail "edit-box mid-text cursor movement regression tests failed"
+fi
+if ! python3 "$BASE_DIR/scripts/test-irc-wrap.py"; then
+  fail "IRC chat line wrapping regression tests failed"
 fi
 if ! python3 "$BASE_DIR/scripts/test-tox-wrap.py"; then
   fail "Tox chat line wrapping regression tests failed"

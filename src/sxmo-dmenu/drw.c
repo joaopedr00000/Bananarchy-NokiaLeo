@@ -664,3 +664,41 @@ drw_cur_free(Drw *drw, Cur *cursor)
 	XFreeCursor(drw->dpy, cursor->cursor);
 	free(cursor);
 }
+
+/* Wrap only the display. Selection output and UTF-8 byte offsets stay intact. */
+void
+drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor)
+{
+  if (w < 3 || h < 1) return;
+  XftDraw *d = XftDrawCreate(drw->dpy, drw->drawable,
+                             DefaultVisual(drw->dpy, drw->screen),
+                             DefaultColormap(drw->dpy, drw->screen));
+  if (!d) return;
+  XRectangle clip = { x, y, w, h };
+  XftDrawSetClipRectangles(d, 0, 0, &clip, 1);
+  PangoLayout *layout = pango_layout_copy(drw->fonts->layout);
+  pango_layout_set_single_paragraph_mode(layout, FALSE);
+  pango_layout_set_width(layout, (w - 2) * PANGO_SCALE);
+  pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+  pango_layout_set_text(layout, text, -1);
+  PangoRectangle caret;
+  pango_layout_get_cursor_pos(layout, cursor, &caret, NULL);
+  int cy = caret.y / PANGO_SCALE;
+  int ch = CLAMP(caret.height / PANGO_SCALE, 1, h);
+  int top = y - MAX(0, cy + ch - h);
+  PangoLayoutIter *it = pango_layout_get_iter(layout);
+  do {
+    PangoRectangle rect;
+    pango_layout_iter_get_line_extents(it, NULL, &rect);
+    if (top + rect.y / PANGO_SCALE >= y + h) break;
+    if (top + (rect.y + rect.height) / PANGO_SCALE <= y) continue;
+    pango_xft_render_layout_line(d, &drw->scheme[ColFg],
+        pango_layout_iter_get_line_readonly(it), x * PANGO_SCALE + rect.x,
+        top * PANGO_SCALE + pango_layout_iter_get_baseline(it));
+  } while (pango_layout_iter_next_line(it));
+  pango_layout_iter_free(it);
+  drw_rect(drw, x + CLAMP(caret.x / PANGO_SCALE, 0, w - 2), top + cy, 2, ch, 1, 0);
+  g_object_unref(layout);
+  XftDrawDestroy(d);
+}

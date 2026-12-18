@@ -987,7 +987,7 @@ int xrpn_run_main(int argc, char** argv) {
           std::snprintf(rname, sizeof(rname), "R%02d", r);
           std::string rval = engine.formatReg(engine.mem[r]);
           std::string rightHint = (engine.mem[r] != 0.0) ? "●" : "";
-          neoui_draw_list_row(i, ry, rowH, isSel ? 1 : 0, nullptr,
+          neoui_draw_list_row(i, ry, rowH, isSel ? 1 : 0, kRpnIconReg,
                               NEO_TEXT_MUTED, rname, rval.c_str(),
                               rightHint.c_str());
         }

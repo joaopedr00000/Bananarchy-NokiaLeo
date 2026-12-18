@@ -1598,7 +1598,7 @@ int quagr_run_main(int argc, char** argv) {
                             sendStatusErr ? NEO_TEXT_RED : NEO_TEXT_GREEN,
                             234, kBodyY, 18, sendStatus.c_str(), 76);
 
-      neoui_draw_input_box(6, kBodyY + 21, 228, 34, editModalOpen ? 0 : 1,
+      neoui_draw_input_box(6, kBodyY + 21, neoui_width() - 12, 56, editModalOpen ? 0 : 1,
                            "", neoui_input_get_text(), _("Page text (max 30 bytes)..."),
                            0);
 
@@ -1611,13 +1611,13 @@ int quagr_run_main(int argc, char** argv) {
       std::string meterLbl = trFmt(_("%d / 30 bytes"), static_cast<int>(curBytes));
       neoui_draw_text(NEO_FONT_SMALL,
                       curBytes >= 24 ? NEO_TEXT_YELLOW : NEO_TEXT_MUTED,
-                      8, kBodyY + 58, 16, meterLbl.c_str(), 110);
-      neoui_draw_text_right(NEO_FONT_SMALL, NEO_TEXT_MUTED, 232, kBodyY + 58, 16,
+                      8, kBodyY + 80, 16, meterLbl.c_str(), 110);
+      neoui_draw_text_right(NEO_FONT_SMALL, NEO_TEXT_MUTED, 232, kBodyY + 80, 16,
                             cfg.topicId.c_str(), 112);
-      neoui_draw_progress_bar(8, kBodyY + 76, 224, 5, pct, barCol);
+      neoui_draw_progress_bar(8, kBodyY + 98, 224, 5, pct, barCol);
 
-      int sentY = kBodyY + 86;
-      int sentH = kBodyH - 86 - 20;  // 106 px -> 3 rows * 35
+      int sentY = kBodyY + 108;
+      int sentH = kBodyH - 108 - 20;
       if (txHistory.empty()) {
         neoui_draw_text_centered(NEO_FONT_SMALL, NEO_TEXT_MUTED, 10, sentY + 36,
                                  220, 20, _("No sent pages yet"));

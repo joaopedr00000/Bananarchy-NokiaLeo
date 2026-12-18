@@ -63,3 +63,4 @@ int drw_text_align(Drw *drw, int x, int y, unsigned int w, unsigned int h, const
 void drw_map(Drw *drw, Window win, int x, int y, unsigned int w, unsigned int h);
 
 int drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int pad, const char *text, int offset);
+void drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor);

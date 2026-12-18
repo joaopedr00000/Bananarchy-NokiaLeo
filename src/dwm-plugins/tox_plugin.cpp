@@ -6,6 +6,7 @@
 // - Friend requests, P2P encrypted messaging, and per-friend chat logs
 // - ToxAV Opus audio calls integrated with CallScreen (callscreen.so)
 
+#include <cstring>
 #include "../sxmo-dwm/dwm_plugin.h"
 #include "phone_data.h"
 #include "plugin_i18n.h"
@@ -628,7 +629,11 @@ int tox_run_main(int argc, char** argv) {
         constexpr int kTextX = 6;
         constexpr int kWrapW = 224;
         constexpr int kContIndent = 8;
-        int msgAreaH = kBodyH - 48;
+        const int inputW = neoui_width() - 8;
+        const char* draft = neoui_input_get_text();
+        const int inputH = neoui_text_width(NEO_FONT_MAIN, draft) > inputW - 14 ||
+                           std::strchr(draft, '\n') ? 72 : 26;
+        int msgAreaH = kBodyH - 22 - inputH;
         int lineH = 16;
         int maxLines = std::max(1, (msgAreaH - 4) / lineH);
         int totalRows = static_cast<int>(cachedChatRows.size());
@@ -648,7 +653,7 @@ int tox_run_main(int argc, char** argv) {
           neoui_draw_scrollbar(236, kBodyY, msgAreaH, totalRows, maxLines,
                                startRow);
         }
-        neoui_draw_input_box(4, kBodyY + msgAreaH, 232, 26, 1, "",
+        neoui_draw_input_box(4, kBodyY + msgAreaH, inputW, inputH, 1, "",
                              neoui_input_get_text(), _("Encrypted Tox message..."), 0);
         neoui_draw_multitap_bar(0, 296 - NEO_SOFTBAR_H - 20, 240, 20,
                                 _("[OK] Send  [Call] Voice Call  [*] Mode"));

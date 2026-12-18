@@ -1,6 +1,7 @@
 #!/bin/sh
 # Apply Bananarchy prebuilt binaries, DTBs, panel firmwares, artwork, and Sxmo 240x320 overlay to a target rootfs
 set -eu
+umask 022
 
 BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET_ROOTFS="${1:-${ROOTFS_DIR:-$BASE_DIR/rootfs-leo}}"
@@ -154,7 +155,8 @@ if [ "$(id -u)" != 0 ]; then
     ' sh "$DEVICE"
 fi
 copy_overlay() {
-  cp -af --no-preserve=ownership "$@"
+  # Replace package symlinks instead of following absolute paths outside the rootfs.
+  cp -af --remove-destination --no-preserve=ownership "$@"
 }
 
 echo "[1/4] Installing Bananarchy rootfs overlay (artwork, branding, Sxmo 240x320, UCM, udev)..."
@@ -265,6 +267,9 @@ LC_MESSAGES=pt_BR.UTF-8
 LC_TIME=pt_BR.UTF-8
 LC_NUMERIC=C
 EOF
+chmod 0644 "$TARGET_ROOTFS/etc/bananarchy/locale.conf" \
+  "$TARGET_ROOTFS/home/user/.config/bananarchy/locale.conf" \
+  "$TARGET_ROOTFS/home/user/.config/bananarchy/locale.env"
 chown -R 10000:10000 "$TARGET_ROOTFS/home/user"
 chown 0:0 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf"
 chmod 600 "$TARGET_ROOTFS/etc/doas.d/50-sxmo.conf"
@@ -499,6 +504,7 @@ wifi.cloned-mac-address=permanent
 [logging]
 level=WARN
 EOF
+  chmod 0644 "$TARGET_ROOTFS/etc/NetworkManager/conf.d/99-leo-wifi.conf"
 fi
 
 echo "[3/4] Installing prebuilt Xlibre, Sxmo X11 (dwm/dmenu/st), fcitx5-t9, and Bantam AI agent..."
@@ -678,6 +684,7 @@ if [ -f "$MODULES_INITFS" ]; then
   copy_overlay "$MODULES_INITFS" "$TARGET_ROOTFS$MODULES_DEST"
   printf '%s:%s\n' "$MODULES_DEST" /usr/lib/modules/initramfs.load \
     > "$TARGET_ROOTFS/usr/share/mkinitfs/files/00-device-$DEVICE-modules.files"
+  chmod 0644 "$TARGET_ROOTFS/usr/share/mkinitfs/files/00-device-$DEVICE-modules.files"
 fi
 if [ -f "$TARGET_ROOTFS/boot/extlinux/extlinux.conf" ]; then
   sed -i "s|^[[:space:]]*fdt .*|\tfdt /$DTB_FILE|" "$TARGET_ROOTFS/boot/extlinux/extlinux.conf"

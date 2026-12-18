@@ -76,6 +76,7 @@ static char *embed;
 static int bh, item_bh, mw, mh;
 static int win_x = 0, win_y = 24, win_w = 0, win_h = 0;
 static int default_lines = 10;
+static int input_rows;
 static int avail_h_cached = 296;
 static int inputw = 0, promptw;
 static int lrpad;
@@ -704,6 +705,7 @@ reset_session_defaults(int case_insensitive, const char *new_prompt)
   adaptive_menu_active = 0;
   topbar = 1;
   centered = 0;
+  input_rows = 0;
   use_text_input = 0;
   initialindex = 0;
   fstrncmp = case_insensitive ? strncasecmp : strncmp;
@@ -729,7 +731,7 @@ calcoffsets(void)
   int i, n;
 
   if (lines > 0)
-    n = lines * bh;
+    n = MAX(1, (int)lines - input_rows) * bh;
   else
     n = mw - (promptw + inputw + TEXTW("<") + TEXTW(">"));
   for (i = 0, next = curr; next; next = next->right)
@@ -853,6 +855,32 @@ marquee_offset(struct item *item, int overflow)
   return MAX(0, overflow - (int)(t * overflow / travel));
 }
 
+/* Decorate at paint time so script choices, search and saved usage keys
+ * retain their original values. Keep existing Nerd Font and symbol prefixes. */
+static const char *
+leo_row_icon(const struct item *item)
+{
+  const char *s = item->text;
+  if (!s || !*s) return NULL;
+  gunichar first = g_utf8_get_char_validated(s, -1);
+  if (g_unichar_type(first) == G_UNICODE_PRIVATE_USE ||
+      (first >= 0x2190 && first <= 0x2bff)) return NULL;
+  if (menu_mode == MODE_BUILTIN) {
+    if (!strcmp(current_builtin_menu, "timezone")) return ICON_CLK;
+    if (!strcmp(current_builtin_menu, "sthotkeys")) return ICON_KBD;
+    if (!strncmp(current_builtin_menu, "confirm_", 8))
+      return !strcmp(s, neoui_tr("Yes")) ? neoui_icon("check") : ICON_CLS;
+    if (!strcmp(current_builtin_menu, "wm")) return ICON_WIN;
+    if (!strcmp(current_builtin_menu, "scripts")) return ICON_TRM;
+    if (!strcmp(current_builtin_menu, "applications")) return ICON_GRD;
+  }
+  if (!strcmp(s, "Sim") || !strcmp(s, "Instalar")) return neoui_icon("check");
+  if (!strcmp(s, "Não") || !strcmp(s, "Voltar")) return ICON_CLS;
+  if (prompt && !strncmp(prompt, "CPU:", 4)) return ICON_CFG;
+  if (prompt && !strcmp(prompt, "Loja de aplicativos")) return ICON_GRD;
+  return ICON_ITM;
+}
+
 static int
 drawitem(struct item *item, int x, int y, int w)
 {
@@ -863,6 +891,12 @@ drawitem(struct item *item, int x, int y, int w)
   else
     drw_setscheme(drw, scheme[SchemeNorm]);
 
+  const char *icon = lines > 0 ? leo_row_icon(item) : NULL;
+  if (icon && w > 48) {
+    drw_text(drw, x, y, 24, item_bh, 4, icon, 0);
+    x += 24;
+    w -= 24;
+  }
   int overflow = (int)TEXTW(item->text) - w;
   if (item == sel && lines > 0 && w > 0 && overflow > 0 && strlen(item->text) < sizeof(marquee_label))
     return drw_text_scroll(drw, x, y, w, item_bh, lrpad / 2, item->text, marquee_offset(item, overflow));
@@ -1033,7 +1067,8 @@ leo_quick_draw(void)
       leo_quick_center(x + 2, y + 1, w - 4, h - 2, label);
       if (i == 6 || i == 8) {
         drw_setscheme(drw, scheme[SchemeNorm]);
-        drw_text(drw, 8, y, MAX(1, x - 14), h, 0,
+        drw_text(drw, 8, y, 24, h, 1, neoui_icon(i == 6 ? "brightness" : "speaker"), 0);
+        drw_text(drw, 32, y, MAX(1, x - 38), h, 0,
                  i == 6 ? (pt ? "Brilho" : "Brightness") : "Volume", 0);
       }
     }
@@ -1100,7 +1135,19 @@ drawmenu(void)
   w -= lrpad / 2;
   x += lrpad / 2;
 
-  if (drw->rtl || neoui_text_is_rtl(text)) {
+  int rows = 0;
+  if (lines > 1 && text[0] &&
+      ((int)TEXTW(text) + (int)TEXTW(numbers) + 2 > w || strchr(text, '\n')))
+    rows = matches ? MIN(3, (int)lines - 1) : (int)lines;
+  if (rows != input_rows) {
+    input_rows = rows;
+    calcoffsets();
+  }
+  if (input_rows) {
+    drw_setscheme(drw, scheme[SchemeOut]);
+    drw_rect(drw, 0, bh, mw, input_rows * item_bh, 1, 1);
+    drw_input_wrapped(drw, 6, bh + 1, mw - 12, input_rows * item_bh - 2, text, cursor);
+  } else if (drw->rtl || neoui_text_is_rtl(text)) {
     int avail_w = MAX(0, (int)w - (int)TEXTW(numbers));
     drw_setscheme(drw, scheme[SchemeOut]);
     drw_text(drw, x, 0, avail_w, bh, lrpad / 2, text, 0);
@@ -1127,7 +1174,7 @@ drawmenu(void)
 
   if (lines > 0) {
     x -= lrpad / 2;
-    y = bh;
+    y = bh + input_rows * item_bh;
     for (item = curr; item != next; item = item->right) {
       drawitem(item, 0, y, mw);
       y += item_bh;
@@ -2617,7 +2664,7 @@ motionnotify(XEvent *e)
   if (leo_quick_panel()) return;
 
   if (lines > 0) {
-    y = bh;
+    y = bh + input_rows * item_bh;
     for (item = curr; item != next; item = item->right) {
       if (ev->y >= y && ev->y < (y + item_bh)) {
         sel = item;
@@ -2743,7 +2790,7 @@ buttonpress(XEvent *e)
   if (ev->state & ~ControlMask & ~Button1Mask)
     return;
   if (lines > 0) {
-    y = bh;
+    y = bh + input_rows * item_bh;
     for (item = curr; item != next; item = item->right) {
       if (ev->y >= y && ev->y < (y + item_bh)) {
         sel = item;

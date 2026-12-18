@@ -189,6 +189,24 @@ static void test_vertical_navigation_pango() {
   pango_layout_set_font_description(layout, desc);
   pango_font_description_free(desc);
 
+  for (int width : {112, 180, 216, 240}) {
+    const std::string text = "Ação, conexão e informações\n" + std::string(90, 'W');
+    layoutEditableText(layout, text, width);
+    assert(pango_layout_get_line_count(layout) >= 3);
+    for (int i = 0; i < pango_layout_get_line_count(layout); ++i) {
+      PangoRectangle logical{};
+      pango_layout_line_get_pixel_extents(pango_layout_get_line_readonly(layout, i),
+                                          nullptr, &logical);
+      assert(logical.width <= width - 2);
+    }
+    for (size_t i = 0; i <= text.size(); ++i) {
+      if ((text[i] & 0xc0) == 0x80) continue;
+      PangoRectangle caret{};
+      pango_layout_get_cursor_pos(layout, (int)i, &caret, nullptr);
+      assert(caret.x >= 0 && caret.x / PANGO_SCALE + 2 <= width);
+    }
+  }
+
   std::string body =
       "First line wraps around cleanly across narrow width\n"
       "Second line sits below the first line";

@@ -24,6 +24,7 @@ ed
 evtest
 fcitx5
 fcitx5-gtk3
+font-dejavu-sans-mono-nerd
 font-droid
 font-droid-nonlatin
 font-fira-code

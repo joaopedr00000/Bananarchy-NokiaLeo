@@ -3073,6 +3073,8 @@ int neoui_draw_input_box_ex(int x, int y, int w, int h, int is_focused,
                             const char* placeholder, int password_mask,
                             int cursor_byte) {
   if (!gCtx || !gCtx->w || !gCtx->w->dpy || w <= 0 || h <= 0) return 0;
+  w = std::min(w, neoui_width() - x);
+  if (w < 16) return 0;
   const auto& spec = gCtx->w->theme.spec;
 
   int boxY = y;
@@ -3141,10 +3143,12 @@ int neoui_draw_input_box_ex(int x, int y, int w, int h, int is_focused,
   bool valRtl = !password_mask &&
                 ((!val.empty() && neoui_text_is_rtl(val.c_str()) != 0) ||
                  (val.empty() && neoui_i18n_is_rtl() != 0));
-  int availW = std::max(16, w - 12);
+  // Reserve the caret in addition to both six-pixel insets.
+  int availW = w - 14;
 
   if (boxH >= 48 && !password_mask) {
     // Multi-line wrapped box with cursor tracking
+    pango_layout_set_single_paragraph_mode(layout, FALSE);
     pango_layout_set_auto_dir(layout, TRUE);
     pango_layout_set_width(layout, availW * PANGO_SCALE);
     pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
@@ -3153,10 +3157,10 @@ int neoui_draw_input_box_ex(int x, int y, int w, int h, int is_focused,
     pango_layout_set_text(layout, disp.c_str(), static_cast<int>(disp.size()));
 
     PangoRectangle strongPos{};
-    pango_layout_index_to_pos(layout, static_cast<int>(dispCursor), &strongPos);
+    pango_layout_get_cursor_pos(layout, static_cast<int>(dispCursor), &strongPos, nullptr);
     int cRelX = strongPos.x / PANGO_SCALE;
     int cRelY = strongPos.y / PANGO_SCALE;
-    int cH = std::max(14, strongPos.height / PANGO_SCALE);
+    int cH = std::min(boxH - 8, std::max(14, strongPos.height / PANGO_SCALE));
 
     int innerH = std::max(16, boxH - 8);
     int scrollY = 0;

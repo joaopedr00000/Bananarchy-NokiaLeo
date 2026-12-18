@@ -207,16 +207,22 @@ inline int measurePangoWidth(PangoLayout* layout, const std::string& text) {
   return logical.width;
 }
 
+// The same pixel budget must drive line breaks, caret movement and painting.
+inline void layoutEditableText(PangoLayout* layout, const std::string& text, int widthPx) {
+  pango_layout_set_single_paragraph_mode(layout, FALSE);
+  pango_layout_set_auto_dir(layout, TRUE);
+  pango_layout_set_width(layout, std::max(1, widthPx - 2) * PANGO_SCALE);
+  pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+  pango_layout_set_text(layout, text.c_str(), static_cast<int>(text.size()));
+}
+
 inline bool moveCursorVertically(PangoLayout* layout, const std::string& text,
                                  int widthPx, size_t& cursorByte,
                                  int deltaLines) {
   if (!layout || widthPx <= 0 || deltaLines == 0) return false;
   cursorByte = clampUtf8Cursor(text, cursorByte);
-  pango_layout_set_auto_dir(layout, TRUE);
-  pango_layout_set_width(layout, widthPx * PANGO_SCALE);
-  pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
-  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
-  pango_layout_set_text(layout, text.c_str(), static_cast<int>(text.size()));
+  layoutEditableText(layout, text, widthPx);
 
   int lineIdx = 0;
   int xPos = 0;
@@ -408,9 +414,9 @@ inline void drawEditableMultiLine(
       pango_layout_set_text(layout, placeholder.c_str(),
                             static_cast<int>(placeholder.size()));
       XRectangle clipRect{};
-      clipRect.x = static_cast<short>(x - 1);
+      clipRect.x = static_cast<short>(x);
       clipRect.y = static_cast<short>(y);
-      clipRect.width = static_cast<unsigned short>(w + 3);
+      clipRect.width = static_cast<unsigned short>(w);
       clipRect.height = static_cast<unsigned short>(h);
       XSetClipRectangles(dpy, gc, 0, 0, &clipRect, 1, YXBanded);
       XftDrawSetClipRectangles(xftDraw, 0, 0, &clipRect, 1);
@@ -461,25 +467,21 @@ inline void drawEditableMultiLine(
 
   bool valRtl = (!value.empty() && neoui_text_is_rtl(value.c_str()) != 0) ||
                 (value.empty() && neoui_i18n_is_rtl() != 0);
-  pango_layout_set_auto_dir(layout, TRUE);
-  pango_layout_set_width(layout, w * PANGO_SCALE);
-  pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
-  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+  layoutEditableText(layout, disp, w);
   pango_layout_set_alignment(layout, valRtl ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
-  pango_layout_set_text(layout, disp.c_str(), static_cast<int>(disp.size()));
 
   PangoRectangle strongPos{};
-  pango_layout_index_to_pos(layout, static_cast<int>(dispCur), &strongPos);
+  pango_layout_get_cursor_pos(layout, static_cast<int>(dispCur), &strongPos, nullptr);
   int cRelX = strongPos.x / PANGO_SCALE;
   int cRelY = strongPos.y / PANGO_SCALE;
-  int cH = std::max(14, strongPos.height / PANGO_SCALE);
+  int cH = std::min(h, std::max(14, strongPos.height / PANGO_SCALE));
   int scrollY = 0;
   if (cRelY + cH > h) scrollY = (cRelY + cH) - h;
 
   XRectangle clipRect{};
-  clipRect.x = static_cast<short>(x - 1);
+  clipRect.x = static_cast<short>(x);
   clipRect.y = static_cast<short>(y);
-  clipRect.width = static_cast<unsigned short>(w + 3);
+  clipRect.width = static_cast<unsigned short>(w);
   clipRect.height = static_cast<unsigned short>(h);
   XSetClipRectangles(dpy, gc, 0, 0, &clipRect, 1, YXBanded);
   XftDrawSetClipRectangles(xftDraw, 0, 0, &clipRect, 1);

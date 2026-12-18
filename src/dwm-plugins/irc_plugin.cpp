@@ -8,6 +8,7 @@
 // - Resident background mode with highlight/DM vibration alerts
 // - NeoUI 3-tab interface: Chat View, Buffers List, and Server Manager
 
+#include <cstring>
 #include "../sxmo-dwm/dwm_plugin.h"
 #include "irc_wrap.h"
 #include "net_tls.h"
@@ -773,7 +774,11 @@ int irc_run_main(int argc, char** argv) {
       constexpr int kTextX = 4;
       constexpr int kWrapW = 228;
       constexpr int kContIndent = 8;
-      int msgAreaH = kBodyH - 48;
+      const int inputW = neoui_width() - 8;
+      const char* draft = neoui_input_get_text();
+      const int inputH = neoui_text_width(NEO_FONT_MAIN, draft) > inputW - 14 ||
+                         std::strchr(draft, '\n') ? 72 : 26;
+      int msgAreaH = kBodyH - 22 - inputH;
       int lineH = 16;
       int maxLines = std::max(1, msgAreaH / lineH);
 
@@ -819,7 +824,7 @@ int irc_run_main(int argc, char** argv) {
                              startRow);
       }
 
-      neoui_draw_input_box(4, kBodyY + msgAreaH, 232, 26, 1, "",
+      neoui_draw_input_box(4, kBodyY + msgAreaH, inputW, inputH, 1, "",
                            neoui_input_get_text(), _("Message or /join #chan"), 0);
       neoui_draw_multitap_bar(0, 296 - NEO_SOFTBAR_H - 20, 240, 20,
                               _("[OK/Call] Send  [*] Mode"));

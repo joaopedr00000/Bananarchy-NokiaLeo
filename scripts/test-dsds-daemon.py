@@ -223,7 +223,7 @@ class DsdsDaemonTests(unittest.TestCase):
         f"isLiveSxmoCallFile({files}, {probe_name}) expected {expect_live}",
       )
       res_sh = subprocess.run(
-        ["sh", "-c", f'. "{appmenu}"; has_tracked_calls'],
+        ["sh", "-c", f'set -- --fallback; . "{appmenu}"; has_tracked_calls'],
         env=env,
       )
       self.assertEqual(
