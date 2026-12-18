@@ -274,7 +274,7 @@ int runCameraApp(int argc, char** argv) {
     {
       std::lock_guard<std::mutex> lk(frameMutex);
       cameraReady = false;
-      cameraStatus = _("Iniciando câmera...");
+      cameraStatus = _("Starting /dev/video0...");
     }
 
     int writePipe = vfPipe[1];
@@ -302,7 +302,7 @@ int runCameraApp(int argc, char** argv) {
       if (fd < 0) {
         std::lock_guard<std::mutex> lk(frameMutex);
         cameraReady = false;
-        cameraStatus = _("Sem câmera RGB24 compatível");
+        cameraStatus = _("/dev/video0 not available");
         if (writePipe >= 0) {
           char c = 'E';
           (void)::write(writePipe, &c, 1);
