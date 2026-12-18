@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMON_H = ROOT / "src" / "bananarchy-daemons" / "common.h"
 RUN_ALIGNED_C = ROOT / "src" / "bananarchy-daemons" / "bananarchy-run-aligned.c"
 TIME_SYNC_SH = ROOT / "overlay" / "rootfs" / "usr" / "bin" / "bananarchy-time-sync.sh"
+TIMEZONE_CHANGE_SH = ROOT / "overlay" / "rootfs" / "usr" / "bin" / "sxmo_timezonechange.sh"
 
 
 def test_ba_refresh_tz(tmp: pathlib.Path) -> None:
@@ -142,6 +143,64 @@ def test_run_aligned_sigusr1(tmp: pathlib.Path) -> None:
     proc.wait(timeout=5)
 
 
+def test_timezone_change_selection(tmp: pathlib.Path) -> None:
+  fake_bin = tmp / "tz-bin"
+  fake_bin.mkdir()
+  timezone_file = tmp / "timezone"
+  localtime_file = tmp / "localtime"
+  source = TIMEZONE_CHANGE_SH.read_text(encoding="utf-8")
+  test_script = tmp / "timezone-change-under-test.sh"
+  fake_sync = fake_bin / "time-sync"
+  fake_sync.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+  fake_sync.chmod(0o755)
+  source = source.replace("cat /etc/timezone", f"cat {timezone_file}")
+  source = source.replace("readlink /etc/localtime", f"readlink {localtime_file}")
+  source = source.replace('"/etc/localtime"', f'"{localtime_file}"')
+  source = source.replace("/usr/bin/bananarchy-time-sync.sh", str(fake_sync))
+  source = source.replace('trap "read -r" EXIT', ":")
+  test_script.write_text(source, encoding="utf-8")
+  test_script.chmod(0o755)
+  (tmp / "sxmo_common.sh").write_text("", encoding="utf-8")
+
+  fake_doas = fake_bin / "doas"
+  fake_doas.write_text(
+    "#!/bin/sh\n"
+    '[ "${FAIL_APPLY:-0}" = 1 ] && exit 1\n'
+    '[ "$1" = -n ] && [ "$2" = /usr/sbin/setup-timezone ] && [ "$3" = -z ] || exit 2\n'
+    'printf "%s\\n" "$4" > "$TIMEZONE_FILE"\n'
+    'ln -sf "/etc/zoneinfo/$4" "$LOCALTIME_FILE"\n',
+    encoding="utf-8",
+  )
+  fake_doas.chmod(0o755)
+  env = os.environ.copy()
+  env.update({
+    "PATH": f"{tmp}:{fake_bin}:{env['PATH']}",
+    "TIMEZONE_FILE": str(timezone_file),
+    "LOCALTIME_FILE": str(localtime_file),
+  })
+
+  applied = subprocess.run(
+    [str(test_script), "Asia/Tokyo"], cwd=tmp, env=env,
+    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+  )
+  assert applied.returncode == 0, applied.stderr
+  assert timezone_file.read_text(encoding="utf-8").strip() == "Asia/Tokyo"
+  assert localtime_file.is_symlink()
+  assert os.readlink(localtime_file) == "/etc/zoneinfo/Asia/Tokyo"
+
+  invalid = subprocess.run(
+    [str(test_script), "../etc/passwd"], cwd=tmp, env=env,
+    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+  )
+  assert invalid.returncode != 0
+  failed_env = dict(env, FAIL_APPLY="1")
+  failed = subprocess.run(
+    [str(test_script), "Europe/Kyiv"], cwd=tmp, env=failed_env,
+    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+  )
+  assert failed.returncode != 0
+
+
 def test_time_sync_waits_and_refreshes(tmp: pathlib.Path) -> None:
   fake_bin = tmp / "bin"
   fake_bin.mkdir()
@@ -185,13 +244,33 @@ def test_time_sync_waits_and_refreshes(tmp: pathlib.Path) -> None:
   )
   chronyc.chmod(0o755)
 
-  for name in ("su", "bananarchy-coverctl", "killall", "sxmo_hook_statusbar.sh", "hwclock", "ip"):
+  for name in ("su", "bananarchy-coverctl", "killall", "sxmo_hook_statusbar.sh", "hwclock", "ip", "logger"):
     tool = fake_bin / name
     tool.write_text(
       f'#!/bin/sh\necho "{name} $*" >> "{trace}"\nexit 0\n',
       encoding="utf-8",
     )
     tool.chmod(0o755)
+  date_cmd = fake_bin / "date"
+  date_cmd.write_text(
+    "#!/bin/sh\n"
+    f'echo "date $*" >> "{trace}"\n'
+    'case "$1" in\n'
+    '  -d) printf "%s\\n" "$2" ;;\n'
+    '  -s) [ "${FAIL_DATE:-0}" != 1 ] ;;\n'
+    '  *) exit 2 ;;\n'
+    'esac\n',
+    encoding="utf-8",
+  )
+  date_cmd.chmod(0o755)
+  hwclock_cmd = fake_bin / "hwclock"
+  hwclock_cmd.write_text(
+    "#!/bin/sh\n"
+    f'echo "hwclock $*" >> "{trace}"\n'
+    '[ "${FAIL_HWCLOCK:-0}" != 1 ]\n',
+    encoding="utf-8",
+  )
+  hwclock_cmd.chmod(0o755)
 
   test_script = tmp / "time-sync-under-test.sh"
   content = TIME_SYNC_SH.read_text(encoding="utf-8")
@@ -245,6 +324,22 @@ def test_time_sync_waits_and_refreshes(tmp: pathlib.Path) -> None:
   assert any("killall -q -USR1 bananarchy-run-aligned" in l for l in events), events
   assert "REFRESH_TIME" in (tmp / "locker.out").read_text(encoding="utf-8")
 
+  manual_value = "2025-02-03 04:05"
+  manual = subprocess.run(
+    [str(test_script), "set-manual", manual_value],
+    env=env, capture_output=True, text=True,
+  )
+  assert manual.returncode == 0, manual.stderr
+  events = trace.read_text(encoding="utf-8").splitlines()
+  assert f"date -s {manual_value}" in events
+  assert "hwclock -w -u" in events
+  failed_rtc = subprocess.run(
+    [str(test_script), "set-manual", manual_value],
+    env=dict(env, FAIL_HWCLOCK="1"), capture_output=True, text=True,
+  )
+  assert failed_rtc.returncode != 0
+  assert "hardware clock could not be saved" in failed_rtc.stderr
+
   # Custom NTP server + validation + reset + Airplane mode gating + network-down
   r_set = subprocess.run([str(test_script), "set-server", "time.cloudflare.com"], env=env, capture_output=True, text=True)
   assert r_set.returncode == 0, r_set.stderr
@@ -296,6 +391,17 @@ def test_shell_syntax_and_no_pkill() -> None:
     res = subprocess.run(["sh", "-n", str(path)], capture_output=True, text=True)
     assert res.returncode == 0, f"syntax error in {path}: {res.stderr}"
 
+  timezone_change = TIMEZONE_CHANGE_SH.read_text(encoding="utf-8")
+  dmenu = (ROOT / "src/sxmo-dmenu/dmenu.c").read_text(encoding="utf-8")
+  bootstrap = (ROOT / "scripts/bootstrap-rootfs-container.sh").read_text(encoding="utf-8")
+  assert "doas -n /usr/sbin/setup-timezone -z" in timezone_change
+  assert 'configured" != "$zone"' in timezone_change
+  assert 'localtime" != "/etc/zoneinfo/$zone"' in timezone_change
+  assert "/usr/bin/sxmo_timezonechange.sh" in dmenu
+  assert "tz_list[i]" in dmenu
+  assert "swclock-offset-boot sysctl tmpfs hwclock" in bootstrap
+  assert 'rm -f "$ROOTFS/etc/runlevels/boot/hwclock"' not in bootstrap
+
   no_pkill = [
     ROOT / "src/dwm-plugins/callscreen_plugin.cpp",
     ROOT / "overlay/rootfs/usr/bin/bananarchy-cover-event.sh",
@@ -317,6 +423,7 @@ def main() -> int:
     tmp = pathlib.Path(td)
     test_ba_refresh_tz(tmp)
     test_run_aligned_sigusr1(tmp)
+    test_timezone_change_selection(tmp)
     test_time_sync_waits_and_refreshes(tmp)
   test_shell_syntax_and_no_pkill()
   print("test-time-timezone-sync: PASS")

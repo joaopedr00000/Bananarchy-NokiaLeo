@@ -216,8 +216,10 @@ trigger() {
 }
 
 persist_rtc() {
-  if [ "${BANANARCHY_SKIP_HWCLOCK:-0}" != "1" ]; then
-    "$HWCLOCK_CMD" -w -u >/dev/null 2>&1 || true
+  [ "${BANANARCHY_SKIP_HWCLOCK:-0}" = "1" ] && return 0
+  if ! "$HWCLOCK_CMD" -w -u >/dev/null 2>&1; then
+    log "failed to persist system clock to the UTC hardware RTC"
+    return 1
   fi
 }
 
@@ -400,7 +402,10 @@ case "${1:-status}" in
     printf '%s\n' "$value" | grep -Eq '^20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$' || exit 2
     [ "$(date -d "$value" '+%Y-%m-%d %H:%M' 2>/dev/null)" = "$value" ] || exit 2
     date -s "$value" >/dev/null || exit 1
-    persist_rtc
+    if ! persist_rtc; then
+      echo "System time was set, but the hardware clock could not be saved; it may reset after reboot" >&2
+      exit 1
+    fi
     refresh_statusbar
     ;;
   refresh-ui)

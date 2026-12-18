@@ -1,7 +1,8 @@
 #!/bin/sh
 # Bananarchy rear camera photo capture utility and Sxmo menu wrapper
-# Captures 800x600 24-bit RGB frames from /dev/video0 (msm8905-cam / GC2395/GC2385/GC2365)
-# via v4l2-ctl and encodes JPEG/PNG images via ffmpeg -f rawvideo.
+# Captures 800x600 24-bit RGB frames from /dev/video0 (msm8905-cam).
+# Nokia Leo's 640x480 GC030A/BF20A1 VGA data is scaled to this legacy format.
+# Frames are read via v4l2-ctl and encoded via ffmpeg -f rawvideo.
 
 set -eu
 

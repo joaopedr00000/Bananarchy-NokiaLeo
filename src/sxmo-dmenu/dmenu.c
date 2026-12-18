@@ -3505,13 +3505,7 @@ populate_timezone_menu(void)
 
   for (size_t i = 0; i < tz_count; i++) {
     char cmd[768];
-    snprintf(cmd, sizeof(cmd),
-             "doas -n setup-timezone -z '%s' >/dev/null 2>&1; "
-             "sxmo_hook_statusbar.sh time >/dev/null 2>&1; "
-             "[ -p /tmp/dwm_plugin_locker.fifo ] && timeout 1 printf 'REFRESH_TIME\\n' > /tmp/dwm_plugin_locker.fifo 2>/dev/null || true; "
-             "bananarchy-coverctl REFRESH >/dev/null 2>&1 || true; "
-             "killall -q -USR1 bananarchy-run-aligned >/dev/null 2>&1 || true",
-             tz_list[i]);
+    snprintf(cmd, sizeof(cmd), "/usr/bin/sxmo_timezonechange.sh '%s'", tz_list[i]);
     add_menu_item(tz_list[i], cmd, 0);
     free(tz_list[i]);
   }

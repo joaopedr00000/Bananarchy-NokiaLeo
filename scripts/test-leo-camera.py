@@ -5,6 +5,12 @@ import subprocess
 import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "src/msm8905-cam/msm8905-cam.c").read_text()
+plugin = (Path(__file__).resolve().parents[1] / "src/dwm-plugins/camera_plugin.cpp").read_text()
+assert "GC030A_CHIP_ID" in source and "BF20A1_CHIP_ID" in source
+assert "if (cam->chip_id == GC030A_CHIP_ID || cam->chip_id == BF20A1_CHIP_ID)" in source
+assert "y * 480U / CAM_OUT_HEIGHT" in source
+assert "x * 640U / CAM_OUT_WIDTH" in source
+assert "fmt.fmt.pix.width == 640 && fmt.fmt.pix.height == 480" in plugin
 convert = source[source.index("static void leo_vga_rgb"):source.index("static int msm8905_cam_capture_rgb")]
 defines = "\n".join(line for line in source.splitlines()
                     if line.startswith(("#define CAM_OUT_", "#define VGA_STRIDE")))

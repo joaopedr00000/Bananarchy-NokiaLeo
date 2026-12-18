@@ -18,14 +18,15 @@ A compilação automatizada passou. Os testes abaixo são para a unidade física
 | W1 — Desativar dados móveis, ligar Wi-Fi e listar redes | Redes aparecem sem demora excessiva. |
 | W2 — Digitar senha errada e depois correta em uma rede WPA2 conhecida | Erro de autenticação na primeira tentativa. Na segunda, conecta. Ver senha alterna a exibição e Back apaga um caractere. |
 | W3 — Abrir site HTTPS com Wi-Fi somente | Endereço IP, rota e DNS funcionam. A rede salva não basta para passar. |
-| W4 — Desligar e ligar Wi-Fi, apagar/acender a tela e reiniciar | Reconecta à rede salva. Registrar falha de rota ou DNS, se aparecer. |
+| W4 — Desligar e ligar Wi-Fi, apagar/acender a tela e reiniciar | O estado ligado/desligado escolhido por último é restaurado; se ligado, reconecta à rede salva. Registrar falha de rota ou DNS, se aparecer. |
 | M1 — Desligar Wi-Fi, ativar 4G e dados móveis | SIM reconhecido e perfil de APN automático selecionado, se disponível. |
 | M2 — Testar APN manual conforme a operadora | Salva usuário, senha e APN, ativa o perfil e navega. Usar apenas os dados oficiais da operadora. |
 | M3 — Desativar e reativar dados móveis, depois reiniciar | A rede móvel volta e permite acesso HTTPS sem Wi-Fi. |
 | H1 — Reiniciar com Wi-Fi disponível | Relógio e data corrigidos automaticamente, com fuso local correto. Cronometrar o tempo. |
 | H2 — Reiniciar apenas com 4G disponível | Sincronização também funciona pela rede móvel. |
 | H3 — Selecionar um servidor NTP inacessível e reiniciar com rede | Verificar tentativa dos servidores alternativos. Restaurar o servidor padrão depois. |
-| H4 — Modo avião e ajuste manual offline | A data e hora podem ser ajustadas sem internet e persistem após reboot. Desativar o modo avião depois. |
+| H4 — Modo avião e ajuste manual offline | A data e hora podem ser ajustadas sem internet, gravadas no RTC UTC e restauradas no boot. Confirmar após reboot e desativar o modo avião depois. |
+| H5 — Selecionar um fuso horário e reiniciar | `/etc/timezone` e `/etc/localtime` devem manter exatamente o fuso selecionado após sincronização NTP e reboot. |
 
 Se W3 ou M2 falhar, anote qual deles e recolha os diagnósticos de rede ao final. Teste separadamente cada conexão, pois o ícone de 4G sozinho não prova tráfego de dados.
 
@@ -55,9 +56,9 @@ Se W3 ou M2 falhar, anote qual deles e recolha os diagnósticos de rede ao final
 - [ ] Abrir Configurações diretamente pelas três listras e voltar com Back. Deve retornar à tela inicial se não houve navegação intermediária. Repetir abrindo configurações pelo menu principal e conferir se a hierarquia se mantém.
 - [ ] Abrir um app pelo menu, depois apertar vermelho. Deve voltar à tela inicial, sem reabrir menus antigos. Confirmar que o app realmente foi encerrado no monitor de tarefas.
 - [ ] Abrir um app e apertar Back fora de um campo de texto. Conferir o retorno/segundo plano, reabertura e encerramento por inatividade quando aplicável.
-- [ ] Em SMS, senha Wi-Fi/APN, discador, busca, contatos e tela de bloqueio com senha, digitar caracteres e usar o Back físico. Deve apagar apenas um caractere, inclusive acentos, sem sair do campo. O superior direito (um risco) deve voltar.
+- [ ] Em SMS, senha Wi-Fi/APN, discador, busca, contatos e tela de bloqueio com senha, dar um toque curto em Back: deve apagar apenas um caractere, inclusive acentos, sem sair do campo. Manter Back pressionado por 2 s: deve limpar todo o campo, sem navegar ao soltar. O superior direito (um risco) deve voltar.
 - [ ] Criar um SMS com destinatário e texto. Pressionar superior direito. Esperar pergunta de salvar rascunho e sair. Testar Sim (preserva e sai) e Não (volta à edição). Sem destinatário, conferir confirmação de descarte.
-- [ ] Conferir a barra inferior em telas com textos longos. Não pode haver sobreposição. Quando esquerda e centro tiverem a mesma ação, a legenda esperada é apenas à esquerda, com ambas as teclas executando a ação. O código atual mantém a central, então registrar esse ponto como pendente se persistir.
+- [ ] Conferir a barra inferior em telas com textos longos. Não pode haver sobreposição. Quando esquerda e centro tiverem a mesma ação, a legenda esperada é apenas à esquerda, com ambas as teclas executando a ação.
 - [ ] Conferir ícone do menu e textos longos com rolagem, sem impedir a seleção.
 - [ ] Testar Debounce após reiniciar. Comparar o valor do kernel antes e depois de selecionar um intervalo diferente e reiniciar. Restaurar o valor inicial. Verificar repetição acidental e capacidade de digitar rapidamente.
 

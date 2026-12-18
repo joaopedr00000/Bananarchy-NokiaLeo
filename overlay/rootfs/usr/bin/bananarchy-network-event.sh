@@ -34,6 +34,9 @@ case "$ACTION" in
   down|vpn-down)
     sxmo_hook_network_down.sh "$DEVICE" "$TYPE" >/dev/null 2>&1 || true
     sxmo_hook_statusbar.sh network "$TYPE" "$DEVICE" >/dev/null 2>&1 || true
+    if [ "$DEVICE" = wlan0 ] && [ "$ACTION" = down ]; then
+      /usr/bin/leo-wifi-check.sh reconnect </dev/null >/dev/null 2>&1 &
+    fi
     ;;
   pre-up|vpn-pre-up)
     sxmo_hook_network_pre_up.sh "$DEVICE" "$TYPE" >/dev/null 2>&1 || true

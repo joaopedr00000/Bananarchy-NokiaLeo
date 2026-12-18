@@ -1106,13 +1106,20 @@ void neoDrawSoftbar(Display* dpy, Pixmap pix, GC gc, XftDraw* xftDraw,
 
   const int cell = winW / 3;
   const int width = std::max(1, cell - 8);
-  if (!leftLabel.empty() && leftLabel != centerLabel)
+  const auto sameLabel = [](const std::string& a, const std::string& b) {
+    return !a.empty() && a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
+             return std::tolower(x) == std::tolower(y);
+           });
+  };
+  if (!leftLabel.empty())
     neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, 4, sbY+1,
                  softbarH-1, leftLabel, width, 0);
-  if (!centerLabel.empty())
+  if (!centerLabel.empty() && !sameLabel(leftLabel, centerLabel))
     neoDrawPango(xftDraw, theme.layoutMain, centerCol ? centerCol : &theme.colGreen,
                  cell+4, sbY+1, softbarH-1, centerLabel, width, 1);
-  if (!rightLabel.empty() && rightLabel != centerLabel && rightLabel != leftLabel)
+  if (!rightLabel.empty() && !sameLabel(rightLabel, centerLabel) &&
+      !sameLabel(rightLabel, leftLabel))
     neoDrawPango(xftDraw, theme.layoutMain, &theme.colLight, 2*cell+4, sbY+1,
                  softbarH-1, rightLabel, width, 2);
 }
@@ -1784,6 +1791,7 @@ struct NeoContext {
   int lastEventKey = NEO_KEY_NONE;
   int lastEventKeycode = 0;
   int lastEventKeysym = 0;
+  unsigned int lastEventState = 0;
   std::string lastEventText;
   std::string lastEventCmd;
   std::vector<std::string> pendingFifoCmds;
@@ -3512,6 +3520,7 @@ int neoui_poll_event(int timeout_ms) {
   ctx->lastEventKey = NEO_KEY_NONE;
   ctx->lastEventKeycode = 0;
   ctx->lastEventKeysym = 0;
+  ctx->lastEventState = 0;
   ctx->lastEventText.clear();
   ctx->lastEventCmd.clear();
 
@@ -3731,6 +3740,7 @@ int neoui_poll_event(int timeout_ms) {
         ctx->lastEventKey = nkey;
         ctx->lastEventKeycode = static_cast<int>(kc);
         ctx->lastEventKeysym = static_cast<int>(sym);
+        ctx->lastEventState = ev.xkey.state;
 
         int64_t tNow = bananarchy::monotonicMs();
         if (!ctx->initialSoftkeysReleased) {
@@ -4644,6 +4654,10 @@ int neoui_input_feed_key(int neo_key) {
 int neoui_input_handle_key_event(void) {
   NeoContext* ctx = ensureCtx();
   KeySym ks = static_cast<KeySym>(ctx->lastEventKeysym);
+  if ((ctx->lastEventState & ControlMask) && (ks == XK_a || ks == XK_A)) {
+    (void)neoui_input_set_text("");
+    return 1;
+  }
   if (ks == XK_Delete || ks == XK_KP_Delete) {
     (void)neoui_input_delete_forward();
     return 1;

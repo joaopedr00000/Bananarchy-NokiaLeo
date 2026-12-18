@@ -379,6 +379,9 @@ static unsigned int leo_up_keycode = 0;
 static int leo_up_fired = 0;
 static long long leo_menu_deadline, leo_power_deadline;
 static int leo_menu_fired, leo_power_fired;
+static long long leo_back_deadline;
+static Window leo_back_window = None;
+static int leo_back_fired;
 
 /* U1: dwm-native idle blanking.  The sxmo_idle.sh/xprintidle path races
  * with evdev input because dwm consumes key events before X sees them,
@@ -2929,32 +2932,66 @@ leo_focus_is_menu(void)
 }
 
 static int
+leo_editing_window(Window *out)
+{
+	int revert, format;
+	Atom type, key = XInternAtom(dpy, "_LEO_EDITING", False);
+	unsigned long count, remaining;
+	unsigned char *data = NULL;
+	Window w;
+	XGetInputFocus(dpy, &w, &revert);
+	if (w == None || w == PointerRoot) return 0;
+	int ok = XGetWindowProperty(dpy, w, key, 0, 1, False, key, &type,
+	                            &format, &count, &remaining, &data);
+	int editing = ok == Success && type == key && format == 8 &&
+	              count == 1 && data && data[0];
+	if (data) XFree(data);
+	if (!editing) return 0;
+	if (out) *out = w;
+	return 1;
+}
+
+static void
+leo_send_key(Window w, KeySym sym, unsigned int state)
+{
+	XEvent ev = {0};
+	ev.xkey.display = dpy;
+	ev.xkey.window = w;
+	ev.xkey.root = DefaultRootWindow(dpy);
+	ev.xkey.same_screen = True;
+	ev.xkey.keycode = XKeysymToKeycode(dpy, sym);
+	ev.xkey.state = state;
+	ev.type = KeyPress;
+	XSendEvent(dpy, w, False, KeyPressMask, &ev);
+	ev.type = KeyRelease;
+	XSendEvent(dpy, w, False, KeyReleaseMask, &ev);
+}
+
+static int
+leo_backspace_target_if_editing(Window w)
+{
+	Window focused;
+	if (!leo_editing_window(&focused) || focused != w) return 0;
+	leo_send_key(w, XK_BackSpace, 0);
+	XFlush(dpy);
+	return 1;
+}
+
+static int
 leo_backspace_if_editing(void)
 {
- Window w;
- int revert, format;
- Atom type, key = XInternAtom(dpy, "_LEO_EDITING", False);
- unsigned long count, remaining;
- unsigned char *data = NULL;
- XGetInputFocus(dpy, &w, &revert);
- if (w == None || w == PointerRoot) return 0;
- int ok = XGetWindowProperty(dpy, w, key, 0, 1, False, key, &type,
-                             &format, &count, &remaining, &data);
- int editing = ok == Success && type == key && format == 8 && count == 1 && data && data[0];
- if (data) XFree(data);
- if (!editing) return 0;
- XEvent ev = {0};
- ev.xkey.display = dpy;
- ev.xkey.window = w;
- ev.xkey.root = DefaultRootWindow(dpy);
- ev.xkey.same_screen = True;
- ev.xkey.keycode = XKeysymToKeycode(dpy, XK_BackSpace);
- ev.type = KeyPress;
- XSendEvent(dpy, w, False, KeyPressMask, &ev);
- ev.type = KeyRelease;
- XSendEvent(dpy, w, False, KeyReleaseMask, &ev);
- XFlush(dpy);
- return 1;
+	Window w;
+	return leo_editing_window(&w) && leo_backspace_target_if_editing(w);
+}
+
+static void
+leo_clear_text_if_editing(Window w)
+{
+	Window focused;
+	if (w == None || !leo_editing_window(&focused) || focused != w) return;
+	leo_send_key(w, XK_a, ControlMask);
+	leo_send_key(w, XK_BackSpace, 0);
+	XFlush(dpy);
 }
 
 static void
@@ -3040,7 +3077,24 @@ leo_handle_key(unsigned int code, int value)
 		return 1;
 	}
 	if (code == KEY_F10) {
-		if (value == 1) leo_back();
+		if (value == 1) {
+			Window w;
+			if (leo_editing_window(&w)) {
+				leo_back_window = w;
+				leo_back_deadline = now + 2000;
+				leo_back_fired = 0;
+			} else {
+				leo_back();
+			}
+		} else if (value == 0 && leo_back_deadline) {
+			if (!leo_back_fired && now < leo_back_deadline)
+				leo_backspace_target_if_editing(leo_back_window);
+			else if (!leo_back_fired)
+				leo_clear_text_if_editing(leo_back_window);
+			leo_back_deadline = 0;
+			leo_back_window = None;
+			leo_back_fired = 0;
+		}
 		return 1;
 	}
 	if (code == KEY_F9) {
@@ -3880,6 +3934,15 @@ run(void)
 			if (is_screen_off() || is_phone_locked()) leo_power_deadline = 0;
 			else if (rem <= 0) { leo_open_menu("power"); leo_power_fired = 1; }
 			else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
+		}
+		if (leo_back_deadline && !leo_back_fired) {
+			long long rem = leo_back_deadline - leo_now;
+			if (rem <= 0) {
+				leo_clear_text_if_editing(leo_back_window);
+				leo_back_fired = 1;
+			} else if (timeout_ms < 0 || rem < timeout_ms) {
+				timeout_ms = (int)rem;
+			}
 		}
 		for (Monitor *m = mons; m; m = m->next) {
 			for (Client *c = m->clients; c; c = c->next) {

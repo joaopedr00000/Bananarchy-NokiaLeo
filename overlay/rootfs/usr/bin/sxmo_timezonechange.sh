@@ -8,9 +8,33 @@
 [ -r /usr/share/sxmo/bananarchy-i18n.sh ] && . /usr/share/sxmo/bananarchy-i18n.sh || { ba_tr() { printf '%s\n' "$1"; }; ba_tr_n() { [ "${3:-1}" = "1" ] && printf '%s\n' "$1" || printf '%s\n' "$2"; }; }
 
 change_alpine() {
-	printf "$(ba_tr "Changing timezone to %s")\n" "$1"
+	zone="$1"
+	case "$zone" in
+		''|/*|*[!A-Za-z0-9_+./-]*)
+			printf '%s\n' "$(ba_tr "Invalid timezone")" >&2
+			return 2
+			;;
+	esac
+	case "/$zone/" in
+		*/../*|*/./*)
+			printf '%s\n' "$(ba_tr "Invalid timezone")" >&2
+			return 2
+			;;
+	esac
+	printf "$(ba_tr "Changing timezone to %s")\n" "$zone"
 
-	doas -n setup-timezone -z "$1" 2>/dev/null || doas setup-timezone -z "$1"
+	if ! doas -n /usr/sbin/setup-timezone -z "$zone"; then
+		notify-send "Data e hora" "$(ba_tr "Could not change timezone")" 2>/dev/null || true
+		return 1
+	fi
+	configured="$(cat /etc/timezone 2>/dev/null || true)"
+	localtime="$(readlink /etc/localtime 2>/dev/null || true)"
+	if [ "$configured" != "$zone" ] || \
+		[ "$localtime" != "/etc/zoneinfo/$zone" ] && \
+		[ "$localtime" != "/usr/share/zoneinfo/$zone" ]; then
+		notify-send "Data e hora" "$(ba_tr "Timezone was not applied")" 2>/dev/null || true
+		return 1
+	fi
 	if [ -x /usr/bin/bananarchy-time-sync.sh ]; then
 		/usr/bin/bananarchy-time-sync.sh refresh-ui >/dev/null 2>&1 || true
 	else

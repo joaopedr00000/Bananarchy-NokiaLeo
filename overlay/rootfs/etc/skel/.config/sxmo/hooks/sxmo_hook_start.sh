@@ -94,6 +94,17 @@ sxmo_jobs.sh start statusbar_periodics sxmo_run_aligned.sh 300 \
 sxmo_jobs.sh start statusbar_clock sxmo_run_aligned.sh 60 \
   sxmo_hook_statusbar.sh time
 
+# Restore the user's last Wi-Fi radio state once NetworkManager is available.
+if [ -r /home/user/.config/sxmo/wifi_enabled ] && \
+   [ ! -e /run/bananarchy/airplane-mode ]; then
+  (
+    sleep 2
+    if ! doas -n /usr/bin/sxmo_wifitoggle.sh restore >/dev/null 2>&1; then
+      logger -t sxmo "Failed to restore saved Wi-Fi radio state"
+    fi
+  ) &
+fi
+
 # dunst is required for warnings.
 /usr/bin/bananarchy-sync-dunst-theme --no-restart >/dev/null 2>&1 || true
 superctl start dunst

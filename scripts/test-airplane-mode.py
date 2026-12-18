@@ -54,7 +54,7 @@ def setup_env(tmp: pathlib.Path) -> tuple[dict, pathlib.Path]:
   write_exec(
     fake / "wifitoggle",
     f'#!/bin/sh\n'
-    f'echo "wifitoggle $*" >> "{trace}"\n'
+    f'echo "wifitoggle $* persist=${{BANANARCHY_WIFI_PERSIST:-1}}" >> "{trace}"\n'
     f'if [ "$1" = "off" ]; then echo "disabled" > "{wifi_state}"; fi\n'
     f'if [ "$1" = "on" ]; then echo "enabled" > "{wifi_state}"; fi\n'
     f'exit 0\n',
@@ -82,6 +82,63 @@ def setup_env(tmp: pathlib.Path) -> tuple[dict, pathlib.Path]:
   env["BANANARCHY_STATUSBAR"] = str(fake / "sxmo_hook_statusbar.sh")
   env["BANANARCHY_AIRPLANE_FLAG"] = str(rundir / "airplane-mode")
   return env, trace
+
+
+def test_wifi_preference_persistence(tmp: pathlib.Path) -> None:
+  fake = tmp / "wifi-bin"
+  fake.mkdir()
+  radio = tmp / "nm-radio"
+  radio.write_text("enabled\n", encoding="utf-8")
+  state_file = tmp / "config/wifi_enabled"
+  airplane_flag = tmp / "run/airplane-mode"
+  airplane_flag.parent.mkdir()
+  trace = tmp / "wifi.log"
+
+  write_exec(
+    fake / "nmcli",
+    f'#!/bin/sh\n'
+    f'echo "nmcli $*" >> "{trace}"\n'
+    f'[ "$1" = --wait ] && shift 2\n'
+    f'[ "$1" = radio ] && [ "$2" = wifi ] || exit 2\n'
+    f'case "${{3:-}}" in\n'
+    f'  on) echo enabled > "{radio}" ;;\n'
+    f'  off) echo disabled > "{radio}" ;;\n'
+    f'  *) cat "{radio}" ;;\n'
+    f'esac\n',
+  )
+  write_exec(fake / "rfkill", f'#!/bin/sh\necho "rfkill $*" >> "{trace}"\n')
+  env = os.environ.copy()
+  env.update({
+    "PATH": f"{fake}:{env['PATH']}",
+    "BANANARCHY_WIFI_STATE_FILE": str(state_file),
+    "BANANARCHY_AIRPLANE_FLAG": str(airplane_flag),
+    "BANANARCHY_NMCLI": str(fake / "nmcli"),
+    "BANANARCHY_RFKILL": str(fake / "rfkill"),
+  })
+
+  def run(*args: str, extra_env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+      [str(WIFI_TOGGLE), *args], env=dict(env, **(extra_env or {})),
+      capture_output=True, text=True,
+    )
+
+  assert run("on").returncode == 0
+  assert state_file.read_text(encoding="utf-8").strip() == "1"
+  assert run("off").returncode == 0
+  assert state_file.read_text(encoding="utf-8").strip() == "0"
+  assert run("restore").returncode == 0
+  assert radio.read_text(encoding="utf-8").strip() == "disabled"
+
+  state_file.write_text("1\n", encoding="utf-8")
+  assert run("restore").returncode == 0
+  assert radio.read_text(encoding="utf-8").strip() == "enabled"
+  assert state_file.read_text(encoding="utf-8").strip() == "1"
+
+  assert run("off", extra_env={"BANANARCHY_WIFI_PERSIST": "0"}).returncode == 0
+  assert state_file.read_text(encoding="utf-8").strip() == "1"
+  airplane_flag.touch()
+  assert run("restore").returncode != 0
+  assert state_file.read_text(encoding="utf-8").strip() == "1"
 
 
 def test_static_invariants() -> None:
@@ -130,7 +187,7 @@ def main() -> int:
     assert "airplane=1" in st_text and "prev_wifi=1" in st_text and "prev_bt=1" in st_text, st_text
     log3 = trace.read_text(encoding="utf-8")
     assert "low-power" in log3
-    assert "wifitoggle off" in log3
+    assert "wifitoggle off persist=0" in log3
     assert "bttoggle off" in log3
 
     # 4. Wi-Fi toggle blocked while Airplane mode active
@@ -148,6 +205,9 @@ def main() -> int:
     assert "msm-modem-uim-selection online" in log5
 
   print("OK: all Airplane Mode and Cell-Off Mode regression checks passed.")
+  with tempfile.TemporaryDirectory(prefix="bananarchy-wifi-state-test-") as td:
+    test_wifi_preference_persistence(pathlib.Path(td))
+  print("OK: Wi-Fi radio preference survives toggles and does not change in Airplane Mode.")
   return 0
 
 

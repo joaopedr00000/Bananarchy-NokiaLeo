@@ -170,7 +170,7 @@ wifi_off() {
     timeout 4 nmcli radio wifi off >/dev/null 2>&1 || true
   fi
   if [ -x "$WIFITOGGLE" ]; then
-    "$WIFITOGGLE" off >/dev/null 2>&1 || true
+    BANANARCHY_WIFI_PERSIST=0 "$WIFITOGGLE" off >/dev/null 2>&1 || true
   elif command -v rfkill >/dev/null 2>&1; then
     rfkill block wifi >/dev/null 2>&1 || true
   fi
@@ -178,7 +178,7 @@ wifi_off() {
 
 wifi_on() {
   if [ -x "$WIFITOGGLE" ]; then
-    "$WIFITOGGLE" on >/dev/null 2>&1 || true
+    BANANARCHY_WIFI_PERSIST=0 "$WIFITOGGLE" on >/dev/null 2>&1 || true
   elif command -v rfkill >/dev/null 2>&1; then
     rfkill unblock wifi >/dev/null 2>&1 || true
   fi

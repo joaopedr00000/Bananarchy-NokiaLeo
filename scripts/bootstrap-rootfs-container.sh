@@ -213,7 +213,7 @@ for svc in devfs dmesg msm-firmware-loader udev udev-trigger udev-settle; do
   enable_service sysinit "$svc"
 done
 for svc in bootmisc hostname loopback modules msm-firmware-loader-unpack osclock \
-  swclock-offset-boot sysctl tmpfs; do
+  swclock-offset-boot sysctl tmpfs hwclock; do
   enable_service boot "$svc"
 done
 for svc in bananarchy-imsd cgroups chronyd dbus elogind kill-plymouth local \
@@ -225,8 +225,6 @@ done
 for svc in killprocs mount-ro savecache swclock-offset-shutdown; do
   enable_service shutdown "$svc"
 done
-rm -f "$ROOTFS/etc/runlevels/boot/hwclock"
-
 echo "[7/8] Applying the Bananarchy overlay and prebuilt artifacts..."
 "$REPO/scripts/apply-bananarchy-overlay.sh" "$ROOTFS" "$DEVICE"
 depmod -b "$ROOTFS" 6.12.1-msm8916

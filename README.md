@@ -36,7 +36,7 @@ As mudanças abaixo estão presentes no código compilado. O [roteiro de testes]
 - Remoção de atalhos de categorias repetidos em Mais. Alguns aplicativos individuais (por exemplo, Câmera e Música) ainda aparecem ali e nas respectivas categorias.
 - Atalhos esquerdo, central e direito da tela inicial configuráveis. O padrão é Avisos, Menu e Web.
 - Ícone de grade ao lado da legenda Menu, textos longos com rolagem nos menus e divisão da barra inferior em três áreas para reduzir sobreposição.
-- Supressão de legendas duplicadas em controles nativos. A implementação atual ainda mantém a legenda central quando coincide com a esquerda. A prioridade visual à esquerda continua pendente.
+- Supressão de legendas duplicadas em controles nativos, priorizando a legenda esquerda quando a mesma ação também aparece no centro; comparações ignoram diferenças de caixa.
 - Histórico de navegação dos menus e retorno contextual de aplicativos. Testar aberturas diretas e por submenus.
 
 | Tecla | Comportamento implementado ou esperado no LEO |
@@ -44,7 +44,7 @@ As mudanças abaixo estão presentes no código compilado. O [roteiro de testes]
 | OK / centro | Abre o menu na tela inicial (configurável) ou seleciona. |
 | Seta para cima na tela inicial | Toque curto abre os atalhos rápidos ao soltar. Segurar 2 s alterna a lanterna, se houver LED disponível. |
 | Três listras | Toque curto abre configurações. Segurar 2 s abre o monitor de tarefas. |
-| Back físico | Apaga um caractere em editores com foco de digitação. Fora da edição, trata retorno ou segundo plano conforme o aplicativo. |
+| Back físico | Toque curto apaga um caractere; manter por 2 s limpa todo o campo. Fora da edição, trata retorno ou segundo plano conforme o aplicativo. |
 | Superior direito (um risco) | Voltar/cancelar. No editor de SMS, aciona a confirmação de saída quando houve mudanças. |
 | Vermelho | Prioriza encerrar chamada, fecha menus e solicita saída de aplicativos para retornar à tela inicial. Confirmar encerramento real dos apps nativos e o comportamento com rascunhos. |
 | Power | Toque curto bloqueia/apaga ou desperta. Segurar 2 s com a tela ativa abre o menu de energia. |
@@ -61,16 +61,17 @@ Português brasileiro (`pt_BR`) é o padrão das novas imagens, com catálogo ad
 
 ### Conectividade, relógio e segurança
 
-- Wi-Fi com nova tentativa de DHCP, verificação de rota e DNS, reconexão automática e recarga do resolvedor quando necessário. O sistema distingue situações sem rota IP e sem DNS.
+- Wi-Fi com nova tentativa de DHCP, verificação de rota e DNS, reconexão automática e recarga do resolvedor quando necessário. A escolha de rádio Wi-Fi ligado/desligado e os perfis de rede com autoconexão são preservados entre reinicializações; o modo avião não sobrescreve essa preferência.
 - Dados móveis com busca do APN de internet pelo operador de origem do SIM, configuração manual, autenticação e verificação de rota IPv4/IPv6. A conexão efetiva depende da rede e do modem.
 - Opção Ver senha nos editores de Wi-Fi e APN, senha mascarada por padrão. A cobertura de outros campos protegidos ainda precisa de revisão.
-- Sincronização do relógio ao iniciar e quando a rede ficar disponível. O modo NTP tenta os servidores alternativos `time.google.com` e `time.nist.gov` no boot. Há ajuste manual offline, fuso horário e modo GPS.
+- Sincronização do relógio ao iniciar e quando a rede ficar disponível. O modo NTP tenta os servidores alternativos `time.google.com` e `time.nist.gov` no boot. O ajuste manual grava o relógio de hardware UTC e o serviço `hwclock` o restaura no boot; erros de gravação são informados. O fuso escolhido fica registrado em `/etc/timezone` e `/etc/localtime`; também há modo GPS.
+- Preferências de brilho, volume por saída, dispositivos de áudio, debounce, limite de economia de bateria e governador de CPU já são gravadas em armazenamento persistente e reaplicadas no boot ou início da sessão.
 - Webarchy (WebKit) passa a rejeitar erros de certificado TLS. O transporte TLS nativo verifica certificado e identidade do servidor, mantendo TLS 1.2 como mínimo. Não há promessa de atualização integral da engine nem de compatibilidade com todos os sites. O ReMEdy também verifica certificados HTTPS e limita downloads de arquivos a 32 MiB.
 
 ### Armazenamento e câmera
 
 - Automontagem do microSD no boot e na inserção. O gerenciador de arquivos oferece acesso rápido a `/media/sdcard` e opção de montar o cartão.
-- Driver experimental para os sensores VGA GC030A e BF20A1, com sondagem dos sensores, conversão RAW10/RGB24 e adaptação ao formato esperado pela interface da câmera.
+- Driver experimental para os sensores VGA GC030A e BF20A1 do Nokia 6300 4G: captura o quadro nativo de 640×480, converte RAW10 para RGB24 e interpola para 800×600 para manter a interface legada. A interpolação não aumenta os detalhes do sensor de 0,3 MP.
 - A captura física ainda precisa ser testada. A validação automatizada verificou a conversão de pixels com dados de teste.
 
 ### Energia, tela e tarefas

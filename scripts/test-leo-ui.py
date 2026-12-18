@@ -5,6 +5,8 @@ import subprocess
 root=Path(__file__).resolve().parents[1]
 wm=(root/"src/sxmo-dwm/dwm.c").read_text()
 menu=(root/"src/sxmo-dmenu/dmenu.c").read_text()
+neoui=(root/"src/neoui/neoui.cpp").read_text()
+web=(root/"src/dwm-plugins/webarchy_plugin.cpp").read_text()
 assert "leo_up_deadline = dwm_now_ms() + 2000" in wm
 assert 'host_spawn_plugin("dmenu", "quick")' in wm
 assert "leo_up_fired = 1" in wm
@@ -63,10 +65,20 @@ for token in ["KEY_F9", "KEY_F10", "KEY_F11", "KEY_POWER", "leo_menu_deadline = 
     assert token in wm, token
 assert "marquee_offset" in menu and "drw_text_scroll" in menu
 assert "case XK_F10:" in menu
+softbar=neoui.split("void neoDrawSoftbar(",1)[1].split("\nvoid neoDrawScrollbar(",1)[0]
+assert "if (!leftLabel.empty())" in softbar
+assert "!sameLabel(leftLabel, centerLabel)" in softbar
+assert "!sameLabel(rightLabel, leftLabel)" in softbar
+assert "__webarchy_cursor__" in web
+assert 'br.mouseMode = !br.mouseMode' in web
+assert "Mouse Cursor Emulation Mode controls" in web
+assert '"Mouse Cursor (*#)"' in web
 for name in ["sxmo_wifitoggle.sh","sxmo_sdcard.sh","sxmo_audio.sh"]:
     subprocess.run(["sh","-n",str(root/"overlay/rootfs/usr/bin"/name)],check=True)
 wifi=(root/"overlay/rootfs/usr/bin/sxmo_wifitoggle.sh").read_text()
-assert "rfkill unblock wlan" in wifi and "radio wifi on" in wifi and "radio wifi off" in wifi
+assert '"$RFKILL" unblock wlan' in wifi
+assert '"$NMCLI" --wait 10 radio wifi on' in wifi
+assert '"$NMCLI" --wait 10 radio wifi off' in wifi
 print("[ok] LEO dedicated hardware controls, scrolling and radio wiring")
 
 # The grid must follow the actual item order after a toggle refresh.
@@ -83,6 +95,10 @@ print("[ok] LEO tile order, native X11 icons and +/- action order")
 # The dedicated hardware key must route to editing before hiding the app.
 back_handler = wm.split("leo_back(void)\n{", 1)[1].split("\n}", 1)[0]
 assert back_handler.index("leo_backspace_if_editing()") < back_handler.index("leo_hide_native_app()")
-assert 'XKeysymToKeycode(dpy, XK_BackSpace)' in wm
+assert 'leo_send_key(w, XK_BackSpace, 0)' in wm
+assert "leo_back_deadline = now + 2000" in wm
+assert "leo_clear_text_if_editing(leo_back_window)" in wm
+assert "leo_send_key(w, XK_a, ControlMask)" in wm
+assert "(ctx->lastEventState & ControlMask) && (ks == XK_a || ks == XK_A)" in neoui
 assert 'ksym == XK_F10 && !leo_quick_panel() && (use_text_input || text[0])' in menu
 print("[ok] LEO editing takes priority over backgrounding")

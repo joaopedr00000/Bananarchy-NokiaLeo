@@ -10,6 +10,19 @@ if [ "${1:-}" = cellular ]; then
   exit 2
 fi
 dev=$(nmcli -t -f DEVICE,TYPE,STATE dev status | awk -F: '$2=="wifi" && $3=="connected"{print $1;exit}')
+if [ "${1:-}" = reconnect ] && [ -z "$dev" ]; then
+  airplane_flag="${BANANARCHY_AIRPLANE_FLAG:-/run/bananarchy/airplane-mode}"
+  hotspot_flag="${BANANARCHY_HOTSPOT_ACTIVE:-/run/bananarchy/hotspot.active}"
+  [ ! -e "$airplane_flag" ] && [ ! -e "$hotspot_flag" ] || exit 1
+  [ "$(nmcli radio wifi 2>/dev/null || true)" = enabled ] || exit 1
+  dev=$(nmcli -t -f DEVICE,TYPE,STATE dev status |
+    awk -F: '$2=="wifi" && ($3=="disconnected" || $3 ~ /^connecting/ || $3=="unavailable"){print $1;exit}')
+  [ -n "$dev" ] || exit 1
+  nmcli -t -f TYPE,AUTOCONNECT connection show |
+    awk -F: '$1=="802-11-wireless" && $2=="yes"{found=1} END{exit !found}' || exit 1
+  nmcli --wait 45 device connect "$dev" >/dev/null
+  dev=$(nmcli -t -f DEVICE,TYPE,STATE dev status | awk -F: '$2=="wifi" && $3=="connected"{print $1;exit}')
+fi
 [ -n "$dev" ] || exit 1
 uuid=$(nmcli -g GENERAL.CON-UUID dev show "$dev")
 [ -n "$uuid" ] || exit 1

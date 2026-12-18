@@ -113,6 +113,17 @@ if [ -r /var/lib/bananarchy/radio-state ] && \
   doas -n /usr/bin/bananarchy-airplane-ctl restore-boot >/dev/null 2>&1 || true
 fi
 
+# Restore the user's last Wi-Fi radio state once NetworkManager is available.
+if [ -r /home/user/.config/sxmo/wifi_enabled ] && \
+   [ ! -e /run/bananarchy/airplane-mode ]; then
+  (
+    sleep 2
+    if ! doas -n /usr/bin/sxmo_wifitoggle.sh restore >/dev/null 2>&1; then
+      logger -t sxmo "Failed to restore saved Wi-Fi radio state"
+    fi
+  ) &
+fi
+
 # start adaptive brightness at boot
 # superctl start sxmo_adaptivebrightness
 
