@@ -1,5 +1,10 @@
 # Bananarchy-NokiaLeo
 
+> **Branch `leo-a1220-oficial` — Nokia 6300 4G.** Para aplicar o teclado, a grade 3 × 4,
+> o painel rápido, os perfis de CPU, o idioma pt_BR e o APN ao ZIP oficial Nelson,
+> siga [a receita da a1220](leo-a1220/README.md). Os downloads e o fluxo de compilação
+> descritos abaixo são do fork anterior e não geram esta variante.
+
 Port experimental do [Bananarchy Linux de Luxferre](https://code.luxferre.top/luxferre/bananarchy) dedicado ao Nokia 6300 4G (LEO). O projeto oferece um ambiente Linux nativo para teclado físico, com interface adaptada à tela de 240 × 320.
 
 **Estado em 18/12/2026 — build experimental 26.** A compilação Linux, a suíte de regressão e o instalador Windows offline passaram no GitHub Actions. Uma versão anterior iniciou no Nokia físico e houve relatos de SIM reconhecido, áudio pelo alto-falante e leitura do microSD. Wi-Fi, 4G, câmera, áudio frontal e demais alterações da build 26 ainda precisam de validação no aparelho.
