@@ -1,0 +1,2249 @@
+diff --git a/po/bananarchy.pot b/po/bananarchy.pot
+index a0973f9..9a73664 100644
+--- a/po/bananarchy.pot
++++ b/po/bananarchy.pot
+@@ -1050,8 +1050,9 @@ msgstr ""
+ msgid "Snooze"
+ msgstr ""
+ 
+-#: src/dwm-plugins/alarm_plugin.cpp:324 src/sxmo-dmenu/dmenu.c:3302
+-#: src/sxmo-dmenu/dmenu.c:3443 src/sxmo-dwm/dpad_shortcuts.h:150
++#: src/dwm-plugins/alarm_plugin.cpp:324 src/sxmo-dmenu/dmenu.c:3711
++#: src/sxmo-dmenu/dmenu.c:3843 src/sxmo-dmenu/dmenu.c:3981
++#: src/sxmo-dwm/dpad_shortcuts.h:150
+ msgid "Alarms"
+ msgstr ""
+ 
+@@ -1069,8 +1070,8 @@ msgstr ""
+ #: src/dwm-plugins/contacts_plugin.cpp:414
+ #: src/dwm-plugins/dialer_plugin.cpp:423 src/dwm-plugins/kbd_plugin.cpp:353
+ #: src/dwm-plugins/music_plugin.cpp:1271 src/dwm-plugins/music_plugin.cpp:1396
+-#: src/dwm-plugins/sms_plugin.cpp:805 src/dwm-plugins/sms_plugin.cpp:808
+-#: src/dwm-plugins/sms_plugin.cpp:947 src/dwm-plugins/themes_plugin.cpp:627
++#: src/dwm-plugins/sms_plugin.cpp:810 src/dwm-plugins/sms_plugin.cpp:813
++#: src/dwm-plugins/sms_plugin.cpp:952 src/dwm-plugins/themes_plugin.cpp:627
+ msgid "Options"
+ msgstr ""
+ 
+@@ -1117,7 +1118,7 @@ msgstr ""
+ #: src/dwm-plugins/dialer_plugin.cpp:631 src/dwm-plugins/email_plugin.cpp:717
+ #: src/dwm-plugins/engmenu_plugin.cpp:780 src/dwm-plugins/files_plugin.cpp:1567
+ #: src/dwm-plugins/files_plugin.cpp:1894 src/dwm-plugins/gps_plugin.cpp:850
+-#: src/dwm-plugins/kbd_plugin.cpp:348 src/dwm-plugins/locale_plugin.cpp:288
++#: src/dwm-plugins/kbd_plugin.cpp:348 src/dwm-plugins/locale_plugin.cpp:289
+ #: src/dwm-plugins/modem_plugin.cpp:1057 src/dwm-plugins/modem_plugin.cpp:1122
+ #: src/dwm-plugins/modem_plugin.cpp:1180 src/dwm-plugins/modem_plugin.cpp:1267
+ #: src/dwm-plugins/modem_plugin.cpp:1308 src/dwm-plugins/modem_plugin.cpp:1495
+@@ -1133,7 +1134,7 @@ msgstr ""
+ #: src/dwm-plugins/ringtones_plugin.cpp:941
+ #: src/dwm-plugins/ringtones_plugin.cpp:992 src/dwm-plugins/rpn_plugin.cpp:878
+ #: src/dwm-plugins/rpn_plugin.cpp:1129 src/dwm-plugins/sip_plugin.cpp:3698
+-#: src/dwm-plugins/smallweb_plugin.cpp:789 src/dwm-plugins/sms_plugin.cpp:810
++#: src/dwm-plugins/smallweb_plugin.cpp:789 src/dwm-plugins/sms_plugin.cpp:815
+ #: src/dwm-plugins/themes_plugin.cpp:627 src/dwm-plugins/tox_plugin.cpp:578
+ #: src/dwm-plugins/wallpapers_plugin.cpp:467
+ #: src/dwm-plugins/webarchy_plugin.cpp:1261
+@@ -1151,8 +1152,8 @@ msgid "New"
+ msgstr ""
+ 
+ #: src/dwm-plugins/alarm_plugin.cpp:395 src/dwm-plugins/alarm_plugin.cpp:458
+-#: src/dwm-plugins/privacy_plugin.cpp:592 src/sxmo-dmenu/dmenu.c:3124
+-#: src/sxmo-dmenu/dmenu.c:3788
++#: src/dwm-plugins/privacy_plugin.cpp:592 src/sxmo-dmenu/dmenu.c:3513
++#: src/sxmo-dmenu/dmenu.c:4324
+ msgid "Off"
+ msgstr ""
+ 
+@@ -1196,13 +1197,15 @@ msgstr ""
+ #: src/dwm-plugins/passcode_plugin.cpp:528 src/dwm-plugins/qr_plugin.cpp:717
+ #: src/dwm-plugins/quagr_plugin.cpp:1589 src/dwm-plugins/quagr_plugin.cpp:1741
+ #: src/dwm-plugins/sip_plugin.cpp:3727 src/dwm-plugins/sip_plugin.cpp:3753
+-#: src/dwm-plugins/smallweb_plugin.cpp:777 src/dwm-plugins/sms_plugin.cpp:947
+-#: src/dwm-plugins/sms_plugin.cpp:1096 src/dwm-plugins/sms_plugin.cpp:1130
+-#: src/dwm-plugins/sms_plugin.cpp:1174 src/dwm-plugins/sms_plugin.cpp:1312
+-#: src/dwm-plugins/themes_plugin.cpp:654 src/dwm-plugins/themes_plugin.cpp:718
+-#: src/dwm-plugins/tox_plugin.cpp:587 src/dwm-plugins/tox_plugin.cpp:655
+-#: src/dwm-plugins/tox_plugin.cpp:672 src/dwm-plugins/wallpapers_plugin.cpp:382
++#: src/dwm-plugins/smallweb_plugin.cpp:777 src/dwm-plugins/sms_plugin.cpp:952
++#: src/dwm-plugins/sms_plugin.cpp:1057 src/dwm-plugins/sms_plugin.cpp:1094
++#: src/dwm-plugins/sms_plugin.cpp:1128 src/dwm-plugins/sms_plugin.cpp:1172
++#: src/dwm-plugins/sms_plugin.cpp:1310 src/dwm-plugins/themes_plugin.cpp:654
++#: src/dwm-plugins/themes_plugin.cpp:718 src/dwm-plugins/tox_plugin.cpp:587
++#: src/dwm-plugins/tox_plugin.cpp:655 src/dwm-plugins/tox_plugin.cpp:672
++#: src/dwm-plugins/wallpapers_plugin.cpp:382
+ #: src/dwm-plugins/webarchy_plugin.cpp:1260 src/dwm-plugins/yab_plugin.cpp:1138
++#: src/sxmo-dmenu/dmenu.c:3728
+ msgid "Back"
+ msgstr ""
+ 
+@@ -1235,8 +1238,8 @@ msgstr ""
+ #: src/dwm-plugins/networks_plugin.cpp:2200
+ #: src/dwm-plugins/networks_plugin.cpp:2231
+ #: src/dwm-plugins/ringtones_plugin.cpp:989 src/dwm-plugins/rpn_plugin.cpp:1129
+-#: src/dwm-plugins/sms_plugin.cpp:1096 src/dwm-plugins/sms_plugin.cpp:1130
+-#: src/dwm-plugins/sms_plugin.cpp:1269 src/dwm-plugins/sms_plugin.cpp:1312
++#: src/dwm-plugins/sms_plugin.cpp:1094 src/dwm-plugins/sms_plugin.cpp:1128
++#: src/dwm-plugins/sms_plugin.cpp:1267 src/dwm-plugins/sms_plugin.cpp:1310
+ #: src/dwm-plugins/themes_plugin.cpp:654 src/dwm-plugins/themes_plugin.cpp:809
+ #: src/dwm-plugins/webarchy_plugin.cpp:1338 src/dwm-plugins/yab_plugin.cpp:1312
+ msgid "Select"
+@@ -1264,12 +1267,12 @@ msgstr ""
+ msgid "Label"
+ msgstr ""
+ 
+-#: src/dwm-plugins/alarm_plugin.cpp:457 src/sxmo-dmenu/dmenu.c:3130
++#: src/dwm-plugins/alarm_plugin.cpp:457 src/sxmo-dmenu/dmenu.c:3519
+ #, c-format
+ msgid "%d min"
+ msgstr ""
+ 
+-#: src/dwm-plugins/alarm_plugin.cpp:458 src/sxmo-dmenu/dmenu.c:3569
++#: src/dwm-plugins/alarm_plugin.cpp:458 src/sxmo-dmenu/dmenu.c:4107
+ #: src/xdrawer/xdrawer.cpp:1016
+ msgid "Vibrate"
+ msgstr ""
+@@ -1312,10 +1315,8 @@ msgstr ""
+ #: src/dwm-plugins/rpn_plugin.cpp:933 src/dwm-plugins/rpn_plugin.cpp:1057
+ #: src/dwm-plugins/rpn_plugin.cpp:1156 src/dwm-plugins/rpn_plugin.cpp:1169
+ #: src/dwm-plugins/sip_plugin.cpp:3795 src/dwm-plugins/smallweb_plugin.cpp:786
+-#: src/dwm-plugins/smallweb_plugin.cpp:810 src/dwm-plugins/sms_plugin.cpp:806
+-#: src/dwm-plugins/sms_plugin.cpp:1053 src/dwm-plugins/sms_plugin.cpp:1057
+-#: src/dwm-plugins/sms_plugin.cpp:1060 src/dwm-plugins/sms_plugin.cpp:1062
+-#: src/dwm-plugins/sms_plugin.cpp:1196 src/dwm-plugins/sms_plugin.cpp:1269
++#: src/dwm-plugins/smallweb_plugin.cpp:810 src/dwm-plugins/sms_plugin.cpp:811
++#: src/dwm-plugins/sms_plugin.cpp:1194 src/dwm-plugins/sms_plugin.cpp:1267
+ #: src/dwm-plugins/themes_plugin.cpp:748 src/dwm-plugins/themes_plugin.cpp:783
+ #: src/dwm-plugins/themes_plugin.cpp:809 src/dwm-plugins/tox_plugin.cpp:681
+ #: src/dwm-plugins/webarchy_plugin.cpp:1288
+@@ -1340,10 +1341,10 @@ msgstr ""
+ #: src/dwm-plugins/privacy_plugin.cpp:1005
+ #: src/dwm-plugins/quagr_plugin.cpp:1777 src/dwm-plugins/rpn_plugin.cpp:1057
+ #: src/dwm-plugins/sip_plugin.cpp:3794 src/dwm-plugins/smallweb_plugin.cpp:810
+-#: src/dwm-plugins/sms_plugin.cpp:1196 src/dwm-plugins/themes_plugin.cpp:718
++#: src/dwm-plugins/sms_plugin.cpp:1194 src/dwm-plugins/themes_plugin.cpp:718
+ #: src/dwm-plugins/themes_plugin.cpp:781
+ #: src/dwm-plugins/webarchy_plugin.cpp:1361 src/dwm-plugins/yab_plugin.cpp:1289
+-#: src/sxmo-dmenu/dmenu.c:3944
++#: src/sxmo-dmenu/dmenu.c:4481
+ msgid "Save"
+ msgstr ""
+ 
+@@ -1371,7 +1372,7 @@ msgstr ""
+ 
+ #: src/dwm-plugins/alarm_plugin.cpp:771 src/dwm-plugins/calendar_plugin.cpp:597
+ #: src/dwm-plugins/camera_plugin.cpp:390
+-#: src/dwm-plugins/contacts_plugin.cpp:1040 src/dwm-plugins/rpn_plugin.cpp:1836
++#: src/dwm-plugins/contacts_plugin.cpp:1042 src/dwm-plugins/rpn_plugin.cpp:1836
+ #: src/dwm-plugins/smallweb_plugin.cpp:472 src/dwm-plugins/yab_plugin.cpp:533
+ #: src/dwm-plugins/yab_plugin.cpp:1555
+ #, c-format
+@@ -1417,7 +1418,7 @@ msgid "6 digits (HOTP Counter)"
+ msgstr ""
+ 
+ #: src/dwm-plugins/bauth_plugin.cpp:214 src/dwm-plugins/bauth_plugin.cpp:704
+-#: src/sxmo-dmenu/dmenu.c:3348 src/sxmo-dmenu/dmenu.c:3450
++#: src/sxmo-dmenu/dmenu.c:3889 src/sxmo-dmenu/dmenu.c:3988
+ #: src/sxmo-dwm/dpad_shortcuts.h:161
+ msgid "BAuth 2FA"
+ msgstr ""
+@@ -1575,7 +1576,7 @@ msgstr ""
+ 
+ #: src/dwm-plugins/bauth_plugin.cpp:652 src/dwm-plugins/contacts_plugin.cpp:559
+ #: src/dwm-plugins/files_plugin.cpp:1639 src/dwm-plugins/modem_plugin.cpp:1569
+-#: src/dwm-plugins/passcode_plugin.cpp:523 src/dwm-plugins/sms_plugin.cpp:1052
++#: src/dwm-plugins/passcode_plugin.cpp:523 src/dwm-plugins/sms_plugin.cpp:1056
+ #: src/dwm-plugins/themes_plugin.cpp:718
+ msgid "Next"
+ msgstr ""
+@@ -1630,7 +1631,8 @@ msgstr ""
+ #: src/dwm-plugins/tox_plugin.cpp:578 src/dwm-plugins/tox_plugin.cpp:587
+ #: src/dwm-plugins/tox_plugin.cpp:655 src/dwm-plugins/tox_plugin.cpp:672
+ #: src/dwm-plugins/webarchy_plugin.cpp:1262 src/dwm-plugins/yab_plugin.cpp:1136
+-#: src/dwm-plugins/yab_plugin.cpp:1138 src/sxmo-dwm/dwm.c:1172
++#: src/dwm-plugins/yab_plugin.cpp:1138 src/sxmo-dwm/dwm.c:311
++#: src/sxmo-dwm/dwm.c:1213
+ msgid "Menu"
+ msgstr ""
+ 
+@@ -1943,8 +1945,8 @@ msgstr ""
+ msgid "Failed to save setting"
+ msgstr ""
+ 
+-#: src/dwm-plugins/blackbox_plugin.cpp:525 src/sxmo-dmenu/dmenu.c:3683
+-#: src/sxmo-dwm/dpad_shortcuts.h:164
++#: src/dwm-plugins/blackbox_plugin.cpp:525 src/sxmo-dmenu/dmenu.c:3775
++#: src/sxmo-dmenu/dmenu.c:4221 src/sxmo-dwm/dpad_shortcuts.h:164
+ msgid "Blackbox"
+ msgstr ""
+ 
+@@ -1994,7 +1996,7 @@ msgstr ""
+ 
+ #: src/dwm-plugins/blackbox_plugin.cpp:632
+ #: src/dwm-plugins/callscreen_plugin.cpp:1382
+-#: src/dwm-plugins/privacy_plugin.cpp:592 src/dwm-plugins/sms_plugin.cpp:1298
++#: src/dwm-plugins/privacy_plugin.cpp:592 src/dwm-plugins/sms_plugin.cpp:1296
+ #: src/dwm-plugins/webarchy_plugin.cpp:1131
+ msgid "Ready"
+ msgstr ""
+@@ -2164,15 +2166,16 @@ msgid "Erase all saved Blackbox"
+ msgstr ""
+ 
+ #: src/dwm-plugins/blackbox_plugin.cpp:710
+-#: src/dwm-plugins/calendar_plugin.cpp:935 src/sxmo-dmenu/dmenu.c:3883
+-#: src/sxmo-dmenu/dmenu.c:3887 src/sxmo-dmenu/dmenu.c:3891
++#: src/dwm-plugins/calendar_plugin.cpp:935 src/sxmo-dmenu/dmenu.c:4420
++#: src/sxmo-dmenu/dmenu.c:4424 src/sxmo-dmenu/dmenu.c:4428
+ msgid "No"
+ msgstr ""
+ 
+ #: src/dwm-plugins/blackbox_plugin.cpp:710
+ #: src/dwm-plugins/calendar_plugin.cpp:935
+-#: src/dwm-plugins/engmenu_plugin.cpp:645 src/sxmo-dmenu/dmenu.c:3882
+-#: src/sxmo-dmenu/dmenu.c:3886 src/sxmo-dmenu/dmenu.c:3890
++#: src/dwm-plugins/engmenu_plugin.cpp:645 src/sxmo-dmenu/dmenu.c:876
++#: src/sxmo-dmenu/dmenu.c:4419 src/sxmo-dmenu/dmenu.c:4423
++#: src/sxmo-dmenu/dmenu.c:4427
+ msgid "Yes"
+ msgstr ""
+ 
+@@ -2328,7 +2331,7 @@ msgid "Imported %d (%d dup)"
+ msgstr ""
+ 
+ #: src/dwm-plugins/calendar_plugin.cpp:480
+-#: src/dwm-plugins/contacts_plugin.cpp:851
++#: src/dwm-plugins/contacts_plugin.cpp:852
+ #, c-format
+ msgid "Imported %d"
+ msgstr ""
+@@ -2343,8 +2346,8 @@ msgid "[Save Here]"
+ msgstr ""
+ 
+ #: src/dwm-plugins/calendar_plugin.cpp:514
+-#: src/dwm-plugins/contacts_plugin.cpp:1084 src/sxmo-dmenu/dmenu.c:3286
+-#: src/sxmo-dmenu/dmenu.c:3650 src/sxmo-dmenu/dmenu.c:3715
++#: src/dwm-plugins/contacts_plugin.cpp:1086 src/sxmo-dmenu/dmenu.c:3833
++#: src/sxmo-dmenu/dmenu.c:4188 src/sxmo-dmenu/dmenu.c:4251
+ msgid "SD Card"
+ msgstr ""
+ 
+@@ -2455,7 +2458,7 @@ msgstr ""
+ #: src/dwm-plugins/files_plugin.cpp:1566 src/dwm-plugins/music_plugin.cpp:1388
+ #: src/dwm-plugins/networks_plugin.cpp:1666
+ #: src/dwm-plugins/networks_plugin.cpp:2166
+-#: src/dwm-plugins/privacy_plugin.cpp:1043 src/dwm-plugins/sms_plugin.cpp:809
++#: src/dwm-plugins/privacy_plugin.cpp:1043 src/dwm-plugins/sms_plugin.cpp:814
+ #: src/dwm-plugins/yab_plugin.cpp:1262
+ msgid "Open"
+ msgstr ""
+@@ -2574,7 +2577,7 @@ msgstr ""
+ 
+ #: src/dwm-plugins/calllog_plugin.cpp:201
+ #: src/dwm-plugins/contacts_plugin.cpp:336
+-#: src/dwm-plugins/contacts_plugin.cpp:436 src/dwm-plugins/sms_plugin.cpp:1042
++#: src/dwm-plugins/contacts_plugin.cpp:436 src/dwm-plugins/sms_plugin.cpp:1047
+ msgid "Send SMS"
+ msgstr ""
+ 
+@@ -2582,13 +2585,13 @@ msgstr ""
+ msgid "Unblock Number"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:205 src/dwm-plugins/sms_plugin.cpp:427
+-#: src/dwm-plugins/sms_plugin.cpp:457
++#: src/dwm-plugins/calllog_plugin.cpp:205 src/dwm-plugins/sms_plugin.cpp:432
++#: src/dwm-plugins/sms_plugin.cpp:462
+ msgid "Block Number (Spam)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:207 src/dwm-plugins/sms_plugin.cpp:1051
+-#: src/dwm-plugins/sms_plugin.cpp:1052 src/sxmo-dmenu/dmenu.c:3299
++#: src/dwm-plugins/calllog_plugin.cpp:207 src/dwm-plugins/sms_plugin.cpp:1055
++#: src/dwm-plugins/sms_plugin.cpp:1056 src/sxmo-dmenu/dmenu.c:3681
+ #: src/sxmo-dwm/dpad_shortcuts.h:145
+ msgid "Contacts"
+ msgstr ""
+@@ -2598,12 +2601,12 @@ msgid "Open Dialer"
+ msgstr ""
+ 
+ #: src/dwm-plugins/calllog_plugin.cpp:212
+-#: src/dwm-plugins/calllog_plugin.cpp:433 src/dwm-plugins/sms_plugin.cpp:1137
++#: src/dwm-plugins/calllog_plugin.cpp:433 src/dwm-plugins/sms_plugin.cpp:1135
+ #, c-format
+ msgid "Blocklist (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:215 src/dwm-plugins/sms_plugin.cpp:446
++#: src/dwm-plugins/calllog_plugin.cpp:215 src/dwm-plugins/sms_plugin.cpp:451
+ msgid "Block a Number..."
+ msgstr ""
+ 
+@@ -2655,61 +2658,61 @@ msgstr ""
+ msgid "Call Log Options"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:443 src/dwm-plugins/sms_plugin.cpp:1144
++#: src/dwm-plugins/calllog_plugin.cpp:443 src/dwm-plugins/sms_plugin.cpp:1142
+ msgid "Blocklist is empty"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:445 src/dwm-plugins/sms_plugin.cpp:1147
++#: src/dwm-plugins/calllog_plugin.cpp:445 src/dwm-plugins/sms_plugin.cpp:1145
+ msgid "Left Softkey: Block a Number"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:481 src/dwm-plugins/sms_plugin.cpp:1174
++#: src/dwm-plugins/calllog_plugin.cpp:481 src/dwm-plugins/sms_plugin.cpp:1172
+ msgid "Add New"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:482 src/dwm-plugins/sms_plugin.cpp:1174
++#: src/dwm-plugins/calllog_plugin.cpp:482 src/dwm-plugins/sms_plugin.cpp:1172
+ msgid "Unblock"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:486 src/dwm-plugins/sms_plugin.cpp:1180
++#: src/dwm-plugins/calllog_plugin.cpp:486 src/dwm-plugins/sms_plugin.cpp:1178
+ msgid "Block Phone Number"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:491 src/dwm-plugins/sms_plugin.cpp:1183
++#: src/dwm-plugins/calllog_plugin.cpp:491 src/dwm-plugins/sms_plugin.cpp:1181
+ msgid "Enter number or prefix (e.g. +1800*):"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:502 src/dwm-plugins/sms_plugin.cpp:1193
++#: src/dwm-plugins/calllog_plugin.cpp:502 src/dwm-plugins/sms_plugin.cpp:1191
+ msgid "0-9 / * / #: Digits   #: + prefix"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:504 src/dwm-plugins/sms_plugin.cpp:1195
++#: src/dwm-plugins/calllog_plugin.cpp:504 src/dwm-plugins/sms_plugin.cpp:1193
+ msgid "L/R: Move cursor | Back: Del"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:506 src/dwm-plugins/sms_plugin.cpp:1196
++#: src/dwm-plugins/calllog_plugin.cpp:506 src/dwm-plugins/sms_plugin.cpp:1194
+ msgid "Block"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:608
+-#: src/dwm-plugins/calllog_plugin.cpp:980 src/dwm-plugins/sms_plugin.cpp:2201
++#: src/dwm-plugins/calllog_plugin.cpp:609
++#: src/dwm-plugins/calllog_plugin.cpp:982 src/dwm-plugins/sms_plugin.cpp:2226
+ #, c-format
+ msgid "Unblocked %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:613
+-#: src/dwm-plugins/calllog_plugin.cpp:896
+-#: src/dwm-plugins/calllog_plugin.cpp:1105 src/dwm-plugins/sms_plugin.cpp:1488
+-#: src/dwm-plugins/sms_plugin.cpp:1615
++#: src/dwm-plugins/calllog_plugin.cpp:614
++#: src/dwm-plugins/calllog_plugin.cpp:898
++#: src/dwm-plugins/calllog_plugin.cpp:1107 src/dwm-plugins/sms_plugin.cpp:1487
++#: src/dwm-plugins/sms_plugin.cpp:1627
+ #, c-format
+ msgid "Blocked %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:651
++#: src/dwm-plugins/calllog_plugin.cpp:652
+ msgid "Cleared blocked call log"
+ msgstr ""
+ 
+-#: src/dwm-plugins/calllog_plugin.cpp:659
++#: src/dwm-plugins/calllog_plugin.cpp:660
+ msgid "Cleared call history"
+ msgstr ""
+ 
+@@ -2767,8 +2770,8 @@ msgstr ""
+ #: src/dwm-plugins/callscreen_plugin.cpp:1295
+ #: src/dwm-plugins/callscreen_plugin.cpp:1496
+ #: src/dwm-plugins/contacts_plugin.cpp:658
+-#: src/dwm-plugins/modem_plugin.cpp:1146 src/dwm-plugins/sms_plugin.cpp:1293
+-#: src/dwm-plugins/sms_plugin.cpp:1295
++#: src/dwm-plugins/modem_plugin.cpp:1146 src/dwm-plugins/sms_plugin.cpp:1291
++#: src/dwm-plugins/sms_plugin.cpp:1293
+ msgid "SIM"
+ msgstr ""
+ 
+@@ -3121,8 +3124,8 @@ msgid "BB MENU"
+ msgstr ""
+ 
+ #: src/dwm-plugins/callscreen_plugin.cpp:1905
+-#: src/dwm-plugins/dialer_plugin.cpp:606 src/sxmo-dmenu/dmenu.c:3293
+-#: src/sxmo-dwm/dpad_shortcuts.h:144
++#: src/dwm-plugins/dialer_plugin.cpp:606 src/sxmo-dmenu/dmenu.c:3694
++#: src/sxmo-dmenu/dmenu.c:3840 src/sxmo-dwm/dpad_shortcuts.h:144
+ msgid "Call Log"
+ msgstr ""
+ 
+@@ -3131,8 +3134,8 @@ msgstr ""
+ msgid "CLOSE"
+ msgstr ""
+ 
+-#: src/dwm-plugins/callscreen_plugin.cpp:1912 src/sxmo-dmenu/dmenu.c:3290
+-#: src/sxmo-dwm/dpad_shortcuts.h:143
++#: src/dwm-plugins/callscreen_plugin.cpp:1912 src/sxmo-dmenu/dmenu.c:3693
++#: src/sxmo-dmenu/dmenu.c:3837 src/sxmo-dwm/dpad_shortcuts.h:143
+ msgid "Dialer"
+ msgstr ""
+ 
+@@ -3254,8 +3257,8 @@ msgstr ""
+ 
+ #: src/dwm-plugins/camera_plugin.cpp:618 src/dwm-plugins/camera_plugin.cpp:619
+ #: src/dwm-plugins/camera_plugin.cpp:620 src/dwm-plugins/qr_plugin.cpp:717
+-#: src/dwm-plugins/qr_plugin.cpp:727 src/sxmo-dmenu/dmenu.c:3341
+-#: src/sxmo-dwm/dpad_shortcuts.h:146
++#: src/dwm-plugins/qr_plugin.cpp:727 src/sxmo-dmenu/dmenu.c:3705
++#: src/sxmo-dmenu/dmenu.c:3882 src/sxmo-dwm/dpad_shortcuts.h:146
+ msgid "Camera"
+ msgstr ""
+ 
+@@ -3286,7 +3289,7 @@ msgid "Yes, Delete Photo"
+ msgstr ""
+ 
+ #: src/dwm-plugins/camera_plugin.cpp:644 src/dwm-plugins/engmenu_plugin.cpp:645
+-#: src/dwm-plugins/files_plugin.cpp:1735 src/dwm-plugins/sms_plugin.cpp:1269
++#: src/dwm-plugins/files_plugin.cpp:1735 src/dwm-plugins/sms_plugin.cpp:1267
+ #: src/dwm-plugins/themes_plugin.cpp:809 src/neoui/neoui.cpp:3352
+ #: src/neoui/neoui.cpp:3370
+ msgid "Confirm"
+@@ -3302,7 +3305,7 @@ msgid "Find: "
+ msgstr ""
+ 
+ #: src/dwm-plugins/contacts_plugin.cpp:277
+-#: src/dwm-plugins/contacts_plugin.cpp:1215
++#: src/dwm-plugins/contacts_plugin.cpp:1217
+ msgid "Phonebook is empty"
+ msgstr ""
+ 
+@@ -3343,8 +3346,8 @@ msgid "Export All (.vcf)"
+ msgstr ""
+ 
+ #: src/dwm-plugins/contacts_plugin.cpp:335
+-#: src/dwm-plugins/contacts_plugin.cpp:435 src/dwm-plugins/sms_plugin.cpp:423
+-#: src/dwm-plugins/sms_plugin.cpp:450
++#: src/dwm-plugins/contacts_plugin.cpp:435 src/dwm-plugins/sms_plugin.cpp:428
++#: src/dwm-plugins/sms_plugin.cpp:455
+ msgid "Call Contact"
+ msgstr ""
+ 
+@@ -3363,8 +3366,8 @@ msgstr ""
+ #: src/dwm-plugins/contacts_plugin.cpp:560
+ #: src/dwm-plugins/dialer_plugin.cpp:428 src/dwm-plugins/files_plugin.cpp:1567
+ #: src/dwm-plugins/locker_plugin.cpp:843 src/dwm-plugins/modem_plugin.cpp:1267
+-#: src/dwm-plugins/passcode_plugin.cpp:525 src/dwm-plugins/sms_plugin.cpp:806
+-#: src/dwm-plugins/sms_plugin.cpp:810 src/dwm-plugins/sms_plugin.cpp:1053
++#: src/dwm-plugins/passcode_plugin.cpp:525 src/dwm-plugins/sms_plugin.cpp:811
++#: src/dwm-plugins/sms_plugin.cpp:815
+ msgid "Clear"
+ msgstr ""
+ 
+@@ -3464,121 +3467,121 @@ msgstr ""
+ msgid "Import"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:818
++#: src/dwm-plugins/contacts_plugin.cpp:819
+ msgid "vCard unavailable in current mode"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:823
++#: src/dwm-plugins/contacts_plugin.cpp:824
+ msgid "vCard path outside sandbox"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:831
++#: src/dwm-plugins/contacts_plugin.cpp:832
+ msgid "Cannot read vCard file"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:836
++#: src/dwm-plugins/contacts_plugin.cpp:837
+ msgid "No valid phone entries in vCard"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:842
++#: src/dwm-plugins/contacts_plugin.cpp:843
+ msgid "Failed saving contacts"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:855
++#: src/dwm-plugins/contacts_plugin.cpp:856
+ #, c-format
+ msgid " (%d dup)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:862
++#: src/dwm-plugins/contacts_plugin.cpp:863
+ #, c-format
+ msgid "All %d already saved"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:866
++#: src/dwm-plugins/contacts_plugin.cpp:867
+ msgid "No valid numbers found"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:998
++#: src/dwm-plugins/contacts_plugin.cpp:1000
+ msgid "Export path unavailable"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1003
++#: src/dwm-plugins/contacts_plugin.cpp:1005
+ msgid "Export path outside sandbox"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1013
++#: src/dwm-plugins/contacts_plugin.cpp:1015
+ msgid "No contact selected"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1029
++#: src/dwm-plugins/contacts_plugin.cpp:1031
+ msgid "No contacts to export"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1036
++#: src/dwm-plugins/contacts_plugin.cpp:1038
+ msgid "vCard export failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1066
++#: src/dwm-plugins/contacts_plugin.cpp:1068
+ msgid "[Save in Current Folder]"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1072
++#: src/dwm-plugins/contacts_plugin.cpp:1074
+ #: src/dwm-plugins/networks_plugin.cpp:1398
+ msgid ".. (Parent Folder)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1148
++#: src/dwm-plugins/contacts_plugin.cpp:1150
+ #, c-format
+ msgid "Reading SIM %d contacts..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1168
++#: src/dwm-plugins/contacts_plugin.cpp:1170
+ msgid "SIM import failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1190
++#: src/dwm-plugins/contacts_plugin.cpp:1192
+ #, c-format
+ msgid "No contacts on SIM %d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1198
++#: src/dwm-plugins/contacts_plugin.cpp:1200
+ msgid "Failed to save imported contacts"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1200
++#: src/dwm-plugins/contacts_plugin.cpp:1202
+ #, c-format
+ msgid "Imported %d from SIM %d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1225
++#: src/dwm-plugins/contacts_plugin.cpp:1227
+ #, c-format
+ msgid "Writing to SIM %d..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1256
++#: src/dwm-plugins/contacts_plugin.cpp:1258
+ msgid "SIM export failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1272
++#: src/dwm-plugins/contacts_plugin.cpp:1274
+ #, c-format
+ msgid "Copied contact to SIM %d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1276
++#: src/dwm-plugins/contacts_plugin.cpp:1278
+ #, c-format
+ msgid "Exported %d to SIM %d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1281
++#: src/dwm-plugins/contacts_plugin.cpp:1283
+ #, c-format
+ msgid "SIM %d write failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1290
++#: src/dwm-plugins/contacts_plugin.cpp:1292
+ msgid "SIM contacts unavailable"
+ msgstr ""
+ 
+-#: src/dwm-plugins/contacts_plugin.cpp:1334
++#: src/dwm-plugins/contacts_plugin.cpp:1336
+ msgid "No SIM card detected"
+ msgstr ""
+ 
+@@ -3623,7 +3626,7 @@ msgstr ""
+ msgid "New number (press Call)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/dialer_plugin.cpp:358 src/dwm-plugins/sms_plugin.cpp:1075
++#: src/dwm-plugins/dialer_plugin.cpp:358 src/dwm-plugins/sms_plugin.cpp:1073
+ msgid "No saved contacts"
+ msgstr ""
+ 
+@@ -3678,8 +3681,8 @@ msgstr ""
+ #: src/dwm-plugins/dialer_plugin.cpp:536 src/dwm-plugins/dialer_plugin.cpp:574
+ #: src/dwm-plugins/files_plugin.cpp:2092 src/dwm-plugins/files_plugin.cpp:2093
+ #: src/dwm-plugins/modem_plugin.cpp:1266 src/dwm-plugins/modem_plugin.cpp:1495
+-#: src/dwm-plugins/sms_plugin.cpp:1055 src/dwm-plugins/sms_plugin.cpp:1060
+-#: src/dwm-plugins/sms_plugin.cpp:1062 src/dwm-plugins/sms_plugin.cpp:1312
++#: src/dwm-plugins/sms_plugin.cpp:1055 src/dwm-plugins/sms_plugin.cpp:1057
++#: src/dwm-plugins/sms_plugin.cpp:1310
+ msgid "Send"
+ msgstr ""
+ 
+@@ -3725,7 +3728,7 @@ msgstr ""
+ msgid "Toggle + Prefix"
+ msgstr ""
+ 
+-#: src/dwm-plugins/dialer_plugin.cpp:692
++#: src/dwm-plugins/dialer_plugin.cpp:693
+ #, c-format
+ msgid "Sending USSD %s [SIM %d]..."
+ msgstr ""
+@@ -3822,12 +3825,13 @@ msgstr ""
+ msgid "NO ACCT"
+ msgstr ""
+ 
+-#: src/dwm-plugins/email_plugin.cpp:673 src/sxmo-dmenu/dmenu.c:3313
+-#: src/sxmo-dmenu/dmenu.c:3424 src/sxmo-dwm/dpad_shortcuts.h:151
++#: src/dwm-plugins/email_plugin.cpp:673 src/sxmo-dmenu/dmenu.c:3701
++#: src/sxmo-dmenu/dmenu.c:3854 src/sxmo-dmenu/dmenu.c:3962
++#: src/sxmo-dwm/dpad_shortcuts.h:151
+ msgid "Email"
+ msgstr ""
+ 
+-#: src/dwm-plugins/email_plugin.cpp:686 src/dwm-plugins/sms_plugin.cpp:947
++#: src/dwm-plugins/email_plugin.cpp:686 src/dwm-plugins/sms_plugin.cpp:952
+ msgid "Reply"
+ msgstr ""
+ 
+@@ -4129,7 +4133,7 @@ msgstr ""
+ msgid "Later"
+ msgstr ""
+ 
+-#: src/dwm-plugins/engmenu_plugin.cpp:626 src/sxmo-dmenu/dmenu.c:3870
++#: src/dwm-plugins/engmenu_plugin.cpp:626 src/sxmo-dmenu/dmenu.c:4407
+ msgid "Reboot"
+ msgstr ""
+ 
+@@ -4243,7 +4247,7 @@ msgstr ""
+ msgid "LSK/OK: Apply | RSK: Cancel"
+ msgstr ""
+ 
+-#: src/dwm-plugins/engmenu_plugin.cpp:759 src/dwm-plugins/locale_plugin.cpp:288
++#: src/dwm-plugins/engmenu_plugin.cpp:759 src/dwm-plugins/locale_plugin.cpp:289
+ #: src/dwm-plugins/modem_plugin.cpp:1122 src/dwm-plugins/modem_plugin.cpp:1528
+ #: src/dwm-plugins/music_plugin.cpp:1438 src/dwm-plugins/themes_plugin.cpp:627
+ #: src/dwm-plugins/wallpapers_plugin.cpp:382
+@@ -4468,7 +4472,7 @@ msgstr ""
+ msgid "Paste Here: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:1229 src/dwm-plugins/files_plugin.cpp:2294
++#: src/dwm-plugins/files_plugin.cpp:1229 src/dwm-plugins/files_plugin.cpp:2295
+ msgid "New Folder"
+ msgstr ""
+ 
+@@ -4480,7 +4484,7 @@ msgstr ""
+ msgid "Edit in nano"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:1235 src/dwm-plugins/files_plugin.cpp:2306
++#: src/dwm-plugins/files_plugin.cpp:1235 src/dwm-plugins/files_plugin.cpp:2307
+ msgid "Rename"
+ msgstr ""
+ 
+@@ -4524,7 +4528,7 @@ msgstr ""
+ msgid "Open SD Card (/media/sdcard)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:1254 src/sxmo-dmenu/dmenu.c:3661
++#: src/dwm-plugins/files_plugin.cpp:1254 src/sxmo-dmenu/dmenu.c:4199
+ msgid "Unmount / Eject SD Card"
+ msgstr ""
+ 
+@@ -4614,7 +4618,7 @@ msgid "#:Mode  *:Punct  Right:Next"
+ msgstr ""
+ 
+ #: src/dwm-plugins/files_plugin.cpp:1708 src/dwm-plugins/files_plugin.cpp:1894
+-#: src/dwm-plugins/passcode_plugin.cpp:528 src/dwm-plugins/sms_plugin.cpp:1058
++#: src/dwm-plugins/passcode_plugin.cpp:528
+ #: src/dwm-plugins/themes_plugin.cpp:748 src/dwm-plugins/themes_plugin.cpp:784
+ #: src/dwm-plugins/yab_plugin.cpp:1136
+ msgid "Del"
+@@ -4785,72 +4789,72 @@ msgstr ""
+ msgid "Scan"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2300
++#: src/dwm-plugins/files_plugin.cpp:2301
+ msgid "New File"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2315
++#: src/dwm-plugins/files_plugin.cpp:2316
+ #, c-format
+ msgid "Copied: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2322
++#: src/dwm-plugins/files_plugin.cpp:2323
+ #, c-format
+ msgid "Cut: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2339
++#: src/dwm-plugins/files_plugin.cpp:2340
+ msgid "Paste complete"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2339
++#: src/dwm-plugins/files_plugin.cpp:2340
+ msgid "Paste failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2393
++#: src/dwm-plugins/files_plugin.cpp:2394
+ msgid "SD card unmounted"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2394
++#: src/dwm-plugins/files_plugin.cpp:2395
+ msgid "Unmount failed (busy)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2399
++#: src/dwm-plugins/files_plugin.cpp:2400
+ msgid "Scanning SD card slot..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2405
++#: src/dwm-plugins/files_plugin.cpp:2406
+ msgid "SD card mounted"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2408
++#: src/dwm-plugins/files_plugin.cpp:2409
+ msgid "No SD card detected"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2424
++#: src/dwm-plugins/files_plugin.cpp:2425
+ #, c-format
+ msgid "IMS profile installed: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2425
++#: src/dwm-plugins/files_plugin.cpp:2426
+ msgid "MBN install failed"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2426
++#: src/dwm-plugins/files_plugin.cpp:2427
+ #, c-format
+ msgid "MBN install failed: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2439
++#: src/dwm-plugins/files_plugin.cpp:2440
+ msgid "Unable to inspect MBN."
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2638 src/dwm-plugins/files_plugin.cpp:3187
++#: src/dwm-plugins/files_plugin.cpp:2639 src/dwm-plugins/files_plugin.cpp:3188
+ #: src/dwm-plugins/networks_plugin.cpp:3114
+ msgid "Scanning Bluetooth (15s)..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/files_plugin.cpp:2654
++#: src/dwm-plugins/files_plugin.cpp:2655
+ #, c-format
+ msgid "Sending to %s..."
+ msgstr ""
+@@ -4924,8 +4928,9 @@ msgstr ""
+ msgid "SATS %d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/gps_plugin.cpp:779 src/sxmo-dmenu/dmenu.c:3333
+-#: src/sxmo-dmenu/dmenu.c:3441 src/sxmo-dwm/dpad_shortcuts.h:154
++#: src/dwm-plugins/gps_plugin.cpp:779 src/sxmo-dmenu/dmenu.c:3713
++#: src/sxmo-dmenu/dmenu.c:3736 src/sxmo-dmenu/dmenu.c:3874
++#: src/sxmo-dmenu/dmenu.c:3979 src/sxmo-dwm/dpad_shortcuts.h:154
+ msgid "GPS & Maps"
+ msgstr ""
+ 
+@@ -5170,7 +5175,7 @@ msgid "BG/Close"
+ msgstr ""
+ 
+ #: src/dwm-plugins/irc_plugin.cpp:840 src/dwm-plugins/kbd_plugin.cpp:328
+-#: src/dwm-plugins/locale_plugin.cpp:282 src/dwm-plugins/privacy_plugin.cpp:859
++#: src/dwm-plugins/locale_plugin.cpp:283 src/dwm-plugins/privacy_plugin.cpp:859
+ msgid "ACTIVE"
+ msgstr ""
+ 
+@@ -5264,7 +5269,8 @@ msgstr ""
+ msgid "Only one layout enabled"
+ msgstr ""
+ 
+-#: src/dwm-plugins/kbd_plugin.cpp:300 src/sxmo-dmenu/dmenu.c:3688
++#: src/dwm-plugins/kbd_plugin.cpp:300 src/sxmo-dmenu/dmenu.c:3759
++#: src/sxmo-dmenu/dmenu.c:4226
+ msgid "Keyboard"
+ msgstr ""
+ 
+@@ -5308,40 +5314,41 @@ msgstr ""
+ msgid "Portuguese"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:120
++#: src/dwm-plugins/locale_plugin.cpp:121
+ msgid "Russian"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:121
++#: src/dwm-plugins/locale_plugin.cpp:122
+ msgid "Ukrainian"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:122
++#: src/dwm-plugins/locale_plugin.cpp:123
+ msgid "Chinese (Simplified)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:148
++#: src/dwm-plugins/locale_plugin.cpp:149
+ msgid "Arabic"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:150
++#: src/dwm-plugins/locale_plugin.cpp:151
+ msgid "Hebrew"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:152
++#: src/dwm-plugins/locale_plugin.cpp:153
+ msgid "Persian"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:257 src/sxmo-dmenu/dmenu.c:3686
++#: src/dwm-plugins/locale_plugin.cpp:258 src/sxmo-dmenu/dmenu.c:3758
++#: src/sxmo-dmenu/dmenu.c:4224
+ msgid "Language"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:303
++#: src/dwm-plugins/locale_plugin.cpp:304
+ #, c-format
+ msgid "Language: %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/locale_plugin.cpp:307
++#: src/dwm-plugins/locale_plugin.cpp:308
+ msgid "Failed to save language"
+ msgstr ""
+ 
+@@ -5876,7 +5883,7 @@ msgstr ""
+ msgid "Submit"
+ msgstr ""
+ 
+-#: src/dwm-plugins/modem_plugin.cpp:1442 src/sxmo-dmenu/dmenu.c:3534
++#: src/dwm-plugins/modem_plugin.cpp:1442 src/sxmo-dmenu/dmenu.c:4072
+ msgid "Send USSD Code"
+ msgstr ""
+ 
+@@ -7400,7 +7407,7 @@ msgstr ""
+ msgid "*: Show digits | Numeric only (4+)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/plugin_i18n.h:1028
++#: src/dwm-plugins/plugin_i18n.h:1030
+ msgid "#:Mode | Back:Del"
+ msgstr ""
+ 
+@@ -7734,9 +7741,9 @@ msgstr ""
+ msgid "WG DNS Server"
+ msgstr ""
+ 
+-#: src/dwm-plugins/privacy_plugin.cpp:795 src/sxmo-dmenu/dmenu.c:3384
+-#: src/sxmo-dmenu/dmenu.c:3433 src/sxmo-dmenu/dmenu.c:3679
+-#: src/sxmo-dwm/dpad_shortcuts.h:163
++#: src/dwm-plugins/privacy_plugin.cpp:795 src/sxmo-dmenu/dmenu.c:3765
++#: src/sxmo-dmenu/dmenu.c:3925 src/sxmo-dmenu/dmenu.c:3971
++#: src/sxmo-dmenu/dmenu.c:4217 src/sxmo-dwm/dpad_shortcuts.h:163
+ msgid "Privacy Center"
+ msgstr ""
+ 
+@@ -7797,8 +7804,8 @@ msgid "All privacy services stopped"
+ msgstr ""
+ 
+ #: src/dwm-plugins/qr_plugin.cpp:240 src/dwm-plugins/qr_plugin.cpp:611
+-#: src/sxmo-dmenu/dmenu.c:3344 src/sxmo-dmenu/dmenu.c:3447
+-#: src/sxmo-dwm/dpad_shortcuts.h:155
++#: src/sxmo-dmenu/dmenu.c:3707 src/sxmo-dmenu/dmenu.c:3885
++#: src/sxmo-dmenu/dmenu.c:3985 src/sxmo-dwm/dpad_shortcuts.h:155
+ msgid "QR Scanner"
+ msgstr ""
+ 
+@@ -8302,8 +8309,8 @@ msgstr ""
+ msgid "Copy Rx -> Tx|Gen Rx+Tx Hex Key|Clear Rx Log|Clear Tx Log|Reset Relay Defaults|Exit Daemon"
+ msgstr ""
+ 
+-#: src/dwm-plugins/quagr_plugin.cpp:1792 src/sxmo-dmenu/dmenu.c:3323
+-#: src/sxmo-dmenu/dmenu.c:3431 src/sxmo-dwm/dpad_shortcuts.h:160
++#: src/dwm-plugins/quagr_plugin.cpp:1792 src/sxmo-dmenu/dmenu.c:3864
++#: src/sxmo-dmenu/dmenu.c:3969 src/sxmo-dwm/dpad_shortcuts.h:160
+ msgid "Quagr Pager"
+ msgstr ""
+ 
+@@ -8873,8 +8880,9 @@ msgstr ""
+ msgid "Enter user@host or add account"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sip_plugin.cpp:3642 src/sxmo-dmenu/dmenu.c:3309
+-#: src/sxmo-dmenu/dmenu.c:3421 src/sxmo-dwm/dpad_shortcuts.h:157
++#: src/dwm-plugins/sip_plugin.cpp:3642 src/sxmo-dmenu/dmenu.c:3696
++#: src/sxmo-dmenu/dmenu.c:3850 src/sxmo-dmenu/dmenu.c:3959
++#: src/sxmo-dwm/dpad_shortcuts.h:157
+ msgid "SIP VoIP"
+ msgstr ""
+ 
+@@ -9283,294 +9291,294 @@ msgstr ""
+ msgid "No bookmark at #%d"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:400
++#: src/dwm-plugins/sms_plugin.cpp:405
+ #, c-format
+ msgid "Delete Selected (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:406
++#: src/dwm-plugins/sms_plugin.cpp:411
+ #, c-format
+ msgid "Select All (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:407
++#: src/dwm-plugins/sms_plugin.cpp:412
+ #, c-format
+ msgid "Select Matching (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:412
++#: src/dwm-plugins/sms_plugin.cpp:417
+ msgid "Clear Selection"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:415
++#: src/dwm-plugins/sms_plugin.cpp:420
+ msgid "Exit Select Mode"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:417
++#: src/dwm-plugins/sms_plugin.cpp:422
+ msgid "New Message"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:421
++#: src/dwm-plugins/sms_plugin.cpp:426
+ msgid "Open Conversation"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:422
++#: src/dwm-plugins/sms_plugin.cpp:427
+ msgid "Reply to Selected"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:425 src/dwm-plugins/sms_plugin.cpp:455
++#: src/dwm-plugins/sms_plugin.cpp:430 src/dwm-plugins/sms_plugin.cpp:460
+ msgid "Unblock & Restore"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:429
++#: src/dwm-plugins/sms_plugin.cpp:434
+ msgid "Open in Contacts"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:430 src/dwm-plugins/sms_plugin.cpp:460
++#: src/dwm-plugins/sms_plugin.cpp:435 src/dwm-plugins/sms_plugin.cpp:465
+ msgid "Delete Conversation"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:432
++#: src/dwm-plugins/sms_plugin.cpp:437
+ msgid "Select Multiple (#)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:435
++#: src/dwm-plugins/sms_plugin.cpp:440
+ #, c-format
+ msgid "Switch to Inbox (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:439
++#: src/dwm-plugins/sms_plugin.cpp:444
+ #, c-format
+ msgid "Spam Folder (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:443 src/dwm-plugins/sms_plugin.cpp:461
++#: src/dwm-plugins/sms_plugin.cpp:448 src/dwm-plugins/sms_plugin.cpp:466
+ #, c-format
+ msgid "Manage Blocklist (%zu)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:449
++#: src/dwm-plugins/sms_plugin.cpp:454
+ msgid "Reply / Compose"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:452
++#: src/dwm-plugins/sms_plugin.cpp:457
+ msgid "Forward Selected Msg"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:459
++#: src/dwm-plugins/sms_plugin.cpp:464
+ msgid "Save / View Contact"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:473
++#: src/dwm-plugins/sms_plugin.cpp:478
+ msgid "Set recipient and message"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:498
++#: src/dwm-plugins/sms_plugin.cpp:503
+ #, c-format
+ msgid "Sending SMS (SIM %d) to %s..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:506
++#: src/dwm-plugins/sms_plugin.cpp:511
+ #, c-format
+ msgid "SMS Sent (SIM %d)!"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:510
++#: src/dwm-plugins/sms_plugin.cpp:515
+ msgid "Saved to Sent (modem offline)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:661
++#: src/dwm-plugins/sms_plugin.cpp:666
+ msgid "Select Threads"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:661
++#: src/dwm-plugins/sms_plugin.cpp:666
+ msgid "Spam Select"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:678
++#: src/dwm-plugins/sms_plugin.cpp:683
+ msgid "Messages"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:678
++#: src/dwm-plugins/sms_plugin.cpp:683
+ msgid "Spam / Blocked"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:698
++#: src/dwm-plugins/sms_plugin.cpp:703
+ #, c-format
+ msgid "%zu sel"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:721
++#: src/dwm-plugins/sms_plugin.cpp:726
+ msgid "No blocked messages"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:722
++#: src/dwm-plugins/sms_plugin.cpp:727
+ msgid "No messages yet"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:723
++#: src/dwm-plugins/sms_plugin.cpp:728
+ msgid "No matches"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:727
++#: src/dwm-plugins/sms_plugin.cpp:732
+ msgid "Right Softkey: Clear filter"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:728
++#: src/dwm-plugins/sms_plugin.cpp:733
+ msgid "Left/Right: Switch to Inbox"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:729
++#: src/dwm-plugins/sms_plugin.cpp:734
+ msgid "Left Softkey: Options / Blocklist"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:802
++#: src/dwm-plugins/sms_plugin.cpp:807
+ msgid "Unmark"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:803
++#: src/dwm-plugins/sms_plugin.cpp:808
+ msgid "Mark"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:809 src/sxmo-dwm/dpad_shortcuts.h:139
++#: src/dwm-plugins/sms_plugin.cpp:814 src/sxmo-dwm/dpad_shortcuts.h:139
+ msgid "New SMS"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:826
++#: src/dwm-plugins/sms_plugin.cpp:831
+ #, c-format
+ msgid "%zu msgs"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:832
++#: src/dwm-plugins/sms_plugin.cpp:837
+ msgid "No messages in thread"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:835
++#: src/dwm-plugins/sms_plugin.cpp:840
+ msgid "Press OK to write a message"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:858
++#: src/dwm-plugins/sms_plugin.cpp:863
+ msgid "Recv"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:858
++#: src/dwm-plugins/sms_plugin.cpp:863
+ msgid "Sent"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:956
++#: src/dwm-plugins/sms_plugin.cpp:961
+ msgid "Compose"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:985 src/dwm-plugins/sms_plugin.cpp:1279
++#: src/dwm-plugins/sms_plugin.cpp:990 src/dwm-plugins/sms_plugin.cpp:1277
+ msgid "To: "
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1022
++#: src/dwm-plugins/sms_plugin.cpp:1027
+ msgid "Type message (# Input mode)..."
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1048 src/dwm-plugins/sms_plugin.cpp:1062
++#: src/dwm-plugins/sms_plugin.cpp:1053 src/dwm-plugins/sms_plugin.cpp:1057
+ msgid "Draft"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1069
++#: src/dwm-plugins/sms_plugin.cpp:1067
+ msgid "Select Recipient"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1102
++#: src/dwm-plugins/sms_plugin.cpp:1100
+ msgid "Message Options"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1105
++#: src/dwm-plugins/sms_plugin.cpp:1103
+ #, c-format
+ msgid "Selected: %zu"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1208
++#: src/dwm-plugins/sms_plugin.cpp:1206
+ #, c-format
+ msgid "Delete %zu Threads?"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1210
++#: src/dwm-plugins/sms_plugin.cpp:1208
+ msgid "Delete Thread?"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1225
++#: src/dwm-plugins/sms_plugin.cpp:1223
+ #, c-format
+ msgid " +%zu more"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1232
++#: src/dwm-plugins/sms_plugin.cpp:1230
+ #, c-format
+ msgid "All SMS history for these %zu"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1235
++#: src/dwm-plugins/sms_plugin.cpp:1233
+ msgid "blocked threads will be removed."
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1236
++#: src/dwm-plugins/sms_plugin.cpp:1234
+ msgid "threads will be removed."
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1243
++#: src/dwm-plugins/sms_plugin.cpp:1241
+ msgid "All SMS history for this number"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1244
++#: src/dwm-plugins/sms_plugin.cpp:1242
+ msgid "will be removed."
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1250
++#: src/dwm-plugins/sms_plugin.cpp:1248
+ #, c-format
+ msgid "Yes, Delete %zu Threads"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1253
++#: src/dwm-plugins/sms_plugin.cpp:1251
+ msgid "Yes, Delete Thread"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1265
++#: src/dwm-plugins/sms_plugin.cpp:1263
+ msgid "No, Keep Thread"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1265
++#: src/dwm-plugins/sms_plugin.cpp:1263
+ msgid "No, Keep Threads"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1275
++#: src/dwm-plugins/sms_plugin.cpp:1273
+ msgid "Select SIM for SMS"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1300
++#: src/dwm-plugins/sms_plugin.cpp:1298
+ msgid "Default"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1311
++#: src/dwm-plugins/sms_plugin.cpp:1309
+ msgid "Press 1 or 2, or Up/Down + Send"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1477
++#: src/dwm-plugins/sms_plugin.cpp:1476
+ #, c-format
+ msgid "Unblocked & restored %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1483
++#: src/dwm-plugins/sms_plugin.cpp:1482
+ msgid "SMS Spam"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1609
++#: src/dwm-plugins/sms_plugin.cpp:1621
+ msgid "SMS Blocklist"
+ msgstr ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:1653
++#: src/dwm-plugins/sms_plugin.cpp:1665
+ #, c-format
+ msgid "Deleted %zu thread"
+ msgid_plural "Deleted %zu threads"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: src/dwm-plugins/sms_plugin.cpp:2089
++#: src/dwm-plugins/sms_plugin.cpp:2114
+ msgid "Draft saved"
+ msgstr ""
+ 
+@@ -9586,7 +9594,7 @@ msgstr ""
+ msgid "Save Current as New Theme"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:475 src/dwm-plugins/themes_plugin.cpp:894
++#: src/dwm-plugins/themes_plugin.cpp:475 src/dwm-plugins/themes_plugin.cpp:895
+ msgid "Duplicate Theme"
+ msgstr ""
+ 
+@@ -9703,35 +9711,35 @@ msgstr ""
+ msgid "Yes, Delete Theme"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:887 src/dwm-plugins/themes_plugin.cpp:1196
++#: src/dwm-plugins/themes_plugin.cpp:888 src/dwm-plugins/themes_plugin.cpp:1197
+ msgid "Save Theme As"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:910
++#: src/dwm-plugins/themes_plugin.cpp:911
+ msgid "Reset & applied Default theme"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:944
++#: src/dwm-plugins/themes_plugin.cpp:945
+ #, c-format
+ msgid "Saved & applied %s"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:963
++#: src/dwm-plugins/themes_plugin.cpp:964
+ msgid "Enter 6 hex digits (0-9, a-f)"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:997
++#: src/dwm-plugins/themes_plugin.cpp:998
+ #, c-format
+ msgid "Saved %s.xth"
+ msgstr ""
+ 
+-#: src/dwm-plugins/themes_plugin.cpp:1019
++#: src/dwm-plugins/themes_plugin.cpp:1020
+ #, c-format
+ msgid "Deleted %s.xth"
+ msgstr ""
+ 
+-#: src/dwm-plugins/tox_plugin.cpp:411 src/sxmo-dmenu/dmenu.c:3320
+-#: src/sxmo-dmenu/dmenu.c:3429 src/sxmo-dwm/dpad_shortcuts.h:159
++#: src/dwm-plugins/tox_plugin.cpp:411 src/sxmo-dmenu/dmenu.c:3861
++#: src/sxmo-dmenu/dmenu.c:3967 src/sxmo-dwm/dpad_shortcuts.h:159
+ msgid "Tox Messenger"
+ msgstr ""
+ 
+@@ -9874,14 +9882,15 @@ msgid "Tile"
+ msgstr ""
+ 
+ #: src/dwm-plugins/wallpapers_plugin.cpp:145
+-#: src/dwm-plugins/wallpapers_plugin.cpp:151
++#: src/dwm-plugins/wallpapers_plugin.cpp:151 src/sxmo-dmenu/dmenu.c:3727
++#: src/sxmo-dmenu/dmenu.c:3768
+ msgid "System"
+ msgstr ""
+ 
+ #: src/dwm-plugins/wallpapers_plugin.cpp:154
+-#: src/dwm-plugins/wallpapers_plugin.cpp:377 src/sxmo-dmenu/dmenu.c:3366
+-#: src/sxmo-dmenu/dmenu.c:3467 src/sxmo-dmenu/dmenu.c:3695
+-#: src/sxmo-dwm/dpad_shortcuts.h:166
++#: src/dwm-plugins/wallpapers_plugin.cpp:377 src/sxmo-dmenu/dmenu.c:3746
++#: src/sxmo-dmenu/dmenu.c:3907 src/sxmo-dmenu/dmenu.c:4005
++#: src/sxmo-dmenu/dmenu.c:4231 src/sxmo-dwm/dpad_shortcuts.h:166
+ msgid "Wallpapers"
+ msgstr ""
+ 
+@@ -9958,8 +9967,9 @@ msgstr ""
+ msgid "Web process restarted"
+ msgstr ""
+ 
+-#: src/dwm-plugins/webarchy_plugin.cpp:1117 src/sxmo-dmenu/dmenu.c:3327
+-#: src/sxmo-dmenu/dmenu.c:3436 src/sxmo-dwm/dpad_shortcuts.h:152
++#: src/dwm-plugins/webarchy_plugin.cpp:1117 src/sxmo-dmenu/dmenu.c:3699
++#: src/sxmo-dmenu/dmenu.c:3868 src/sxmo-dmenu/dmenu.c:3974
++#: src/sxmo-dwm/dpad_shortcuts.h:152
+ msgid "Webarchy Browser"
+ msgstr ""
+ 
+@@ -10261,8 +10271,8 @@ msgstr ""
+ msgid "Zoom: %d%%"
+ msgstr ""
+ 
+-#: src/dwm-plugins/yab_plugin.cpp:311 src/sxmo-dmenu/dmenu.c:3356
+-#: src/sxmo-dmenu/dmenu.c:3458 src/sxmo-dwm/dpad_shortcuts.h:162
++#: src/dwm-plugins/yab_plugin.cpp:311 src/sxmo-dmenu/dmenu.c:3897
++#: src/sxmo-dmenu/dmenu.c:3996 src/sxmo-dwm/dpad_shortcuts.h:162
+ msgid "Yabasic IDE"
+ msgstr ""
+ 
+@@ -10708,590 +10718,611 @@ msgctxt "date_fmt"
+ msgid "%W %D %M %Y"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:1697
++#: src/sxmo-dmenu/dmenu.c:2012
+ msgid "Custom"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:2957
++#: src/sxmo-dmenu/dmenu.c:3346
+ msgid "Incoming Call"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:2960
++#: src/sxmo-dmenu/dmenu.c:3349
+ msgid "Call Screen"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3126
++#: src/sxmo-dmenu/dmenu.c:3515
+ #, c-format
+ msgid "%d s"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3133
++#: src/sxmo-dmenu/dmenu.c:3522
+ #, c-format
+ msgid "%d min %d s"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3226
+-msgid "Sys"
++#: src/sxmo-dmenu/dmenu.c:3627 src/sxmo-dmenu/dmenu.c:3733
++#: src/sxmo-dmenu/dmenu.c:3878 src/sxmo-dmenu/dmenu.c:4247
++#: src/xdrawer/xdrawer.cpp:339 src/xdrawer/xdrawer.cpp:1023
++msgid "Bluetooth"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3232 src/sxmo-dmenu/dmenu.c:3234
+-msgid "Stop Timer"
++#: src/sxmo-dmenu/dmenu.c:3643 src/sxmo-dmenu/dmenu.c:3917
++#: src/xdrawer/xdrawer.cpp:406
++msgid "Flashlight"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3238 src/sxmo-dmenu/dmenu.c:3240
+-msgid "Cancel Timer"
++#: src/sxmo-dmenu/dmenu.c:3648 src/sxmo-dmenu/dmenu.c:3734
++#: src/sxmo-dmenu/dmenu.c:4240
++msgid "Airplane mode"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3244
+-msgid "Stop Alarm"
++#: src/sxmo-dmenu/dmenu.c:3650 src/sxmo-dmenu/dmenu.c:3689
++#: src/sxmo-dmenu/dmenu.c:3715 src/sxmo-dmenu/dmenu.c:4208
++msgid "Config"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3246
+-msgid "Snooze Alarm"
++#: src/sxmo-dmenu/dmenu.c:3663 src/sxmo-dmenu/dmenu.c:4235
++#: src/sxmo-dmenu/dmenu.c:4237
++msgid "Brightness"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3250
+-msgid "Dismiss Reminder"
++#: src/sxmo-dmenu/dmenu.c:3668 src/sxmo-dmenu/dmenu.c:3671
++#: src/sxmo-dmenu/dmenu.c:3706 src/sxmo-dmenu/dmenu.c:3901
++#: src/sxmo-dmenu/dmenu.c:4013 src/sxmo-dwm/dpad_shortcuts.h:141
++msgid "Music"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3256 src/sxmo-dwm/dpad_shortcuts.h:171
+-msgid "Notifications"
++#: src/sxmo-dmenu/dmenu.c:3669 src/sxmo-dmenu/dmenu.c:3941
++#: src/sxmo-dmenu/dmenu.c:4018 src/sxmo-dmenu/dmenu.c:4053
++#: src/sxmo-dmenu/dmenu.c:4061 src/sxmo-dmenu/dmenu.c:4080
++#: src/sxmo-dmenu/dmenu.c:4140 src/sxmo-dmenu/dmenu.c:4151
++#: src/sxmo-dmenu/dmenu.c:4175 src/sxmo-dmenu/dmenu.c:4205
++#: src/sxmo-dmenu/dmenu.c:4295 src/sxmo-dmenu/dmenu.c:4318
++#: src/sxmo-dmenu/dmenu.c:4335 src/sxmo-dmenu/dmenu.c:4356
++#: src/sxmo-dmenu/dmenu.c:4398 src/sxmo-dmenu/dmenu.c:4415
++#: src/sxmo-dmenu/dmenu.c:4467 src/sxmo-dmenu/dmenu.c:4501
++#: src/sxmo-dmenu/dmenu.c:4522
++msgid "Close Menu"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3259
+-msgid "Clear Notification"
++#: src/sxmo-dmenu/dmenu.c:3680 src/sxmo-dwm/dpad_shortcuts.h:142
++msgid "Texts"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3266 src/sxmo-dwm/dpad_shortcuts.h:168
+-msgid "Terminal"
++#: src/sxmo-dmenu/dmenu.c:3684 src/sxmo-dwm/dpad_shortcuts.h:147
++msgid "Files"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3271 src/sxmo-dmenu/dmenu.c:3407
++#: src/sxmo-dmenu/dmenu.c:3686 src/sxmo-dmenu/dmenu.c:3945
+ #: src/sxmo-dwm/dpad_shortcuts.h:170
+ msgid "Apps"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3274 src/sxmo-dmenu/dmenu.c:3484
+-msgid "Games"
++#: src/sxmo-dmenu/dmenu.c:3687 src/sxmo-dmenu/dmenu.c:3702
++#: src/sxmo-dmenu/dmenu.c:3921 src/sxmo-dwm/dpad_shortcuts.h:148
++msgid "Networks"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3278 src/sxmo-dmenu/dmenu.c:3518
+-msgid "Scripts"
++#: src/sxmo-dmenu/dmenu.c:3688 src/sxmo-dmenu/dmenu.c:4022
++msgid "Games"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3282 src/sxmo-dwm/dpad_shortcuts.h:147
+-msgid "Files"
++#: src/sxmo-dmenu/dmenu.c:3695 src/sxmo-dmenu/dmenu.c:3932
++#: src/sxmo-dmenu/dmenu.c:4064 src/sxmo-dwm/dpad_shortcuts.h:149
++msgid "Modem"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3296 src/sxmo-dwm/dpad_shortcuts.h:142
+-msgid "Texts"
++#: src/sxmo-dmenu/dmenu.c:3700 src/sxmo-dmenu/dmenu.c:3871
++#: src/sxmo-dmenu/dmenu.c:3977 src/sxmo-dwm/dpad_shortcuts.h:153
++msgid "Kopher (SmallWeb)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3305 src/sxmo-dmenu/dmenu.c:3445
+-#: src/sxmo-dwm/dpad_shortcuts.h:140
++#: src/sxmo-dmenu/dmenu.c:3710 src/sxmo-dmenu/dmenu.c:3846
++#: src/sxmo-dmenu/dmenu.c:3983 src/sxmo-dwm/dpad_shortcuts.h:140
+ msgid "Calendar"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3317 src/sxmo-dmenu/dmenu.c:3427
+-#: src/sxmo-dwm/dpad_shortcuts.h:158
+-msgid "IRC Chat"
++#: src/sxmo-dmenu/dmenu.c:3712 src/sxmo-dmenu/dmenu.c:3893
++#: src/sxmo-dmenu/dmenu.c:3992 src/sxmo-dwm/dpad_shortcuts.h:156
++msgid "Calculator"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3330 src/sxmo-dmenu/dmenu.c:3439
+-#: src/sxmo-dwm/dpad_shortcuts.h:153
+-msgid "Kopher (SmallWeb)"
++#: src/sxmo-dmenu/dmenu.c:3719 src/sxmo-dmenu/dmenu.c:3742
++#: src/xdrawer/xdrawer.cpp:449
++msgid "Screen"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3337 src/sxmo-dmenu/dmenu.c:3711
+-#: src/xdrawer/xdrawer.cpp:339 src/xdrawer/xdrawer.cpp:1023
+-msgid "Bluetooth"
++#: src/sxmo-dmenu/dmenu.c:3726 src/sxmo-dmenu/dmenu.c:3781
++#: src/sxmo-dmenu/dmenu.c:3938 src/sxmo-dmenu/dmenu.c:4401
++#: src/sxmo-dwm/dpad_shortcuts.h:172
++msgid "Power"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3352 src/sxmo-dmenu/dmenu.c:3454
+-#: src/sxmo-dwm/dpad_shortcuts.h:156
+-msgid "Calculator"
++#: src/sxmo-dmenu/dmenu.c:3735 src/sxmo-dmenu/dmenu.c:4243
++msgid "Cell-off mode"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3360 src/sxmo-dmenu/dmenu.c:3475
+-#: src/sxmo-dwm/dpad_shortcuts.h:141
+-msgid "Music"
++#: src/sxmo-dmenu/dmenu.c:3739 src/sxmo-dmenu/dmenu.c:3929
++#: src/sxmo-dmenu/dmenu.c:4083
++msgid "Audio"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3363 src/sxmo-dmenu/dmenu.c:3463
+-#: src/sxmo-dmenu/dmenu.c:3693 src/sxmo-dwm/dpad_shortcuts.h:165
++#: src/sxmo-dmenu/dmenu.c:3740 src/sxmo-dmenu/dmenu.c:3910
++#: src/sxmo-dmenu/dmenu.c:4009 src/sxmo-dmenu/dmenu.c:4233
++#: src/sxmo-dwm/dpad_shortcuts.h:167
++msgid "Ringtones"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3745 src/sxmo-dmenu/dmenu.c:3904
++#: src/sxmo-dmenu/dmenu.c:4001 src/sxmo-dmenu/dmenu.c:4229
++#: src/sxmo-dwm/dpad_shortcuts.h:165
+ msgid "Themes"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3369 src/sxmo-dmenu/dmenu.c:3471
+-#: src/sxmo-dmenu/dmenu.c:3697 src/sxmo-dwm/dpad_shortcuts.h:167
+-msgid "Ringtones"
++#: src/sxmo-dmenu/dmenu.c:3747 src/sxmo-dmenu/dmenu.c:4273
++#: src/sxmo-dmenu/dmenu.c:4321
++msgid "Screen blank"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3376 src/xdrawer/xdrawer.cpp:406
+-msgid "Flashlight"
++#: src/sxmo-dmenu/dmenu.c:3750 src/sxmo-dmenu/dmenu.c:4255
++msgid "Change Timezone"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3380 src/sxmo-dwm/dpad_shortcuts.h:148
+-msgid "Networks"
++#: src/sxmo-dmenu/dmenu.c:3751 src/sxmo-dmenu/dmenu.c:4259
++msgid "Sync net time"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3388 src/sxmo-dmenu/dmenu.c:3545
+-msgid "Audio"
++#: src/sxmo-dmenu/dmenu.c:3752 src/sxmo-dmenu/dmenu.c:4262
++#: src/sxmo-dmenu/dmenu.c:4298
++msgid "NTP server"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3391 src/sxmo-dmenu/dmenu.c:3526
+-#: src/sxmo-dwm/dpad_shortcuts.h:149
+-msgid "Modem"
++#: src/sxmo-dmenu/dmenu.c:3753 src/sxmo-dmenu/dmenu.c:4268
++msgid "GPS only"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3394 src/sxmo-dmenu/dmenu.c:3904
+-#: src/sxmo-dmenu/dmenu.c:3960
+-msgid "Windows"
++#: src/sxmo-dmenu/dmenu.c:3753 src/sxmo-dmenu/dmenu.c:4268
++msgid "Network (NTP)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3397 src/sxmo-dmenu/dmenu.c:3670
+-msgid "Config"
++#: src/sxmo-dmenu/dmenu.c:3753 src/sxmo-dmenu/dmenu.c:4267
++msgid "Time source"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3400 src/sxmo-dmenu/dmenu.c:3864
+-#: src/sxmo-dwm/dpad_shortcuts.h:172
+-msgid "Power"
++#: src/sxmo-dmenu/dmenu.c:3760 src/sxmo-dmenu/dmenu.c:4340
++msgid "D-pad Shortcuts"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3403 src/sxmo-dmenu/dmenu.c:3480
+-#: src/sxmo-dmenu/dmenu.c:3515 src/sxmo-dmenu/dmenu.c:3523
+-#: src/sxmo-dmenu/dmenu.c:3542 src/sxmo-dmenu/dmenu.c:3602
+-#: src/sxmo-dmenu/dmenu.c:3613 src/sxmo-dmenu/dmenu.c:3637
+-#: src/sxmo-dmenu/dmenu.c:3667 src/sxmo-dmenu/dmenu.c:3759
+-#: src/sxmo-dmenu/dmenu.c:3782 src/sxmo-dmenu/dmenu.c:3799
+-#: src/sxmo-dmenu/dmenu.c:3819 src/sxmo-dmenu/dmenu.c:3861
+-#: src/sxmo-dmenu/dmenu.c:3878 src/sxmo-dmenu/dmenu.c:3930
+-#: src/sxmo-dmenu/dmenu.c:3964 src/sxmo-dmenu/dmenu.c:3985
+-msgid "Close Menu"
++#: src/sxmo-dmenu/dmenu.c:3764 src/sxmo-dmenu/dmenu.c:4215
++msgid "Passcode"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3773 src/sxmo-dmenu/dmenu.c:4289
++msgid "Version"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3777 src/sxmo-dmenu/dmenu.c:3822
++#: src/sxmo-dwm/dpad_shortcuts.h:168
++msgid "Terminal"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3780
++msgid "Sys"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3782 src/sxmo-dmenu/dmenu.c:3812
++#: src/sxmo-dwm/dpad_shortcuts.h:171
++msgid "Notifications"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3788 src/sxmo-dmenu/dmenu.c:3790
++msgid "Stop Timer"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3794 src/sxmo-dmenu/dmenu.c:3796
++msgid "Cancel Timer"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3800
++msgid "Stop Alarm"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3802
++msgid "Snooze Alarm"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3806
++msgid "Dismiss Reminder"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3815
++msgid "Clear Notification"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3828 src/sxmo-dmenu/dmenu.c:4056
++msgid "Scripts"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3858 src/sxmo-dmenu/dmenu.c:3965
++#: src/sxmo-dwm/dpad_shortcuts.h:158
++msgid "IRC Chat"
++msgstr ""
++
++#: src/sxmo-dmenu/dmenu.c:3935 src/sxmo-dmenu/dmenu.c:4441
++#: src/sxmo-dmenu/dmenu.c:4497
++msgid "Windows"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3413
++#: src/sxmo-dmenu/dmenu.c:3951
+ msgid "Bantam"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3417 src/sxmo-dmenu/dmenu.c:3503
++#: src/sxmo-dmenu/dmenu.c:3955 src/sxmo-dmenu/dmenu.c:4041
+ msgid "ReMEdy (J2ME)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3478 src/sxmo-dmenu/dmenu.c:3513
+-#: src/sxmo-dmenu/dmenu.c:3521 src/sxmo-dmenu/dmenu.c:3540
+-#: src/sxmo-dmenu/dmenu.c:3600 src/sxmo-dmenu/dmenu.c:3611
+-#: src/sxmo-dmenu/dmenu.c:3635 src/sxmo-dmenu/dmenu.c:3665
+-#: src/sxmo-dmenu/dmenu.c:3757 src/sxmo-dmenu/dmenu.c:3876
+-#: src/sxmo-dmenu/dmenu.c:3928 src/sxmo-dmenu/dmenu.c:3962
+-#: src/sxmo-dmenu/dmenu.c:3983 src/sxmo-dwm/dpad_shortcuts.h:169
++#: src/sxmo-dmenu/dmenu.c:4016 src/sxmo-dmenu/dmenu.c:4051
++#: src/sxmo-dmenu/dmenu.c:4059 src/sxmo-dmenu/dmenu.c:4078
++#: src/sxmo-dmenu/dmenu.c:4138 src/sxmo-dmenu/dmenu.c:4149
++#: src/sxmo-dmenu/dmenu.c:4173 src/sxmo-dmenu/dmenu.c:4203
++#: src/sxmo-dmenu/dmenu.c:4293 src/sxmo-dmenu/dmenu.c:4413
++#: src/sxmo-dmenu/dmenu.c:4465 src/sxmo-dmenu/dmenu.c:4499
++#: src/sxmo-dmenu/dmenu.c:4520 src/sxmo-dwm/dpad_shortcuts.h:169
+ msgid "System Menu"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3487
++#: src/sxmo-dmenu/dmenu.c:4025
+ msgid "Snake"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3491
++#: src/sxmo-dmenu/dmenu.c:4029
+ msgid "Tetris"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3495
++#: src/sxmo-dmenu/dmenu.c:4033
+ msgid "Scoundrel"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3499
++#: src/sxmo-dmenu/dmenu.c:4037
+ msgid "Game Boy (Gambatte)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3528
++#: src/sxmo-dmenu/dmenu.c:4066
+ msgid "SIM & Dual-SIM Manager"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3530
++#: src/sxmo-dmenu/dmenu.c:4068
+ msgid "Unlock SIM (PIN / PUK)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3532
++#: src/sxmo-dmenu/dmenu.c:4070
+ msgid "Modem & Radio Status"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3536
++#: src/sxmo-dmenu/dmenu.c:4074
+ msgid "AT Command Console"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3538
++#: src/sxmo-dmenu/dmenu.c:4076
+ msgid "Modem Event Log"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3555
++#: src/sxmo-dmenu/dmenu.c:4093
+ msgid "Music Player"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3558
++#: src/sxmo-dmenu/dmenu.c:4096
+ msgid "Volume & Controls (XDrawer)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3561
++#: src/sxmo-dmenu/dmenu.c:4099
+ msgid "Ringtones & Ringer"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3565
++#: src/sxmo-dmenu/dmenu.c:4103
+ msgid "Ring"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3573
++#: src/sxmo-dmenu/dmenu.c:4111
+ msgid "Do Not Disturb"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3588
++#: src/sxmo-dmenu/dmenu.c:4126
+ msgid "Route to Bluetooth"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3591
++#: src/sxmo-dmenu/dmenu.c:4129
+ msgid "Route to Speaker"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3594
++#: src/sxmo-dmenu/dmenu.c:4132
+ msgid "Route to Earpiece"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3597
++#: src/sxmo-dmenu/dmenu.c:4135
+ msgid "Route to Headphones"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3605
++#: src/sxmo-dmenu/dmenu.c:4143
+ msgid "Notifs"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3606
++#: src/sxmo-dmenu/dmenu.c:4144
+ msgid "Clear All Notifications"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3609
++#: src/sxmo-dmenu/dmenu.c:4147
+ msgid "Notification Sound"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3616
++#: src/sxmo-dmenu/dmenu.c:4154
+ msgid "WM Menu"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3618
++#: src/sxmo-dmenu/dmenu.c:4156
+ msgid "Move to WS"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3622
++#: src/sxmo-dmenu/dmenu.c:4160
+ msgid "Shift stack"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3624
++#: src/sxmo-dmenu/dmenu.c:4162
+ msgid "Swap stack"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3626
++#: src/sxmo-dmenu/dmenu.c:4164
+ msgid "Toggle Layout"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3628
++#: src/sxmo-dmenu/dmenu.c:4166
+ msgid "Kill window"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3631
++#: src/sxmo-dmenu/dmenu.c:4169
+ msgid "Go to WS"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3640
++#: src/sxmo-dmenu/dmenu.c:4178
+ msgid "Timezone"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3641 src/sxmo-dmenu/dmenu.c:3780
+-#: src/sxmo-dmenu/dmenu.c:3797 src/sxmo-dmenu/dmenu.c:3817
++#: src/sxmo-dmenu/dmenu.c:4179 src/sxmo-dmenu/dmenu.c:4316
++#: src/sxmo-dmenu/dmenu.c:4333 src/sxmo-dmenu/dmenu.c:4354
+ msgid "Back to Config"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3653
++#: src/sxmo-dmenu/dmenu.c:4191
+ msgid "Status"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3654
++#: src/sxmo-dmenu/dmenu.c:4192
+ msgid "Mounted (/media/sdcard)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3654
++#: src/sxmo-dmenu/dmenu.c:4192
+ msgid "Unmounted"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3657
++#: src/sxmo-dmenu/dmenu.c:4195
+ msgid "Open SD Card in Files"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3659
++#: src/sxmo-dmenu/dmenu.c:4197
+ msgid "Mount SD Card"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3663
++#: src/sxmo-dmenu/dmenu.c:4201
+ msgid "Rescan SD Card Slot"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3677
+-msgid "Passcode"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3690 src/sxmo-dmenu/dmenu.c:3804
+-msgid "D-pad Shortcuts"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3699 src/sxmo-dmenu/dmenu.c:3701
+-msgid "Brightness"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3704
+-msgid "Airplane mode"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3707
+-msgid "Cell-off mode"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3719
+-msgid "Change Timezone"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3723
+-msgid "Sync net time"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3726 src/sxmo-dmenu/dmenu.c:3762
+-msgid "NTP server"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3727
++#: src/sxmo-dmenu/dmenu.c:4263
+ msgid "default"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3731
+-msgid "Time source"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3732
+-msgid "GPS only"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3732
+-msgid "Network (NTP)"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3734
++#: src/sxmo-dmenu/dmenu.c:4270
+ #, c-format
+ msgid "%s Sync GPS time"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3737 src/sxmo-dmenu/dmenu.c:3785
+-msgid "Screen blank"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3744
++#: src/sxmo-dmenu/dmenu.c:4280
+ msgid "Extended Logging"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3747
++#: src/sxmo-dmenu/dmenu.c:4283
+ msgid "Hooks"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3750
++#: src/sxmo-dmenu/dmenu.c:4286
+ msgid "Log"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3753
+-msgid "Version"
+-msgstr ""
+-
+-#: src/sxmo-dmenu/dmenu.c:3765
++#: src/sxmo-dmenu/dmenu.c:4301
+ msgid "Default (NTP Pool)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3766
++#: src/sxmo-dmenu/dmenu.c:4302
+ msgid "Cloudflare (time.cloudflare.com)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3767
++#: src/sxmo-dmenu/dmenu.c:4303
+ msgid "Google (time.google.com)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3768
++#: src/sxmo-dmenu/dmenu.c:4304
+ msgid "NIST (time.nist.gov)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3778
++#: src/sxmo-dmenu/dmenu.c:4314
+ msgid "Custom server..."
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3788
++#: src/sxmo-dmenu/dmenu.c:4324
+ msgid "1 minute"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3788
++#: src/sxmo-dmenu/dmenu.c:4324
+ msgid "30 seconds"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3789
++#: src/sxmo-dmenu/dmenu.c:4325
+ msgid "10 minutes"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3789
++#: src/sxmo-dmenu/dmenu.c:4325
+ msgid "30 minutes"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3789
++#: src/sxmo-dmenu/dmenu.c:4325
+ msgid "5 minutes"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3815
++#: src/sxmo-dmenu/dmenu.c:4352
+ msgid "Reset to Defaults"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3832
++#: src/sxmo-dmenu/dmenu.c:4369
+ msgid "D-pad"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3855
++#: src/sxmo-dmenu/dmenu.c:4392
+ msgid "Custom command..."
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3859
++#: src/sxmo-dmenu/dmenu.c:4396
+ msgid "Back to Shortcuts"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3866
++#: src/sxmo-dmenu/dmenu.c:4403
+ msgid "Lock"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3868
++#: src/sxmo-dmenu/dmenu.c:4405
+ msgid "Lock (Screen off)"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3872
++#: src/sxmo-dmenu/dmenu.c:4409
+ #, c-format
+ msgid "%s Reboot to loader"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3874
++#: src/sxmo-dmenu/dmenu.c:4411
+ msgid "Poweroff"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3881
++#: src/sxmo-dmenu/dmenu.c:4418
+ msgid "Confirm Reboot"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3885
++#: src/sxmo-dmenu/dmenu.c:4422
+ msgid "Confirm Bootloader"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3889
++#: src/sxmo-dmenu/dmenu.c:4426
+ msgid "Confirm Poweroff"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3898 src/sxmo-dmenu/dmenu.c:3972
++#: src/sxmo-dmenu/dmenu.c:4435 src/sxmo-dmenu/dmenu.c:4509
+ msgid "St"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3900
++#: src/sxmo-dmenu/dmenu.c:4437
+ msgid "New Terminal"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3902
++#: src/sxmo-dmenu/dmenu.c:4439
+ msgid "Close Terminal"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3906 src/sxmo-dmenu/dmenu.c:3950
++#: src/sxmo-dmenu/dmenu.c:4443 src/sxmo-dmenu/dmenu.c:4487
+ msgid "Type complete"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3908
++#: src/sxmo-dmenu/dmenu.c:4445
+ msgid "Toggle Selmode"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3910 src/sxmo-dmenu/dmenu.c:3952
++#: src/sxmo-dmenu/dmenu.c:4447 src/sxmo-dmenu/dmenu.c:4489
+ msgid "Copy complete"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3912
++#: src/sxmo-dmenu/dmenu.c:4449
+ msgid "Copy selection"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3914 src/sxmo-dmenu/dmenu.c:3948
++#: src/sxmo-dmenu/dmenu.c:4451 src/sxmo-dmenu/dmenu.c:4485
+ msgid "Paste"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3916 src/sxmo-dmenu/dmenu.c:3954
++#: src/sxmo-dmenu/dmenu.c:4453 src/sxmo-dmenu/dmenu.c:4491
+ msgid "Zoom in"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3918 src/sxmo-dmenu/dmenu.c:3956
++#: src/sxmo-dmenu/dmenu.c:4455 src/sxmo-dmenu/dmenu.c:4493
+ msgid "Zoom out"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3920 src/sxmo-dmenu/dmenu.c:3940
++#: src/sxmo-dmenu/dmenu.c:4457 src/sxmo-dmenu/dmenu.c:4477
+ msgid "Scroll up"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3922 src/sxmo-dmenu/dmenu.c:3942
++#: src/sxmo-dmenu/dmenu.c:4459 src/sxmo-dmenu/dmenu.c:4479
+ msgid "Scroll down"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3924
++#: src/sxmo-dmenu/dmenu.c:4461
+ msgid "Invert"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3926
++#: src/sxmo-dmenu/dmenu.c:4463
+ msgid "Hotkeys"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3938
++#: src/sxmo-dmenu/dmenu.c:4475
+ msgid "Nano"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3946
++#: src/sxmo-dmenu/dmenu.c:4483
+ msgid "Quit"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3958
++#: src/sxmo-dmenu/dmenu.c:4495
+ msgid "Terminal menu"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3974
++#: src/sxmo-dmenu/dmenu.c:4511
+ msgid "Send Ctrl-C"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3975
++#: src/sxmo-dmenu/dmenu.c:4512
+ msgid "Send Ctrl-Z"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3976
++#: src/sxmo-dmenu/dmenu.c:4513
+ msgid "Send Ctrl-L"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3977
++#: src/sxmo-dmenu/dmenu.c:4514
+ msgid "Send Ctrl-D"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3978
++#: src/sxmo-dmenu/dmenu.c:4515
+ msgid "Send Ctrl-A"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3979
++#: src/sxmo-dmenu/dmenu.c:4516
+ msgid "Send Ctrl-B"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3980
++#: src/sxmo-dmenu/dmenu.c:4517
+ msgid "Send ESC:w"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3981
++#: src/sxmo-dmenu/dmenu.c:4518
+ msgid "Send ESC:wq"
+ msgstr ""
+ 
+-#: src/sxmo-dmenu/dmenu.c:3982
++#: src/sxmo-dmenu/dmenu.c:4519
+ msgid "Send ESC:wq!"
+ msgstr ""
+ 
+@@ -11327,7 +11358,7 @@ msgstr ""
+ msgid "None (Disabled)"
+ msgstr ""
+ 
+-#: src/sxmo-dwm/dwm.c:1173
++#: src/sxmo-dwm/dwm.c:314
+ msgid "Names"
+ msgstr ""
+ 
+@@ -11363,10 +11394,6 @@ msgstr ""
+ msgid "Microphone"
+ msgstr ""
+ 
+-#: src/xdrawer/xdrawer.cpp:449
+-msgid "Screen"
+-msgstr ""
+-
+ #: src/xdrawer/xdrawer.cpp:463 src/xdrawer/xdrawer.cpp:466
+ msgid "Keypad"
+ msgstr ""
