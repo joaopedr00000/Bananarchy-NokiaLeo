@@ -1,0 +1,10 @@
+#!/bin/sh
+# Only allow IPv6 on the modem's own data interfaces.
+dev=${1:-}
+case "$dev" in
+  wwan*|rmnet*|bam-dmux*|ppp*|usb_rmnet*) ;;
+  *) exit 0 ;;
+esac
+case "$dev" in *[!a-zA-Z0-9_.-]*) exit 1 ;; esac
+file=/proc/sys/net/ipv6/conf/$dev/disable_ipv6
+if [ -w "$file" ]; then printf '0\n' > "$file"; fi
