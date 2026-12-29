@@ -307,7 +307,7 @@ static const char *leo_home_label(int slot)
 {
   const char *key=leo_home_key(slot);
   if (!strcmp(key,"notifications")) return "Avisos";
-  if (!strcmp(key,"sys")) return "\xef\x86\xb2 Menu";
+  if (!strcmp(key,"sys")) return neoui_tr("Menu");
   if (!strcmp(key,"webarchy")) return "Web";
   if (!strcmp(key,"config")) return "Config.";
   if (!strcmp(key,"contacts")) return neoui_tr("Names");
@@ -1207,29 +1207,25 @@ drawsoftbar(Monitor *m, int force)
 		XftDraw *d = XftDrawCreate(dpy, m->softwin,
 			DefaultVisual(dpy, screen), DefaultColormap(dpy, screen));
 		if (d) {
-			unsigned int ew = 0, eh = 0;
-			const char *left_txt = leo_home_label(0);
-			const char *right_txt = leo_home_label(2);
-			int sh_bar = 26;
-
-			drw_font_getexts(drw->font, left_txt, strlen(left_txt), &ew, &eh, False);
-			int ty = (sh_bar - (int)eh) / 2;
-			pango_layout_set_text(drw->font->layout, left_txt, strlen(left_txt));
-			pango_xft_render_layout(d, &scheme[SchemeSel][ColFg],
-				drw->font->layout, 6 * PANGO_SCALE, ty * PANGO_SCALE);
-
-			const char *middle = leo_home_label(1);
-            drw_font_getexts(drw->font, middle, strlen(middle), &ew, &eh, False);
-            pango_layout_set_text(drw->font->layout, middle, -1);
-            pango_xft_render_layout(d, &scheme[SchemeSel][ColFg], drw->font->layout,
-                (m->ww-(int)ew)/2 * PANGO_SCALE, ty * PANGO_SCALE);
-
-            drw_font_getexts(drw->font, right_txt, strlen(right_txt), &ew, &eh, False);
-			ty = (sh_bar - (int)eh) / 2;
-			int rx = m->ww - (int)ew - 6;
-			pango_layout_set_text(drw->font->layout, right_txt, strlen(right_txt));
-			pango_xft_render_layout(d, &scheme[SchemeSel][ColFg],
-				drw->font->layout, rx * PANGO_SCALE, ty * PANGO_SCALE);
+			for (int slot = 0; slot < 3; ++slot) {
+				const char *label = leo_home_label(slot);
+				int grid = !strcmp(label, neoui_tr("Menu"));
+				unsigned int ew = 0, eh = 0;
+				drw_font_getexts(drw->font, label, strlen(label), &ew, &eh, False);
+				int width = (int)ew + (grid ? 17 : 0);
+				int x = slot == 0 ? 6 : slot == 1 ? (m->ww - width) / 2 : m->ww - width - 6;
+				if (grid) {
+					/* Nine 3 px squares, with 2 px gutters, centered in the 26 px bar. */
+					for (int row = 0; row < 3; ++row)
+						for (int col = 0; col < 3; ++col)
+							XftDrawRect(d, &scheme[SchemeSel][ColFg],
+							            x + 5 * col, 6 + 5 * row, 3, 3);
+					x += 17;
+				}
+				pango_layout_set_text(drw->font->layout, label, -1);
+				pango_xft_render_layout(d, &scheme[SchemeSel][ColFg], drw->font->layout,
+				                        x * PANGO_SCALE, (26 - (int)eh) / 2 * PANGO_SCALE);
+			}
 
 			XftDrawDestroy(d);
 		}
