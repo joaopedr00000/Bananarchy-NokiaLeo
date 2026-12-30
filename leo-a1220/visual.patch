@@ -1,36 +1,3 @@
-diff --git a/overlay/rootfs/usr/bin/bananarchy-display-power-sync b/overlay/rootfs/usr/bin/bananarchy-display-power-sync
-index 4d97992..2f72a29 100755
---- a/overlay/rootfs/usr/bin/bananarchy-display-power-sync
-+++ b/overlay/rootfs/usr/bin/bananarchy-display-power-sync
-@@ -141,6 +141,11 @@ sync_schedutil_rate_limit() {
- 
- sync_cpu_governor() {
-   _want="$1"
-+  # Custom governor applies only while the panel is lit; retain dark-screen policy.
-+  if [ "$_want" = schedutil ] && { [ -r /etc/bananarchy/cpu-governor ] || [ -e /run/leo-saver ]; } && [ -x /usr/bin/leo-cpu-governor.sh ] && [ "$(read_value "$BR_PATH")" != 0 ] && [ "$(read_value "$BL_POWER_PATH")" != 4 ]; then
-+    _selected="$(/usr/bin/leo-cpu-governor.sh foreground 2>/dev/null || printf schedutil)"
-+    [ -z "$_selected" ] || _want="$_selected"
-+  fi
-   [ -w "$CPU_GOV_PATH" ] && set_if_changed "$CPU_GOV_PATH" "$_want"
-   if [ -z "${BANANARCHY_CPU_GOV_PATH:-}" ]; then
-     for _gov in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
-diff --git a/overlay/rootfs/usr/bin/sxmo_wm.sh b/overlay/rootfs/usr/bin/sxmo_wm.sh
-index f98e948..3260ceb 100755
---- a/overlay/rootfs/usr/bin/sxmo_wm.sh
-+++ b/overlay/rootfs/usr/bin/sxmo_wm.sh
-@@ -134,6 +134,12 @@ xorgdisplay() {
-       if [ -w /sys/class/devfreq/1c00000.gpu/governor ]; then
-         printf 'simple_ondemand\n' > /sys/class/devfreq/1c00000.gpu/governor 2>/dev/null || true
-       fi
-+      if { [ -r /etc/bananarchy/cpu-governor ] || [ -e /run/leo-saver ]; } && [ -x /usr/bin/leo-cpu-governor.sh ]; then
-+        _fg="$(/usr/bin/leo-cpu-governor.sh foreground 2>/dev/null || printf schedutil)"
-+        for _policy in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
-+          [ -w "$_policy" ] && { printf '%s\n' "$_fg" > "$_policy"; } 2>/dev/null || true
-+        done
-+      fi
-       timeout 1 xset s off s noblank >/dev/null 2>&1 || true
-       timeout 1 xset s reset >/dev/null 2>&1 || true
-       timeout 1 xset dpms force on >/dev/null 2>&1 || true
 diff --git a/src/dwm-plugins/calllog_plugin.cpp b/src/dwm-plugins/calllog_plugin.cpp
 index 46516dd..5097e48 100644
 --- a/src/dwm-plugins/calllog_plugin.cpp
@@ -1480,7 +1447,7 @@ index 8014f3a..a537f8c 100644
 +int drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int pad, const char *text, int offset);
 +void drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor);
 diff --git a/src/sxmo-dwm/dwm.c b/src/sxmo-dwm/dwm.c
-index 695a641..b7326bd 100644
+index 695a641..5dd2651 100644
 --- a/src/sxmo-dwm/dwm.c
 +++ b/src/sxmo-dwm/dwm.c
 @@ -31,6 +31,7 @@
@@ -1594,20 +1561,7 @@ index 695a641..b7326bd 100644
  
  			XftDrawDestroy(d);
  		}
-@@ -1553,7 +1595,11 @@ set_hw_backlight(int on)
- 	char cur[16] = "", cfgpath[256];
- 
- 	if (on) {
--		write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil");
-+		char governor[48] = "";
-+		read_sysfs_str("/etc/bananarchy/cpu-governor", governor, sizeof governor);
-+		const char *active = access("/run/leo-saver", F_OK) == 0 ? "powersave" :
-+			(!*governor || !strcmp(governor, "auto")) ? "schedutil" : governor;
-+		write_sysfs_str("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", active);
- 		read_sysfs_str("/tmp/sxmo_saved_brightness", cur, sizeof(cur));
- 		if (atoi(cur) < 1) {
- 			get_brightness_cfg_path(cfgpath, sizeof(cfgpath), "brightness");
-@@ -1917,6 +1963,14 @@ grabkeys(void)
+@@ -1917,6 +1959,14 @@ grabkeys(void)
  							 keys[i].mod | modifiers[j],
  							 root, True,
  							 GrabModeAsync, GrabModeAsync);
@@ -1622,7 +1576,7 @@ index 695a641..b7326bd 100644
  		XFree(syms);
  	}
  }
-@@ -2395,6 +2449,18 @@ trigger_softkey_chord(long long now)
+@@ -2395,6 +2445,18 @@ trigger_softkey_chord(long long now)
  	}
  }
  
@@ -1641,7 +1595,7 @@ index 695a641..b7326bd 100644
  static void
  flush_pending_softkey(void)
  {
-@@ -2406,24 +2472,25 @@ flush_pending_softkey(void)
+@@ -2406,24 +2468,25 @@ flush_pending_softkey(void)
  	XFlush(dpy);
  	if (dwm_now_ms() < read_softkey_suppress())
  		return;
@@ -1677,7 +1631,7 @@ index 695a641..b7326bd 100644
  	}
  }
  
-@@ -2876,6 +2943,330 @@ dwm_execute_dpad_shortcut(DpadDir dir)
+@@ -2876,6 +2939,330 @@ dwm_execute_dpad_shortcut(DpadDir dir)
  	}
  }
  
@@ -2008,7 +1962,7 @@ index 695a641..b7326bd 100644
  void
  keypress(XEvent *e)
  {
-@@ -2886,6 +3277,9 @@ keypress(XEvent *e)
+@@ -2886,6 +3273,9 @@ keypress(XEvent *e)
  	ev = &e->xkey;
  	last_input_ms = dwm_now_ms();
  	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
@@ -2018,7 +1972,7 @@ index 695a641..b7326bd 100644
  	dwm_sync_mouse_cursor();
  	if (!dwm_has_external_mouse() && cursor_hidden == 0 && (dwm_now_ms() - last_mouse_ms) > 4000)
  		dwm_cursor_set_visible(0);
-@@ -2995,6 +3389,15 @@ keypress(XEvent *e)
+@@ -2995,6 +3385,15 @@ keypress(XEvent *e)
  		return;
  	}
  
@@ -2034,7 +1988,7 @@ index 695a641..b7326bd 100644
  	if (!selmon->sel && !is_phone_locked()) {
  		if (dispatch_plugin_idle_key(keysym, ev->keycode, CLEANMASK(ev->state)))
  			return;
-@@ -3004,19 +3407,14 @@ keypress(XEvent *e)
+@@ -3004,19 +3403,14 @@ keypress(XEvent *e)
  		if (keysym == XK_Return) {
  			XUngrabKeyboard(dpy, CurrentTime);
  			XFlush(dpy);
@@ -2056,7 +2010,7 @@ index 695a641..b7326bd 100644
  				return;
  			} else if (keysym == XK_Left) {
  				dwm_execute_dpad_shortcut(DPAD_LEFT);
-@@ -3057,6 +3455,24 @@ keyrelease(XEvent *e)
+@@ -3057,6 +3451,24 @@ keyrelease(XEvent *e)
  		dwm_cursor_set_visible(0);
  
  	markreleased(keysym);
@@ -2081,7 +2035,7 @@ index 695a641..b7326bd 100644
  
  	if (is_phone_locked() || (dwm_now_ms() - last_wake_ms) < 350)
  		return;
-@@ -3580,6 +3996,58 @@ run(void)
+@@ -3580,6 +3992,58 @@ run(void)
  			nfds++;
  		}
  		int timeout_ms = -1;
@@ -2140,7 +2094,7 @@ index 695a641..b7326bd 100644
  		if (softkey_pending && softkey_deadline_ms > 0) {
  			long long now = dwm_now_ms();
  			int hw_down = query_softkeys_down();
-@@ -3710,6 +4178,7 @@ run(void)
+@@ -3710,6 +4174,7 @@ run(void)
  					} else if (ie.type == EV_REL && ie.value != 0) {
  						dwm_cursor_set_visible(1);
  					} else if (ie.type == EV_KEY) {

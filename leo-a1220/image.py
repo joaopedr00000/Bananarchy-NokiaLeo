@@ -86,14 +86,10 @@ def patch_root():
     put("root", "/usr/bin/dwm", Path("out/dwm").read_bytes())
     for plugin in "dmenu locale sms calllog contacts dialer files themes".split():
         put("root", "/usr/lib/dwm/plugins/" + plugin + ".so", Path("out", plugin + ".so").read_bytes())
-    for name in ["leo-tasks.py", "leo-torch-toggle.sh", "leo-home-keys.sh",
-                 "leo-cpu-governor.sh", "leo-cpu-governor-menu.sh"]:
+    for name in ["leo-tasks.py", "leo-torch-toggle.sh", "leo-home-keys.sh"]:
         put("root", "/usr/bin/" + name, (BIN / name).read_text().encode())
-    hooks = ["/usr/bin/bananarchy-display-power-sync", "/usr/bin/sxmo_wm.sh"]
-    for name in hooks:
-        put("root", name, Path("official/overlay/rootfs" + name).read_bytes())
-    boot_hook = "/etc/local.d/11-leo-cpu-governor.start"
-    put("root", boot_hook, (FORK / ("overlay/rootfs" + boot_hook)).read_text().encode())
+    for name in ["leo-cpu-governor.sh", "leo-cpu-governor-menu.sh"]:
+        put("root", "/usr/bin/" + name, (FORK / "leo-a1220" / name).read_text().encode())
     put("root", "/etc/doas.d/60-leo.conf",
         b"permit nopass :wheel as root cmd /usr/bin/leo-cpu-governor.sh\n", "0600")
     put("root", "/usr/bin/leo-apn-menu.py", (FORK / "leo-a1220/apn.py").read_text().encode())
@@ -108,7 +104,7 @@ def main():
     if not __debug__:
         raise RuntimeError("Run without -O")
     archive = Path(sys.argv[1]).resolve()
-    dest = archive.with_name("bananarchy-leo-a1220-visual-teclas-CPU-v2.zip")
+    dest = archive.with_name("bananarchy-leo-a1220-visual-teclas-CPU-v3.zip")
     assert digest(archive) == SOURCE
     assert not dest.exists(), dest
     with zipfile.ZipFile(archive) as z:

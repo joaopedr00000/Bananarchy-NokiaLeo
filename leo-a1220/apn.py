@@ -63,6 +63,8 @@ def setup():
         return "SIM ou perfil mudou. Nenhum perfil criado."
     args = ["nmcli", "connection", "add", "type", "gsm", "ifname", "*", "con-name", apn,
             "connection.autoconnect", "no", "gsm.apn", apn, "gsm.sim-operator-id", sim[1]]
+    if sim[1] == "72402" and apn == "tim.br":
+        args.extend(["ipv4.method", "auto", "ipv6.method", "ignore"])
     for key, value in [("gsm.username", user), ("gsm.password", password)]:
         if value:
             args.extend([key, value])
