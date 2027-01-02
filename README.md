@@ -1,7 +1,7 @@
 # Bananarchy-NokiaLeo
 
-> **a1220 visual + teclas, v3**: [geração e uso do ZIP oficial personalizado](leo-a1220/README.md).
-> Nesta branch, use `leo-a1220/rebuild.sh`. Os links da build 26 abaixo são históricos.
+> **b0101 visual + teclas**: [variante sobre o ZIP oficial firegoat](leo-b0101/README.md).
+> Hardware, rádio e energia vêm do projeto original. Os links da build 26 abaixo são históricos.
 
 Port experimental do [Bananarchy Linux de Luxferre](https://code.luxferre.top/luxferre/bananarchy) dedicado ao Nokia 6300 4G (LEO). O projeto oferece um ambiente Linux nativo para teclado físico, com interface adaptada à tela de 240 × 320.
 

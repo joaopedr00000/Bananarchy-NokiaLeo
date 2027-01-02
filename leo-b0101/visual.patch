@@ -1,0 +1,1822 @@
+diff --git a/src/dwm-plugins/locale_plugin.cpp b/src/dwm-plugins/locale_plugin.cpp
+index b0aef9a..15282ed 100644
+--- a/src/dwm-plugins/locale_plugin.cpp
++++ b/src/dwm-plugins/locale_plugin.cpp
+@@ -141,6 +141,7 @@ std::vector<LocaleEntry> buildLocaleEntries() {
+     {"fr",    "Français",         N_("French")},
+     {"nl",    "Nederlands",       N_("Dutch")},
+     {"pt",    "Português",        N_("Portuguese")},
++    {"pt_BR", "Português (Brasil)", "Português (Brasil)"},
+     {"ru",    "Русский",          N_("Russian")},
+     {"uk",    "Українська",       N_("Ukrainian")},
+     {"zh_CN", "简体中文",          N_("Chinese (Simplified)")},
+diff --git a/src/neoui/neoui.h b/src/neoui/neoui.h
+index 779c769..742f270 100644
+--- a/src/neoui/neoui.h
++++ b/src/neoui/neoui.h
+@@ -444,6 +444,28 @@ const char* neoui_input_pinyin_candidates(void);
+ 
+ namespace bananarchy {
+ 
++// Publish only focus state, never the contents of a field.
++inline bool& editingFrame() {
++  static thread_local bool focused = false;
++  return focused;
++}
++
++inline void publishEditing(Display* display, Window window) {
++  static thread_local Window lastWindow = None;
++  static thread_local Display* lastDisplay = nullptr;
++  static thread_local bool lastState = false;
++  bool focused = editingFrame();
++  editingFrame() = false;
++  if (lastWindow == window && lastDisplay == display && lastState == focused) return;
++  Atom key = XInternAtom(display, "_LEO_EDITING", False);
++  unsigned char value = focused;
++  XChangeProperty(display, window, key, key, 8, PropModeReplace, &value, 1);
++  lastWindow = window;
++  lastDisplay = display;
++  lastState = focused;
++}
++
++
+ std::string themeTrim(const std::string& s);
+ int themeHexNibble(char c);
+ bool parseHexRgb(const std::string& raw, uint32_t* outRgb);
+@@ -697,6 +719,7 @@ class NeoWindow {
+ 
+   void present() {
+     if (dpy && pix != None && win != None && gc) {
++      publishEditing(dpy, win);
+       XCopyArea(dpy, pix, win, gc, 0, 0, width, height, 0, 0);
+       XFlush(dpy);
+     }
+diff --git a/src/sxmo-dmenu/dmenu.c b/src/sxmo-dmenu/dmenu.c
+index b1a0bb5..914a9a0 100644
+--- a/src/sxmo-dmenu/dmenu.c
++++ b/src/sxmo-dmenu/dmenu.c
+@@ -8,6 +8,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <locale.h>
++#include "../sxmo-dwm/dpad_shortcuts.h"
+ #include <poll.h>
+ #include <signal.h>
+ #include <stdint.h>
+@@ -39,7 +40,6 @@
+ #include "adaptive_menu.h"
+ #include "neoui.h"
+ #include "dmenu_t9_cycle.h"
+-#include "../sxmo-dwm/dpad_shortcuts.h"
+ 
+ #ifndef N_
+ #define N_(s) (s)
+@@ -77,6 +77,7 @@ static char *embed;
+ static int bh, item_bh, mw, mh;
+ static int win_x = 0, win_y = 24, win_w = 0, win_h = 0;
+ static int default_lines = 10;
++static int input_rows;
+ static int avail_h_cached = 296;
+ static int inputw = 0, promptw;
+ static int lrpad;
+@@ -144,6 +145,9 @@ static int daemon_mode = 0;
+ static int menu_active = 0;
+ static int menu_mode = MODE_NONE;
+ static int active_client_fd = -1;
++static char parents[16][64], settings_return[64];
++static int settings_pos;
++static int parent_pos[16], depth;
+ static char current_builtin_menu[64] = "";
+ static int adaptive_menu_active = 0;
+ static char pending_keep_key[ADAPTIVE_KEY_MAX] = "";
+@@ -179,8 +183,6 @@ static char *(*fstrstr)(const char *, const char *) = strstr;
+ 
+ /* Sxmo Nerd Font Icons */
+ static const char *ICON_ARD = "\xe2\x86\x93";
+-static const char *ICON_ARL = "\xe2\x86\x90";
+-static const char *ICON_ARR = "\xe2\x86\x92";
+ static const char *ICON_ARU = "\xe2\x86\x91";
+ static const char *ICON_BEL = "\xef\x83\xb3";
+ static const char *ICON_BTH = "\xef\x8a\x93";
+@@ -708,6 +710,7 @@ reset_session_defaults(int case_insensitive, const char *new_prompt)
+   adaptive_menu_active = 0;
+   topbar = 1;
+   centered = 0;
++  input_rows = 0;
+   use_text_input = 0;
+   initialindex = 0;
+   fstrncmp = case_insensitive ? strncasecmp : strncmp;
+@@ -721,7 +724,7 @@ reset_session_defaults(int case_insensitive, const char *new_prompt)
+   oldcurlen = 0;
+   inputw = 0;
+   reset_t9_state();
+-  if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK")))
++  if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK") || strstr(prompt, "DDMMAAAA") || strstr(prompt, "HHMM")))
+     t9_mode = T9_NUM;
+   else
+     t9_mode = T9_LOWER;
+@@ -733,7 +736,7 @@ calcoffsets(void)
+   int i, n;
+ 
+   if (lines > 0)
+-    n = lines * bh;
++    n = MAX(1, (int)lines - input_rows) * bh;
+   else
+     n = mw - (promptw + inputw + TEXTW("<") + TEXTW(">"));
+   for (i = 0, next = curr; next; next = next->right)
+@@ -830,6 +833,58 @@ drawhighlights(struct item *item, int x, int y, int maxw)
+   }
+ }
+ 
++static long long dmenu_now_ms(void);
++static char marquee_label[1024];
++static struct item *marquee_item;
++static long long marquee_start, marquee_last_draw;
++static int marquee_active;
++static int
++marquee_offset(struct item *item, int overflow)
++{
++  long long now = dmenu_now_ms();
++  if (marquee_item != item || strcmp(marquee_label, item->text) != 0) {
++    marquee_item = item;
++    snprintf(marquee_label, sizeof(marquee_label), "%s", item->text);
++    marquee_start = now;
++  }
++  marquee_active = 1;
++  long long travel = (long long)overflow * 1000 / 35;
++  if (travel < 1) travel = 1;
++  long long t = (now - marquee_start) % (2 * travel + 1800);
++  if (t < 900) return 0;
++  t -= 900;
++  if (t < travel) return (int)(t * overflow / travel);
++  t -= travel;
++  if (t < 900) return overflow;
++  t -= 900;
++  return MAX(0, overflow - (int)(t * overflow / travel));
++}
++
++/* Decorate at paint time so script choices, search and saved usage keys
++ * retain their original values. Keep existing Nerd Font and symbol prefixes. */
++static const char *
++leo_row_icon(const struct item *item)
++{
++  const char *s = item->text;
++  if (!s || !*s) return NULL;
++  gunichar first = g_utf8_get_char_validated(s, -1);
++  if (g_unichar_type(first) == G_UNICODE_PRIVATE_USE ||
++      (first >= 0x2190 && first <= 0x2bff)) return NULL;
++  if (menu_mode == MODE_BUILTIN) {
++    if (!strcmp(current_builtin_menu, "timezone")) return ICON_CLK;
++    if (!strcmp(current_builtin_menu, "sthotkeys")) return ICON_KBD;
++    if (!strncmp(current_builtin_menu, "confirm_", 8))
++      return !strcmp(s, neoui_tr("Yes")) ? neoui_icon("check") : ICON_CLS;
++    if (!strcmp(current_builtin_menu, "wm")) return ICON_WIN;
++    if (!strcmp(current_builtin_menu, "scripts")) return ICON_TRM;
++    if (!strcmp(current_builtin_menu, "applications")) return ICON_GRD;
++  }
++  if (!strcmp(s, "Sim") || !strcmp(s, "Instalar")) return neoui_icon("check");
++  if (!strcmp(s, "Não") || !strcmp(s, "Voltar")) return ICON_CLS;
++  if (prompt && !strncmp(prompt, "CPU:", 4)) return ICON_CFG;
++  return ICON_ITM;
++}
++
+ static int
+ drawitem(struct item *item, int x, int y, int w)
+ {
+@@ -840,6 +895,15 @@ drawitem(struct item *item, int x, int y, int w)
+   else
+     drw_setscheme(drw, scheme[SchemeNorm]);
+ 
++  const char *icon = lines > 0 ? leo_row_icon(item) : NULL;
++  if (icon && w > 48) {
++    drw_text(drw, x, y, 24, item_bh, 4, icon, 0);
++    x += 24;
++    w -= 24;
++  }
++  int overflow = (int)TEXTW(item->text) - w;
++  if (item == sel && lines > 0 && w > 0 && overflow > 0 && strlen(item->text) < sizeof(marquee_label))
++    return drw_text_scroll(drw, x, y, w, item_bh, lrpad / 2, item->text, marquee_offset(item, overflow));
+   int r = drw_text(drw, x, y, w, (lines > 0 ? item_bh : bh), lrpad / 2, item->text, 0);
+   drawhighlights(item, x, y, w);
+   return r;
+@@ -871,12 +935,250 @@ recalculatenumbers(void)
+   }
+ }
+ 
++/* LEO quick panel: six tiles and two +/- control rows.  The original
++ * item/action table remains authoritative, including toggle refresh. */
++static int
++leo_quick_panel(void)
++{
++  return menu_mode == MODE_BUILTIN && strcmp(current_builtin_menu, "quick") == 0
++      && items_count == 11 && mw >= 180 && mh >= 180 && !text[0];
++}
++
++static int leo_brightness, leo_volume, leo_music;
++static const int leo_quick_order[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8, 10};
++
++static int
++leo_quick_position(void)
++{
++  for (int i = 0; i < 11; ++i)
++    if (sel == &items[leo_quick_order[i]]) return i;
++  return 0;
++}
++
++static void
++leo_quick_center(int x, int y, int w, int h, const char *str)
++{
++  int pad = MAX(0, (w - (int)drw_fontset_getwidth(drw, str)) / 2);
++  drw_text(drw, x, y, w, h, pad, str, 0);
++}
++
++static int leo_grid(void)
++{
++  return menu_mode == MODE_BUILTIN && !strcmp(current_builtin_menu,"sys")
++      && items_count == 12 && !text[0] && mw >= 180 && mh >= 200;
++}
++
++static void leo_grid_draw(void)
++{
++  const char *pt[] = {"Telefone","SMS","Contatos","Internet","Mídia","Arquivos",
++                      "Agenda","Apps","Redes","Jogos","Config.","Mais"};
++  const char *en[] = {"Phone","Texts","Contacts","Internet","Media","Files",
++                      "Planner","Apps","Networks","Games","Settings","More"};
++  const char **labels = !strncmp(neoui_i18n_locale(),"pt",2) ? pt : en;
++  PangoLayout *layout = drw->fonts->layout;
++  PangoFontDescription *old = pango_font_description_copy(pango_layout_get_font_description(layout));
++  PangoFontDescription *font = pango_font_description_from_string("DejaVuSansM Nerd Font 36px");
++  PangoFontDescription *small = pango_font_description_from_string("Sans 13px");
++  drw_setscheme(drw, scheme[SchemeNorm]);
++  drw_rect(drw,0,0,mw,mh,1,1);
++  for (int i=0;i<12;i++) {
++    int x=i%3*mw/3+2, y=i/3*mh/4+2, w=mw/3-4, h=mh/4-4;
++    drw_setscheme(drw, scheme[sel==items+i ? SchemeSel : SchemeOut]);
++    drw_rect(drw,x,y,w,h,1,1);
++    char icon[16];
++    snprintf(icon,sizeof icon,"%.*s",(int)strcspn(items[i].text," "),items[i].text);
++    pango_layout_set_font_description(layout,font);
++    leo_quick_center(x,y,w,h-21,icon);
++    pango_layout_set_font_description(layout,small);
++    leo_quick_center(x,y+h-21,w,21,labels[i]);
++    if(sel==items+i) drw_rect(drw,x,y,w-1,h-1,0,0);
++  }
++  pango_layout_set_font_description(layout,old);
++  pango_font_description_free(old);
++  pango_font_description_free(font);
++  pango_font_description_free(small);
++  drw_map(drw,win,0,0,mw,mh);
++}
++
++static void
++leo_quick_bounds(int i, int *x, int *y, int *w, int *h)
++{
++  int gap = 6, margin = 8, header = MAX(24, bh);
++  int controls = MAX(22, bh);
++  int tile_h = MAX(32, (mh - header - 3 * controls - 4 * gap) / 2);
++  int tile_w = (mw - 2 * margin - 2 * gap) / 3;
++  int lower = header + 2 * tile_h + 3 * gap;
++  if (i < 6) {
++    *x = margin + (i % 3) * (tile_w + gap);
++    *y = header + gap + (i / 3) * (tile_h + gap);
++    *w = tile_w; *h = tile_h;
++  } else if (i < 10) {
++    *w = MAX(26, mw / 7);
++    *x = mw - margin - (2 - ((i - 6) % 2)) * (*w + gap) + gap;
++    *y = lower + ((i - 6) / 2) * (controls + 2);
++    *h = controls;
++  } else {
++    *x = margin; *y = lower + 2 * (controls + 2);
++    *w = mw - 2 * margin; *h = MAX(1, MIN(controls, mh - *y));
++  }
++}
++
++/* X11 primitives keep the panel independent of private-use font coverage. */
++static void
++leo_quick_icon(int i, int x, int y)
++{
++  Drawable dst = drw->drawable;
++  GC gc = drw->gc;
++  XSetForeground(dpy, gc, drw->scheme[ColFg].pixel);
++  XSetLineAttributes(dpy, gc, 2, LineSolid, CapRound, JoinRound);
++#define LINE(a,b,c,d) XDrawLine(dpy, dst, gc, x+(a), y+(b), x+(c), y+(d))
++#define CIRCLE(r) XDrawArc(dpy, dst, gc, x-(r), y-(r), 2*(r), 2*(r), 0, 360*64)
++  switch (i) {
++  case 0:
++    for (int r = 7; r <= 19; r += 6)
++      XDrawArc(dpy, dst, gc, x-r, y+9-r, 2*r, 2*r, 45*64, 90*64);
++    XFillArc(dpy, dst, gc, x-2, y+7, 5, 5, 0, 360*64);
++    break;
++  case 1:
++    LINE(-8,-7,7,6); LINE(7,6,0,12); LINE(0,12,0,-12);
++    LINE(0,-12,7,-6); LINE(7,-6,-8,7);
++    break;
++  case 2:
++    CIRCLE(9); CIRCLE(3);
++    LINE(0,-13,0,-8); LINE(0,8,0,13); LINE(-13,0,-8,0); LINE(8,0,13,0);
++    break;
++  case 3:
++    XDrawRectangle(dpy, dst, gc, x-4, y-1, 8, 13);
++    LINE(-4,-1,-8,-7); LINE(4,-1,8,-7); LINE(-8,-7,8,-7);
++    LINE(0,-11,0,-14); LINE(-6,-11,-8,-13); LINE(6,-11,8,-13);
++    LINE(0,3,0,5);
++    break;
++  case 4:
++    LINE(0,-12,0,9); LINE(-11,4,0,-4); LINE(0,-4,11,4);
++    LINE(-5,12,0,9); LINE(0,9,5,12);
++    break;
++  case 5:
++    for (int j = -1; j <= 1; j++) {
++      int k = j ? -5 : 5;
++      LINE(-11,j*8,k-3,j*8); LINE(k+3,j*8,11,j*8);
++      XDrawArc(dpy, dst, gc, x+k-3, y+j*8-3, 6, 6, 0, 360*64);
++    }
++    break;
++  }
++#undef CIRCLE
++#undef LINE
++  XSetLineAttributes(dpy, gc, 1, LineSolid, CapButt, JoinMiter);
++}
++
++static void
++leo_quick_draw(void)
++{
++  const int pt = strncmp(neoui_i18n_locale(), "pt", 2) == 0;
++  PangoLayout *layout = drw->fonts->layout;
++  PangoFontDescription *normal = pango_font_description_copy(pango_layout_get_font_description(layout));
++  PangoFontDescription *tile = pango_font_description_from_string("Sans 13px");
++  const char *names[] = {"Wi-Fi", "Bluetooth", "GPS",
++                        pt ? "Lanterna" : "Torch", pt ? "Avião" : "Airplane",
++                        pt ? "Config." : "Settings"};
++  drw_setscheme(drw, scheme[SchemeNorm]);
++  drw_rect(drw, 0, 0, mw, mh, 1, 1);
++  drw_text(drw, 8, 0, mw - 16, MAX(24, bh), 0, prompt ? prompt : "", 0);
++  for (int i = 0; i < 11; ++i) {
++    int x, y, w, h;
++    leo_quick_bounds(i, &x, &y, &w, &h);
++    struct item *it = &items[leo_quick_order[i]];
++    int selected = it == sel;
++    int enabled = i < 6 && strstr(it->text, ICON_TON) != NULL;
++    drw_setscheme(drw, scheme[selected ? SchemeSel : SchemeOut]);
++    drw_rect(drw, x, y, w, h, 1, 1);
++    if (i < 6) {
++      int ih = h * 3 / 5;
++      leo_quick_icon(i, x + w / 2, y + ih / 2 + 2);
++      pango_layout_set_font_description(layout, tile);
++      leo_quick_center(x + 2, y + ih, w - 4, h - ih - 2, names[i]);
++      pango_layout_set_font_description(layout, normal);
++      /* A filled dot means on, a ring means off, a dash means unavailable. */
++      XSetForeground(dpy, drw->gc, drw->scheme[ColFg].pixel);
++      if (enabled)
++        XFillArc(dpy, drw->drawable, drw->gc, x+w-14, y+6, 8, 8, 0, 360*64);
++      else if (strstr(it->text, ICON_TOF))
++        XDrawArc(dpy, drw->drawable, drw->gc, x+w-14, y+6, 7, 7, 0, 360*64);
++      else if (i != 5)
++        drw_rect(drw, x+w-14, y+9, 8, 2, 1, 0);
++    } else {
++      const char *label = i == 10 ? (leo_music ? (pt ? "Música" : "Music") : (pt ? "Fechar" : "Close")) : (i % 2 ? "+" : "-");
++      leo_quick_center(x + 2, y + 1, w - 4, h - 2, label);
++      if (i == 6 || i == 8) {
++        drw_setscheme(drw, scheme[SchemeNorm]);
++        char value[48];
++        snprintf(value, sizeof(value), "%s %d%%", i == 6 ? (pt ? "Brilho" : "Brightness") : "Volume",
++                 i == 6 ? leo_brightness : leo_volume);
++        pango_layout_set_font_description(layout, tile);
++        if (i == 6) {
++          drw_text(drw, 5, y, 24, h, 1, neoui_icon("brightness"), 0);
++        } else {
++          int cy = y + h/2;
++          XPoint horn[] = {{5,cy-3},{9,cy-3},{14,cy-8},{14,cy+8},{9,cy+3},{5,cy+3}};
++          XSetForeground(dpy, drw->gc, drw->scheme[ColFg].pixel);
++          XFillPolygon(dpy, drw->drawable, drw->gc, horn, 6, Nonconvex, CoordModeOrigin);
++          if (!leo_volume) {
++            XDrawLine(dpy,drw->drawable,drw->gc,17,cy-4,24,cy+4);
++            XDrawLine(dpy,drw->drawable,drw->gc,17,cy+4,24,cy-4);
++          }
++          for (int k=0; k<3 && leo_volume>33*k; k++) {
++            int r=4+3*k;
++            XDrawArc(dpy,drw->drawable,drw->gc,14-r,cy-r,2*r,2*r,-45*64,90*64);
++          }
++        }
++        drw_text(drw, 29, y, MAX(1, x - 31), h, 0, value, 0);
++        pango_layout_set_font_description(layout, normal);
++      }
++    }
++    if (selected) {
++      drw_setscheme(drw, scheme[SchemeSel]);
++      drw_rect(drw, x, y, w - 1, h - 1, 0, 0);
++    }
++  }
++  pango_font_description_free(tile);
++  pango_font_description_free(normal);
++  drw_map(drw, win, 0, 0, mw, mh);
++}
++
++static int
++leo_quick_move(KeySym key)
++{
++  int p = leo_quick_position();
++  switch (key) {
++    case XK_Left: if (p > 0) --p; break;
++    case XK_Right: if (p < 10) ++p; break;
++    case XK_Up:
++      if (p >= 3 && p < 6) p -= 3;
++      else if (p == 6 || p == 7) p = p == 6 ? 4 : 5;
++      else if (p == 8 || p == 9) p -= 2;
++      else if (p == 10) p = 8;
++      break;
++    case XK_Down:
++      if (p < 3) p += 3;
++      else if (p < 6) p = p == 5 ? 7 : 6;
++      else if (p < 8) p += 2;
++      else p = 10;
++      break;
++    default: return 0;
++  }
++  sel = &items[leo_quick_order[p]];
++  return 1;
++}
++
+ static void
+ drawmenu(void)
+ {
+   struct item *item;
+   int x = 0, y = 0, fh = drw->fonts->h, w;
+   int curlen, rcurlen;
++  marquee_active = 0;
++  marquee_last_draw = dmenu_now_ms();
++  if (leo_grid()) { leo_grid_draw(); return; }
++  if (leo_quick_panel()) { leo_quick_draw(); return; }
+ 
+   drw_setscheme(drw, scheme[SchemeNorm]);
+   drw_rect(drw, 0, 0, mw, mh, 1, 1);
+@@ -896,7 +1198,19 @@ drawmenu(void)
+   w -= lrpad / 2;
+   x += lrpad / 2;
+ 
+-  if (drw->rtl || neoui_text_is_rtl(text)) {
++  int rows = 0;
++  if (lines > 1 && text[0] &&
++      ((int)TEXTW(text) + (int)TEXTW(numbers) + 2 > w || strchr(text, '\n')))
++    rows = matches ? MIN(3, (int)lines - 1) : (int)lines;
++  if (rows != input_rows) {
++    input_rows = rows;
++    calcoffsets();
++  }
++  if (input_rows) {
++    drw_setscheme(drw, scheme[SchemeOut]);
++    drw_rect(drw, 0, bh, mw, input_rows * item_bh, 1, 1);
++    drw_input_wrapped(drw, 6, bh + 1, mw - 12, input_rows * item_bh - 2, text, cursor);
++  } else if (drw->rtl || neoui_text_is_rtl(text)) {
+     int avail_w = MAX(0, (int)w - (int)TEXTW(numbers));
+     drw_setscheme(drw, scheme[SchemeOut]);
+     drw_text(drw, x, 0, avail_w, bh, lrpad / 2, text, 0);
+@@ -923,7 +1237,7 @@ drawmenu(void)
+ 
+   if (lines > 0) {
+     x -= lrpad / 2;
+-    y = bh;
++    y = bh + input_rows * item_bh;
+     for (item = curr; item != next; item = item->right) {
+       drawitem(item, 0, y, mw);
+       y += item_bh;
+@@ -947,6 +1261,7 @@ drawmenu(void)
+   drw_setscheme(drw, scheme[SchemeOut]);
+   drw_text(drw, mw - TEXTW(numbers), 0, TEXTW(numbers), bh, lrpad / 2, numbers, 0);
+   drw_map(drw, win, 0, 0, mw, mh);
++  if (!marquee_active) { marquee_item = NULL; marquee_label[0] = 0; }
+ }
+ 
+ static void
+@@ -1506,18 +1821,18 @@ static const char *read_time_source(void);
+ static void
+ handle_builtin_toggle(const char *toggle_name)
+ {
+-  if (strcmp(toggle_name, "flashlight") == 0) {
+-    char buf[32] = "";
+-    const char *path = "/sys/class/leds/white:torch/brightness";
+-    if (access(path, R_OK) != 0)
+-      path = "/sys/class/leds/white:flash/brightness";
+-    if (read_first_line(path, buf, sizeof(buf))) {
+-      int cur = atoi(buf);
+-      if (!write_str_file(path, cur > 0 ? "0\n" : "255\n"))
+-        spawn_detached_sh("sxmo_flashtoggle.sh");
+-    } else {
+-      spawn_detached_sh("sxmo_flashtoggle.sh");
++  if (!strncmp(toggle_name,"music_",6)) {
++    int fd=open("/tmp/dwm_plugin_music.fifo",O_WRONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
++    if (fd>=0) {
++      char line[32];
++      snprintf(line,sizeof(line),"%s\n",toggle_name+6);
++      (void)write(fd,line,strlen(line));
++      close(fd);
+     }
++  } else if (strcmp(toggle_name, "leo_vol_up") == 0 || strcmp(toggle_name, "leo_vol_down") == 0) {
++    (void)system(strcmp(toggle_name, "leo_vol_up") == 0 ? "sxmo_audio.sh vol up 5" : "sxmo_audio.sh vol down 5");
++  } else if (strcmp(toggle_name, "flashlight") == 0) {
++    (void)system("sh /usr/bin/leo-torch-toggle.sh");
+   } else if (strcmp(toggle_name, "bright_up") == 0 || strcmp(toggle_name, "bright_down") == 0) {
+     char cur_s[32] = "", max_s[32] = "";
+     const char *bpath = "/sys/class/backlight/backlight/brightness";
+@@ -1682,8 +1997,8 @@ dpad_dir_icon(DpadDir dir)
+ {
+   switch (dir) {
+   case DPAD_UP:    return ICON_ARU;
+-  case DPAD_LEFT:  return ICON_ARL;
+-  case DPAD_RIGHT: return ICON_ARR;
++  case DPAD_LEFT:  return "←";
++  case DPAD_RIGHT: return "→";
+   case DPAD_DOWN:  return ICON_ARD;
+   default:         return ICON_KBD;
+   }
+@@ -1760,10 +2075,21 @@ activate_selection(unsigned int ev_state)
+     if (adaptive_menu_active)
+       adaptive_record_usage_key(sel_canon, sel_text, act, (int64_t)time(NULL));
+     if (strncmp(act, "@menu:", 6) == 0) {
++      if (!strcmp(act+6, "sys")) depth = 0;
++      else if (depth && !strcmp(act+6, parents[depth-1])) --depth;
++      else if (depth < 16 && strcmp(act+6, current_builtin_menu)) {
++        strcpy(parents[depth], current_builtin_menu);
++        parent_pos[depth++] = cur_idx;
++      }
+       open_builtin_menu(act + 6, 0);
+       return;
+     }
+     if (strncmp(act, "@plugin:", 8) == 0) {
++      settings_return[0] = 0;
++      if (!strncmp(current_builtin_menu,"leo_cfg_",8) || !strcmp(current_builtin_menu,"sdcard")) {
++        strcpy(settings_return,current_builtin_menu);
++        settings_pos=cur_idx;
++      }
+       if (strncmp(act + 8, "locker", 6) == 0) {
+         int lfd = open("/tmp/bananarchy_screen_locked",
+                        O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+@@ -1837,7 +2163,7 @@ activate_selection(unsigned int ev_state)
+     }
+     if (strncmp(act, "@toggle:", 8) == 0) {
+       handle_builtin_toggle(act + 8);
+-      if (strcmp(act + 8, "notif_clear_all") == 0) {
++      if (!strcmp(act + 8,"music_QUIT") || strcmp(act + 8, "notif_clear_all") == 0) {
+         hide_menu();
+         menu_mode = MODE_NONE;
+         return;
+@@ -1905,6 +2231,29 @@ cancel_session(void)
+     cleanup();
+     exit(1);
+   }
++  if (menu_mode == MODE_BUILTIN) {
++    if (depth) {
++      --depth;
++      open_builtin_menu(parents[depth], parent_pos[depth]);
++      return;
++    }
++    if (strncmp(current_builtin_menu, "leo_cfg_", 8) == 0 || strcmp(current_builtin_menu, "leo_config_all") == 0) {
++      open_builtin_menu("config", 0);
++      return;
++    }
++    if (strncmp(current_builtin_menu, "leo_", 4) == 0 || strcmp(current_builtin_menu, "config") == 0) {
++      open_builtin_menu("sys", 0);
++      return;
++    }
++    if (strcmp(current_builtin_menu, "timezone") == 0 || strcmp(current_builtin_menu, "ntp_server") == 0) {
++      open_builtin_menu("leo_cfg_time", 0);
++      return;
++    }
++    if (strcmp(current_builtin_menu, "idle_blank") == 0) {
++      open_builtin_menu("leo_cfg_screen", 0);
++      return;
++    }
++  }
+   if (menu_mode == MODE_CLIENT) {
+     finish_client_session(1, NULL);
+   } else {
+@@ -2156,7 +2505,7 @@ keypress(XKeyEvent *ev)
+ 
+   int t9_was_active = 0;
+ 
+-  if (!engage_ime && !dmenu_has_external_keyboard()) {
++  if (!leo_quick_panel() && !engage_ime && !dmenu_has_external_keyboard()) {
+     int t9k = map_t9_key(ev);
+     if (t9k >= 0) {
+       handle_t9_keypress(t9k);
+@@ -2193,6 +2542,18 @@ keypress(XKeyEvent *ev)
+     break;
+   }
+ 
++  if (leo_grid() && (ksym==XK_Left || ksym==XK_Right || ksym==XK_Up || ksym==XK_Down)) {
++    int i=sel ? (int)(sel-items) : 0;
++    int delta=ksym==XK_Left ? -1 : ksym==XK_Right ? 1 : ksym==XK_Up ? -3 : 3;
++    sel=items+(i+delta+12)%12;
++    drawmenu();
++    return;
++  }
++  if (leo_quick_panel() && leo_quick_move(ksym)) { drawmenu(); return; }
++  if (ksym == XK_F10 && !leo_quick_panel() && (use_text_input || text[0]))
++    ksym = XK_BackSpace;
++  if (leo_quick_panel() && len > 0 && ksym != XK_Return && ksym != XK_KP_Enter && ksym != XK_Escape && ksym != XK_F10 && ksym != XK_BackSpace) return;
++
+   if (ev->state & ControlMask) {
+     switch(ksym) {
+     case XK_a: ksym = XK_Home;      break;
+@@ -2315,9 +2676,11 @@ insert:
+     }
+     sel = matchend;
+     break;
++  case XK_F10: /* Dedicated LEO Return */
+   case XK_Escape:
+     cancel_session();
+     return;
++  case XF86XK_Stop:
+   case XF86XK_PowerOff:
+     if (has_tracked_calls()) {
+       int cfd = open("/tmp/dwm_plugin_callscreen.fifo",
+@@ -2329,7 +2692,12 @@ insert:
+       cancel_session();
+       return;
+     }
+-    if (daemon_mode &&
++    if (ksym == XF86XK_Stop && daemon_mode) {
++      if (menu_mode == MODE_CLIENT) finish_client_session(1, NULL);
++      else { hide_menu(); menu_mode = MODE_NONE; }
++      return;
++    }
++    if (ksym != XF86XK_Stop && daemon_mode &&
+         (menu_mode != MODE_BUILTIN || strcmp(current_builtin_menu, "power") != 0)) {
+       if (active_client_fd >= 0)
+         finish_client_session(1, NULL);
+@@ -2449,9 +2817,10 @@ motionnotify(XEvent *e)
+     return;
+   if (ev->state & ~Button1Mask)
+     return;
++  if (leo_grid() || leo_quick_panel()) return;
+ 
+   if (lines > 0) {
+-    y = bh;
++    y = bh + input_rows * item_bh;
+     for (item = curr; item != next; item = item->right) {
+       if (ev->y >= y && ev->y < (y + item_bh)) {
+         sel = item;
+@@ -2505,6 +2874,26 @@ buttonpress(XEvent *e)
+     return;
+   }
+ 
++  if (leo_grid()) {
++    int i=ev->y*4/mh*3+ev->x*3/mw;
++    if (i>=0 && i<12) { sel=items+i; drawmenu(); }
++    return;
++  }
++  if (leo_quick_panel()) {
++    if (ev->button == Button1) {
++      for (int i = 0; i < 11; ++i) {
++        int tx, ty, tw, th;
++        leo_quick_bounds(i, &tx, &ty, &tw, &th);
++        if (ev->x >= tx && ev->x < tx + tw && ev->y >= ty && ev->y < ty + th) {
++          sel = &items[leo_quick_order[i]];
++          activate_selection(ev->state);
++          return;
++        }
++      }
++    }
++    return;
++  }
++
+   if (prompt && *prompt)
+     x += promptw;
+ 
+@@ -2562,7 +2951,7 @@ buttonpress(XEvent *e)
+   if (ev->state & ~ControlMask & ~Button1Mask)
+     return;
+   if (lines > 0) {
+-    y = bh;
++    y = bh + input_rows * item_bh;
+     for (item = curr; item != next; item = item->right) {
+       if (ev->y >= y && ev->y < (y + item_bh)) {
+         sel = item;
+@@ -3177,13 +3566,7 @@ populate_timezone_menu(void)
+ 
+   for (size_t i = 0; i < tz_count; i++) {
+     char cmd[768];
+-    snprintf(cmd, sizeof(cmd),
+-             "doas -n setup-timezone -z '%s' >/dev/null 2>&1; "
+-             "sxmo_hook_statusbar.sh time >/dev/null 2>&1; "
+-             "[ -p /tmp/dwm_plugin_locker.fifo ] && timeout 1 printf 'REFRESH_TIME\\n' > /tmp/dwm_plugin_locker.fifo 2>/dev/null || true; "
+-             "bananarchy-coverctl REFRESH >/dev/null 2>&1 || true; "
+-             "killall -q -USR1 bananarchy-run-aligned >/dev/null 2>&1 || true",
+-             tz_list[i]);
++    snprintf(cmd, sizeof(cmd), "/usr/bin/sxmo_timezonechange.sh '%s'", tz_list[i]);
+     add_menu_item(tz_list[i], cmd, 0);
+     free(tz_list[i]);
+   }
+@@ -3289,8 +3672,181 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+   menu_mode = MODE_BUILTIN;
+   int duress = (access("/tmp/bananarchy_duress_mode", F_OK) == 0);
+ 
+-  if (strcmp(menu_name, "sys") == 0) {
++  /* LEO grouped menus. Reuse existing native plugins and handlers. */
++#define LEO_MENU(icon, title, action, loop) do { \
++    snprintf(label, sizeof(label), "%s %s", (icon), (title)); \
++    add_menu_item(label, (action), (loop)); \
++  } while (0)
++#define LEO_LOCAL(pt, en) (strncmp(neoui_i18n_locale(), "pt", 2) == 0 ? (pt) : (en))
++  if (strcmp(menu_name, "quick") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Atalhos rápidos", "Quick settings"));
++    /* The preloaded daemon ignores SIGCHLD. Read stdout instead of relying
++     * on system() to collect the exit status of an auto-reaped child. */
++    char radio[32] = "";
++    FILE *state = popen("LC_ALL=C timeout 1 nmcli radio wifi 2>/dev/null", "r");
++    if (state) {
++      if (!fgets(radio, sizeof(radio), state)) radio[0] = 0;
++      pclose(state);
++    }
++    int wifi = !strncmp(radio, "enabled", 7);
++    snprintf(label, sizeof(label), "%s Wi-Fi %s", ICON_NET, wifi ? ICON_TON : (radio[0] ? ICON_TOF : ""));
++    add_menu_item(label, "@plugin:networks", 0);
++    snprintf(label, sizeof(label), "%s %s %s", ICON_BTH, neoui_tr("Bluetooth"), bt_is_unblocked_fast() ? ICON_TON : ICON_TOF);
++    add_menu_item(label, "@toggle:bluetooth", 1);
++    const char *gps = "";
++    state = popen("LC_ALL=C timeout 1 /usr/bin/bananarchy-gps-modem.sh status 2>/dev/null", "r");
++    if (state) {
++      char line[256];
++      while (fgets(line, sizeof(line), state))
++        if (strstr(line, "enabled:"))
++          gps = strstr(line, "gps-") ? ICON_TON : ICON_TOF;
++      pclose(state);
++    }
++    snprintf(label, sizeof(label), "%s GPS %s", ICON_MAP, gps);
++    add_menu_item(label, "@plugin:gps", 0);
++    char torch[32] = "";
++    if (read_first_line("/sys/class/leds/white:torch/brightness", torch, sizeof(torch)) ||
++        read_first_line("/sys/class/leds/white:flash/brightness", torch, sizeof(torch))) {
++      snprintf(label, sizeof(label), "%s %s %s", ICON_FLL, neoui_tr("Flashlight"), atoi(torch) > 0 ? ICON_TON : ICON_TOF);
++      add_menu_item(label, "@toggle:flashlight", 1);
++    } else {
++      LEO_MENU(ICON_FLL, LEO_LOCAL("Lanterna indisponível", "Flashlight unavailable"), "@menu:quick", 1);
++    }
++    snprintf(label, sizeof(label), "%s %s %s", ICON_PLN, neoui_tr("Airplane mode"), access("/run/bananarchy/airplane-mode", F_OK) == 0 ? ICON_TON : ICON_TOF);
++    add_menu_item(label, "@toggle:airplane", 1);
++    LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
++    char br[32] = "0", mx[32] = "1";
++    read_first_line("/sys/class/backlight/backlight/brightness", br, sizeof(br));
++    read_first_line("/sys/class/backlight/backlight/max_brightness", mx, sizeof(mx));
++    leo_brightness = 100 * atoi(br) / MAX(1, atoi(mx));
++    FILE *vol = popen("timeout 1 sxmo_audio.sh vol get 2>/dev/null", "r");
++    if (vol) {
++      char pct[24];
++      if (fgets(pct, sizeof(pct), vol)) leo_volume = MIN(100, MAX(0, atoi(pct)));
++      pclose(vol);
++    }
++    leo_music = access("/tmp/bananarchy_music_playing.pid", F_OK)==0 ||
++                access("/tmp/bananarchy_music_paused.pid", F_OK)==0;
++    snprintf(label, sizeof(label), "%s %s + (%d%%)", ICON_ARU, neoui_tr("Brightness"), 100 * atoi(br) / MAX(1, atoi(mx)));
++    add_menu_item(label, "@toggle:bright_up", 1);
++    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
++    LEO_MENU(ICON_MUS, "Volume +5%", "@toggle:leo_vol_up", 1);
++    LEO_MENU(ICON_MUS, "Volume -5%", "@toggle:leo_vol_down", 1);
++    if (leo_music) LEO_MENU(ICON_MUS, neoui_tr("Music"), "@menu:leo_player", 1);
++    else LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
++  } else if (!strcmp(menu_name, "leo_player")) {
++    reset_session_defaults(1, neoui_tr("Music"));
++    LEO_MENU(ICON_MUS, LEO_LOCAL("Pausar / reproduzir","Pause / play"), "@toggle:music_PLAYPAUSE", 1);
++    LEO_MENU(ICON_MUS, LEO_LOCAL("Anterior","Previous"), "@toggle:music_PREV", 1);
++    LEO_MENU(ICON_MUS, LEO_LOCAL("Próxima","Next"), "@toggle:music_NEXT", 1);
++    LEO_MENU(ICON_CLS, LEO_LOCAL("Fechar player","Close player"), "@toggle:music_QUIT", 0);
++  } else if (strcmp(menu_name, "sys") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Menu principal", "Main menu"));
++    append_active_call_entries();
++    LEO_MENU(ICON_PHN, LEO_LOCAL("Telefone", "Phone"), "@menu:leo_phone", 1);
++    LEO_MENU(ICON_MSG, neoui_tr("Texts"), "@plugin:sms", 0);
++    LEO_MENU(ICON_USR, neoui_tr("Contacts"), "@plugin:contacts", 0);
++    LEO_MENU(ICON_GLB, LEO_LOCAL("Internet", "Internet"), "@menu:leo_internet", 1);
++    LEO_MENU(ICON_CAM, LEO_LOCAL("Multimídia", "Media"), "@menu:leo_media", 1);
++    LEO_MENU(ICON_DIR, neoui_tr("Files"), "@plugin:files", 0);
++    LEO_MENU(ICON_CAL, LEO_LOCAL("Organizador", "Organizer"), "@menu:leo_tools", 1);
++    LEO_MENU(ICON_GRD, neoui_tr("Apps"), "@menu:applications", 1);
++    if (!duress) LEO_MENU(ICON_NET, neoui_tr("Networks"), "@plugin:networks", 0);
++    LEO_MENU(ICON_GAM, neoui_tr("Games"), "@menu:games", 1);
++    LEO_MENU(ICON_CFG, neoui_tr("Config"), "@menu:config", 1);
++    LEO_MENU(ICON_MNU, LEO_LOCAL("Todos os recursos", "All features"), "@menu:leo_all", 1);
++  } else if (strcmp(menu_name, "leo_phone") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Telefone", "Phone"));
++    LEO_MENU(ICON_PHN, neoui_tr("Dialer"), "@plugin:dialer", 0);
++    LEO_MENU(ICON_PHL, neoui_tr("Call Log"), "@plugin:calllog", 0);
++    LEO_MENU(ICON_PHN, neoui_tr("Modem"), "@plugin:modem", 0);
++    if (!duress) LEO_MENU(ICON_PHN, neoui_tr("SIP VoIP"), "@plugin:sip", 0);
++  } else if (strcmp(menu_name, "leo_internet") == 0) {
++    reset_session_defaults(1, "Internet");
++    LEO_MENU(ICON_GLB, neoui_tr("Webarchy Browser"), "@plugin:webarchy", 0);
++    LEO_MENU(ICON_GLB, neoui_tr("Kopher (SmallWeb)"), "@plugin:smallweb", 0);
++    LEO_MENU(ICON_EML, neoui_tr("Email"), "@plugin:email", 0);
++    LEO_MENU(ICON_NET, neoui_tr("Networks"), "@plugin:networks", 0);
++  } else if (strcmp(menu_name, "leo_media") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Multimídia", "Media"));
++    LEO_MENU(ICON_CAM, neoui_tr("Camera"), "@plugin:camera", 0);
++    LEO_MENU(ICON_MUS, neoui_tr("Music"), "@plugin:music", 0);
++    LEO_MENU(ICON_SCN, neoui_tr("QR Scanner"), "@plugin:qr", 0);
++  } else if (strcmp(menu_name, "leo_tools") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Organizador", "Organizer"));
++    LEO_MENU(ICON_CAL, neoui_tr("Calendar"), "@plugin:calendar", 0);
++    LEO_MENU(ICON_BEL, neoui_tr("Alarms"), "@plugin:alarm", 0);
++    LEO_MENU(ICON_CLC, neoui_tr("Calculator"), "@plugin:rpn", 0);
++    LEO_MENU(ICON_MAP, neoui_tr("GPS & Maps"), "@plugin:gps", 0);
++  } else if (strcmp(menu_name, "config") == 0) {
++    reset_session_defaults(1, neoui_tr("Config"));
++    if (!duress) LEO_MENU(ICON_KBD, LEO_LOCAL("Botões da tela inicial","Home keys"), "sh /usr/bin/leo-home-keys.sh", 0);
++    LEO_MENU(ICON_NET, LEO_LOCAL("Conectividade", "Connectivity"), "@menu:leo_cfg_network", 1);
++    LEO_MENU(ICON_MUS, LEO_LOCAL("Sons e vibração", "Sound and vibration"), "@menu:leo_cfg_audio", 1);
++    LEO_MENU(ICON_THM, neoui_tr("Screen"), "@menu:leo_cfg_screen", 1);
++    LEO_MENU(ICON_CLK, LEO_LOCAL("Data e hora", "Date and time"), "@menu:leo_cfg_time", 1);
++    LEO_MENU(ICON_KBD, LEO_LOCAL("Idioma e teclado", "Language and keyboard"), "@menu:leo_cfg_input", 1);
++    if (!duress) {
++      LEO_MENU(ICON_DIR, LEO_LOCAL("Armazenamento", "Storage"), "@menu:sdcard", 1);
++      LEO_MENU(ICON_SHD, LEO_LOCAL("Segurança e privacidade", "Security and privacy"), "@menu:leo_cfg_security", 1);
++    }
++    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
++    LEO_MENU(ICON_INF, neoui_tr("System"), "@menu:leo_cfg_system", 1);
++    LEO_MENU(ICON_CLS, neoui_tr("Back"), "@menu:sys", 1);
++  } else if (strcmp(menu_name, "leo_cfg_network") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Conectividade", "Connectivity"));
++    LEO_MENU(ICON_NET, "Wi-Fi / 4G / APN", "@plugin:networks", 0);
++    if (!duress) LEO_MENU(ICON_MDD, LEO_LOCAL("APN automático (SIM)", "Automatic APN (SIM)"), "/usr/bin/leo-apn-menu.py", 0);
++    LEO_MENU(ICON_BTH, neoui_tr("Bluetooth"), "@plugin:networks:bluetooth", 0);
++    LEO_MENU(ICON_PLN, neoui_tr("Airplane mode"), "@toggle:airplane", 1);
++    LEO_MENU(ICON_MDD, neoui_tr("Cell-off mode"), "@toggle:cell_off", 1);
++    LEO_MENU(ICON_MAP, neoui_tr("GPS & Maps"), "@plugin:gps", 0);
++  } else if (strcmp(menu_name, "leo_cfg_audio") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Sons e vibração", "Sound and vibration"));
++    LEO_MENU(ICON_MUS, neoui_tr("Audio"), "@menu:audio", 1);
++    LEO_MENU(ICON_BEL, neoui_tr("Ringtones"), "@plugin:ringtones", 0);
++  } else if (strcmp(menu_name, "leo_cfg_screen") == 0) {
++    reset_session_defaults(1, neoui_tr("Screen"));
++    LEO_MENU(ICON_ARU, LEO_LOCAL("Brilho +", "Brightness +"), "@toggle:bright_up", 1);
++    LEO_MENU(ICON_ARD, LEO_LOCAL("Brilho -", "Brightness -"), "@toggle:bright_down", 1);
++    LEO_MENU(ICON_THM, neoui_tr("Themes"), "@plugin:themes", 0);
++    LEO_MENU(ICON_THM, neoui_tr("Wallpapers"), "@plugin:wallpapers", 0);
++    LEO_MENU(ICON_CLK, neoui_tr("Screen blank"), "@menu:idle_blank", 1);
++  } else if (strcmp(menu_name, "leo_cfg_time") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Data e hora", "Date and time"));
++    LEO_MENU(ICON_CLK, neoui_tr("Change Timezone"), "@menu:timezone", 1);
++    LEO_MENU(ICON_CLK, neoui_tr("Sync net time"), "/usr/bin/bananarchy-sync-net-time.sh", 0);
++    LEO_MENU(ICON_CLK, neoui_tr("NTP server"), "@menu:ntp_server", 1);
++    snprintf(label, sizeof(label), "%s %s: %s", ICON_CLK, neoui_tr("Time source"), strcmp(read_time_source(), "gps") == 0 ? neoui_tr("GPS only") : neoui_tr("Network (NTP)"));
++    add_menu_item(label, "@toggle:time_source", 1);
++    LEO_MENU(ICON_MAP, LEO_LOCAL("Sincronizar por GPS", "Sync GPS time"), "/usr/bin/bananarchy-sync-gps-time.sh", 0);
++  } else if (strcmp(menu_name, "leo_cfg_input") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Idioma e teclado", "Language and keyboard"));
++    LEO_MENU(ICON_GLB, neoui_tr("Language"), "@plugin:locale", 0);
++    LEO_MENU(ICON_KBD, neoui_tr("Keyboard"), "@plugin:kbd", 0);
++    if (!duress) LEO_MENU(ICON_KBD, neoui_tr("D-pad Shortcuts"), "@menu:dpad_shortcuts", 1);
++  } else if (strcmp(menu_name, "leo_cfg_security") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Segurança e privacidade", "Security and privacy"));
++    if (!duress) {
++      LEO_MENU(ICON_PLK, neoui_tr("Passcode"), "@plugin:passcode", 0);
++      LEO_MENU(ICON_SHD, neoui_tr("Privacy Center"), "@plugin:privacy", 0);
++    }
++  } else if (strcmp(menu_name, "leo_cfg_system") == 0) {
++    reset_session_defaults(1, neoui_tr("System"));
++    if (!duress) LEO_MENU(ICON_CFG, LEO_LOCAL("Governors da CPU", "CPU governors"), "sh /usr/bin/leo-cpu-governor-menu.sh", 0);
++    LEO_MENU(ICON_INF, LEO_LOCAL("Monitor de tarefas", "Task monitor"), "/usr/bin/leo-tasks.py", 0);
++    LEO_MENU(ICON_INF, "Htop", "sxmo_terminal.sh htop", 0);
++    LEO_MENU(ICON_DIR, LEO_LOCAL("Uso do armazenamento", "Storage usage"), "sxmo_terminal.sh sh -c 'df -h; read -r _'", 0);
++    LEO_MENU(ICON_INF, neoui_tr("Version"), "sxmo_terminal.sh sxmo_version.sh --block", 0);
++    if (!duress) {
++      LEO_MENU(ICON_SHD, neoui_tr("Blackbox"), "@plugin:blackbox", 0);
++      LEO_MENU(ICON_INF, LEO_LOCAL("Ferramentas avançadas", "Advanced tools"), "@menu:leo_config_all", 1);
++      LEO_MENU(ICON_TRM, neoui_tr("Terminal"), "st", 0);
++    }
++  } else if (strcmp(menu_name, "leo_all") == 0) {
+     reset_session_defaults(1, neoui_tr("Sys"));
++    LEO_MENU(ICON_PWR, neoui_tr("Power"), "@menu:power", 1);
++    LEO_MENU(ICON_BEL, neoui_tr("Notifications"), "@menu:notifications", 1);
+     append_active_call_entries();
+     char tdesc[64] = "";
+     int tstate = timer_menu_state(tdesc, sizeof(tdesc));
+@@ -3335,20 +3891,11 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+       add_menu_item_key(label, "Terminal", cmd, 0);
+     }
+ 
+-    snprintf(label, sizeof(label), "%s %s", ICON_GRD, neoui_tr("Apps"));
+-    add_menu_item_key(label, "Apps", "@menu:applications", 1);
+-
+-    snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("Games"));
+-    add_menu_item_key(label, "Games", "@menu:games", 1);
+-
+     if (!duress) {
+       snprintf(label, sizeof(label), "%s %s", ICON_GRD, neoui_tr("Scripts"));
+       add_menu_item_key(label, "Scripts", "@menu:scripts", 1);
+     }
+ 
+-    snprintf(label, sizeof(label), "%s %s", ICON_DIR, neoui_tr("Files"));
+-    add_menu_item_key(label, "Files", "@plugin:files", 0);
+-
+     if (!duress) {
+       snprintf(label, sizeof(label), "%s %s %s", ICON_DIR, neoui_tr("SD Card"), sdcard_is_mounted_fast() ? ICON_TON : ICON_TOF);
+       add_menu_item_key(label, "SD Card", "@menu:sdcard", 1);
+@@ -3360,12 +3907,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     snprintf(label, sizeof(label), "%s %s", ICON_PHL, neoui_tr("Call Log"));
+     add_menu_item_key(label, "Call Log", "@plugin:calllog", 0);
+ 
+-    snprintf(label, sizeof(label), "%s %s", ICON_MSG, neoui_tr("Texts"));
+-    add_menu_item_key(label, "Texts", "@plugin:sms", 0);
+-
+-    snprintf(label, sizeof(label), "%s %s", ICON_USR, neoui_tr("Contacts"));
+-    add_menu_item_key(label, "Contacts", "@plugin:contacts", 0);
+-
+     snprintf(label, sizeof(label), "%s %s", ICON_BEL, neoui_tr("Alarms"));
+     add_menu_item_key(label, "Alarms", "@plugin:alarm", 0);
+ 
+@@ -3463,9 +4004,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     snprintf(label, sizeof(label), "%s %s", ICON_WIN, neoui_tr("Windows"));
+     add_menu_item_key(label, "Windows", "@menu:wm", 1);
+ 
+-    snprintf(label, sizeof(label), "%s %s", ICON_CFG, neoui_tr("Config"));
+-    add_menu_item_key(label, "Config", "@menu:config", 1);
+-
+     snprintf(label, sizeof(label), "%s %s", ICON_PWR, neoui_tr("Power"));
+     add_menu_item_key(label, "Power", "@menu:power", 1);
+ 
+@@ -3483,7 +4021,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+       add_menu_item_key(label, "Bantam", "cd \"$HOME\" && sxmo_terminal.sh bantam", 0);
+     }
+     if (access("/usr/bin/remedy", X_OK) == 0) {
+-      snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("ReMEdy (J2ME)"));
++      snprintf(label, sizeof(label), "%s %s", ICON_GAM, (!strncmp(neoui_i18n_locale(),"pt",2) ? "Jogos J2ME" : neoui_tr("ReMEdy (J2ME)")));
+       add_menu_item_key(label, "ReMEdy (J2ME)", "remedy", 0);
+     }
+     if (!duress) {
+@@ -3570,7 +4108,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+       add_menu_item(label, "gambatte", 0);
+     }
+     if (access("/usr/bin/remedy", X_OK) == 0) {
+-      snprintf(label, sizeof(label), "%s %s", ICON_GAM, neoui_tr("ReMEdy (J2ME)"));
++      snprintf(label, sizeof(label), "%s %s", ICON_GAM, (!strncmp(neoui_i18n_locale(),"pt",2) ? "Jogos J2ME" : neoui_tr("ReMEdy (J2ME)")));
+       add_menu_item(label, "remedy", 0);
+     }
+     const char *rdir = getenv("XDG_RUNTIME_DIR");
+@@ -3739,7 +4277,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     add_menu_item(label, "@menu:sys", 1);
+     snprintf(label, sizeof(label), "%s %s", ICON_CLS, neoui_tr("Close Menu"));
+     add_menu_item(label, "@close", 0);
+-  } else if (strcmp(menu_name, "config") == 0) {
++  } else if (strcmp(menu_name, "leo_config_all") == 0) {
+     reset_session_defaults(1, neoui_tr("Config"));
+     append_active_call_entries();
+     const char *home = getenv("HOME");
+@@ -3760,8 +4298,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     add_menu_item(label, "@plugin:locale", 0);
+     snprintf(label, sizeof(label), "%s %s", ICON_KBD, neoui_tr("Keyboard"));
+     add_menu_item(label, "@plugin:kbd", 0);
+-    snprintf(label, sizeof(label), "%s %s", ICON_KBD, neoui_tr("D-pad Shortcuts"));
+-    add_menu_item(label, "@menu:dpad_shortcuts", 1);
+ 
+     snprintf(label, sizeof(label), "%s %s", ICON_THM, neoui_tr("Themes"));
+     add_menu_item(label, "@plugin:themes", 0);
+@@ -3858,7 +4394,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     reset_session_defaults(1, neoui_tr("Screen blank"));
+     int cur = read_idle_blank_secs();
+     static const struct { int secs; const char *name; } opts[] = {
+-      { 0, N_("Off") }, { 30, N_("30 seconds") }, { 60, N_("1 minute") },
++      { 0, N_("Off") }, { 15, "15 s" }, { 30, N_("30 seconds") }, { 60, N_("1 minute") },
+       { 300, N_("5 minutes") }, { 600, N_("10 minutes") }, { 1800, N_("30 minutes") }
+     };
+     for (size_t i = 0; i < sizeof(opts) / sizeof(opts[0]); i++) {
+@@ -3877,6 +4413,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+     reset_session_defaults(1, neoui_tr("D-pad Shortcuts"));
+     for (int i = 0; i < DPAD_DIR_COUNT; i++) {
+       DpadDir dir = (DpadDir)i;
++      if (dir == DPAD_UP) continue; /* Reserved for quick settings and torch. */
+       char dir_tr[48], act_buf[96], mact[64];
+       snprintf(dir_tr, sizeof(dir_tr), "%s", neoui_tr(dpad_dir_label(dir)));
+       format_dpad_action_label(cfg.action[dir], act_buf, sizeof(act_buf));
+@@ -4647,7 +5184,7 @@ handle_client_socket(int sock_fd)
+       free(session_prompt);
+       session_prompt = strdup(c_argv[++i]);
+       prompt = session_prompt;
+-      if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK")))
++      if (prompt && (strstr(prompt, "PIN") || strstr(prompt, "PUK") || strstr(prompt, "DDMMAAAA") || strstr(prompt, "HHMM")))
+         t9_mode = T9_NUM;
+     } else if ((!strcmp(c_argv[i], "-fn") || !strcmp(c_argv[i], "-nb") ||
+                 !strcmp(c_argv[i], "-nf") || !strcmp(c_argv[i], "-sb") ||
+@@ -4729,9 +5266,17 @@ handle_fifo_commands(int fifo_fd)
+         update_t9_status_indicator();
+       if (menu_active)
+         drawmenu();
++    } else if (!strcmp(line, "RESUME_SETTINGS")) {
++      if (!menu_active && settings_return[0] && active_client_fd < 0 &&
++          access("/tmp/bananarchy_duress_mode",F_OK) != 0) {
++        open_builtin_menu(settings_return, settings_pos);
++      }
++      settings_return[0]=0;
+     } else if (strcmp(line, "OPEN") == 0) {
+       if (active_client_fd >= 0)
+         finish_client_session(1, NULL);
++      settings_return[0]=0;
++      depth = 0;
+       open_builtin_menu("sys", 0);
+     } else if (strncmp(line, "OPEN ", 5) == 0) {
+       const char *arg = line + 5;
+@@ -4739,6 +5284,8 @@ handle_fifo_commands(int fifo_fd)
+         arg++;
+       if (active_client_fd >= 0)
+         finish_client_session(1, NULL);
++      settings_return[0]=0;
++      depth = 0;
+       open_builtin_menu(arg[0] ? arg : "sys", 0);
+     }
+   }
+@@ -4766,7 +5313,8 @@ process_x11_events(void)
+       int is_enter = (ks == XK_Return || ks == XK_KP_Enter ||
+                       ks == XF86XK_Phone || ks == XF86XK_PickupPhone ||
+                       ev.xkey.keycode == 36 || ev.xkey.keycode == 104);
+-      int is_power = (ks == XF86XK_PowerOff || ev.xkey.keycode == 124);
++      if (ks == XF86XK_PowerOff || ev.xkey.keycode == 124 || ks == XK_F9 || ks == XK_F11) continue; // central LEO evdev handler
++      int is_power = (ks == XF86XK_Stop || ev.xkey.keycode == 136);
+       if (is_left || is_right) {
+         long long now = dmenu_now_ms();
+         int which = (is_left ? 1 : 0) | (is_right ? 2 : 0);
+@@ -4934,6 +5482,10 @@ run_standalone(void)
+       if (timeout_ms < 0 || rem < timeout_ms)
+         timeout_ms = rem;
+     }
++    if (marquee_active) {
++      if (dmenu_now_ms() - marquee_last_draw >= 80) drawmenu();
++      if (timeout_ms < 0 || timeout_ms > 80) timeout_ms = 80;
++    }
+     struct pollfd pfd = { xfd, POLLIN, 0 };
+     poll(&pfd, 1, timeout_ms);
+   }
+@@ -4964,6 +5516,10 @@ run_daemon_loop(int fifo_fd, int sock_fd)
+       }
+     }
+ 
++    if (menu_active && marquee_active) {
++      if (dmenu_now_ms() - marquee_last_draw >= 80) drawmenu();
++      if (timeout_ms < 0 || timeout_ms > 80) timeout_ms = 80;
++    }
+     struct pollfd pfds[3];
+     pfds[0].fd = xfd;
+     pfds[0].events = POLLIN;
+@@ -5198,7 +5754,7 @@ dmenu_run_main(int argc, char *argv[])
+                !strcmp(argv[i], "scripts") || !strcmp(argv[i], "modem") ||
+                !strcmp(argv[i], "audio") || !strcmp(argv[i], "notifications") ||
+                !strcmp(argv[i], "wm") || !strcmp(argv[i], "timezone") ||
+-               !strcmp(argv[i], "config") || !strcmp(argv[i], "power") ||
++               !strcmp(argv[i], "config") || !strcmp(argv[i], "quick") || !strcmp(argv[i], "power") ||
+                !strcmp(argv[i], "st") || !strcmp(argv[i], "nano") ||
+                !strcmp(argv[i], "sthotkeys")) {
+       preload = 1;
+diff --git a/src/sxmo-dmenu/drw.c b/src/sxmo-dmenu/drw.c
+index 0ba0a79..5c3718c 100644
+--- a/src/sxmo-dmenu/drw.c
++++ b/src/sxmo-dmenu/drw.c
+@@ -447,6 +447,42 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
+ 	return render ? (orig_x + (int)orig_w) : x;
+ }
+ 
++/* Full shaped text with a row-local clip, for the selected menu marquee. */
++int
++drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h,
++                unsigned int pad, const char *text, int offset)
++{
++  char buf[1024];
++  if (!drw || !drw->scheme || !drw->fonts || !drw->fonts->layout || !w || !h)
++    return x + (int)w;
++  size_t len = drw_sanitize_utf8(buf, sizeof(buf), text, strlen(text));
++  XSetForeground(drw->dpy, drw->gc, drw->scheme[ColBg].pixel);
++  XFillRectangle(drw->dpy, drw->drawable, drw->gc, x, y, w, h);
++  XftDraw *d = XftDrawCreate(drw->dpy, drw->drawable,
++                            DefaultVisual(drw->dpy, drw->screen),
++                            DefaultColormap(drw->dpy, drw->screen));
++  if (!d) return x + (int)w;
++  XRectangle clip = { (short)x, (short)y, (unsigned short)w, (unsigned short)h };
++  XftDrawSetClipRectangles(d, 0, 0, &clip, 1);
++  PangoLayout *layout = drw->fonts->layout;
++  pango_layout_set_width(layout, -1);
++  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
++  pango_layout_set_single_paragraph_mode(layout, TRUE);
++  pango_layout_set_auto_dir(layout, TRUE);
++  pango_layout_set_text(layout, buf, (int)len);
++  int tw, th;
++  pango_layout_get_pixel_size(layout, &tw, &th);
++  int top = y + ((int)h > th ? ((int)h - th) / 2 : 0);
++  int left = x + (int)pad - offset;
++  if (drw->rtl || neoui_text_is_rtl(buf))
++    left = x + (int)w - (int)pad - tw + offset;
++  pango_xft_render_layout(d, &drw->scheme[ColFg], layout,
++                          left * PANGO_SCALE, top * PANGO_SCALE);
++  pango_layout_set_single_paragraph_mode(layout, FALSE);
++  XftDrawDestroy(d);
++  return x + (int)w;
++}
++
+ static size_t
+ drw_utf8_step_fwd(const char *s, size_t len, size_t pos)
+ {
+@@ -639,3 +675,41 @@ drw_cur_free(Drw *drw, Cur *cursor)
+ 	XFreeCursor(drw->dpy, cursor->cursor);
+ 	free(cursor);
+ }
++
++/* Wrap only the display. Selection output and UTF-8 byte offsets stay intact. */
++void
++drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor)
++{
++  if (w < 3 || h < 1) return;
++  XftDraw *d = XftDrawCreate(drw->dpy, drw->drawable,
++                             DefaultVisual(drw->dpy, drw->screen),
++                             DefaultColormap(drw->dpy, drw->screen));
++  if (!d) return;
++  XRectangle clip = { x, y, w, h };
++  XftDrawSetClipRectangles(d, 0, 0, &clip, 1);
++  PangoLayout *layout = pango_layout_copy(drw->fonts->layout);
++  pango_layout_set_single_paragraph_mode(layout, FALSE);
++  pango_layout_set_width(layout, (w - 2) * PANGO_SCALE);
++  pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
++  pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
++  pango_layout_set_text(layout, text, -1);
++  PangoRectangle caret;
++  pango_layout_get_cursor_pos(layout, cursor, &caret, NULL);
++  int cy = caret.y / PANGO_SCALE;
++  int ch = CLAMP(caret.height / PANGO_SCALE, 1, h);
++  int top = y - MAX(0, cy + ch - h);
++  PangoLayoutIter *it = pango_layout_get_iter(layout);
++  do {
++    PangoRectangle rect;
++    pango_layout_iter_get_line_extents(it, NULL, &rect);
++    if (top + rect.y / PANGO_SCALE >= y + h) break;
++    if (top + (rect.y + rect.height) / PANGO_SCALE <= y) continue;
++    pango_xft_render_layout_line(d, &drw->scheme[ColFg],
++        pango_layout_iter_get_line_readonly(it), x * PANGO_SCALE + rect.x,
++        top * PANGO_SCALE + pango_layout_iter_get_baseline(it));
++  } while (pango_layout_iter_next_line(it));
++  pango_layout_iter_free(it);
++  drw_rect(drw, x + CLAMP(caret.x / PANGO_SCALE, 0, w - 2), top + cy, 2, ch, 1, 0);
++  g_object_unref(layout);
++  XftDrawDestroy(d);
++}
+diff --git a/src/sxmo-dmenu/drw.h b/src/sxmo-dmenu/drw.h
+index 8014f3a..a537f8c 100644
+--- a/src/sxmo-dmenu/drw.h
++++ b/src/sxmo-dmenu/drw.h
+@@ -61,3 +61,6 @@ int drw_text_align(Drw *drw, int x, int y, unsigned int w, unsigned int h, const
+ 
+ /* Map functions */
+ void drw_map(Drw *drw, Window win, int x, int y, unsigned int w, unsigned int h);
++
++int drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int pad, const char *text, int offset);
++void drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor);
+diff --git a/src/sxmo-dwm/dwm.c b/src/sxmo-dwm/dwm.c
+index 695a641..5dd2651 100644
+--- a/src/sxmo-dwm/dwm.c
++++ b/src/sxmo-dwm/dwm.c
+@@ -31,6 +31,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <strings.h>
+ #include <time.h>
+ #include <unistd.h>
+ #include <linux/input.h>
+@@ -112,6 +113,7 @@ struct Client {
+ 	unsigned int tags;
+ 	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen, isterminal, noswallow, iskbd, isiconic;
+ 	pid_t pid;
++	long long leo_idle_close_at;
+ 	Client *next;
+ 	Client *snext;
+ 	Client *swallowing;
+@@ -286,6 +288,35 @@ static void reload_dwm_theme(void);
+ static void load_plugins(void);
+ static void unload_plugins(void);
+ static long long dwm_now_ms(void);
++static const char *leo_home_key(int slot)
++{
++  static const char *defaults[] = {"notifications","sys","webarchy"};
++  static const char *choices[] = {"notifications","sys","webarchy","config","contacts","sms","camera"};
++  char path[512], value[32];
++  const char *home=getenv("HOME");
++  int n=snprintf(path,sizeof path,"%s/.config/bananarchy/home-%d",home?home:"/home/user",slot);
++  FILE *f=n>0 && (size_t)n<sizeof path ? fopen(path,"r") : NULL;
++  if (f) {
++    int ok=fscanf(f,"%31s",value);
++    fclose(f);
++    if (ok==1) for(size_t i=0;i<sizeof choices/sizeof choices[0];i++)
++      if (!strcmp(value,choices[i])) return choices[i];
++  }
++  return defaults[slot];
++}
++static const char *leo_home_label(int slot)
++{
++  const char *key=leo_home_key(slot);
++  if (!strcmp(key,"notifications")) return "Avisos";
++  if (!strcmp(key,"sys")) return neoui_tr("Menu");
++  if (!strcmp(key,"webarchy")) return "Web";
++  if (!strcmp(key,"config")) return "Config.";
++  if (!strcmp(key,"contacts")) return neoui_tr("Names");
++  if (!strcmp(key,"camera")) return "Câmera";
++  if (!strcmp(key,"quick")) return "Atalhos";
++  return "SMS";
++}
++
+ static int is_screen_off(void);
+ 
+ static pid_t getparentprocess(pid_t p);
+@@ -344,6 +375,15 @@ static struct HoldKey *holdkeyroot = NULL;
+ static int input_fds[MAX_INPUT_FDS];
+ static int num_input_fds = 0;
+ static long long last_wake_ms = 0;
++static long long leo_up_deadline = 0;
++static unsigned int leo_up_keycode = 0;
++static int leo_up_fired = 0;
++static long long leo_menu_deadline, leo_power_deadline;
++static int leo_menu_fired, leo_power_fired;
++static long long leo_back_deadline;
++static Window leo_back_window = None;
++static int leo_back_fired;
++
+ /* U1: dwm-native idle blanking.  The sxmo_idle.sh/xprintidle path races
+  * with evdev input because dwm consumes key events before X sees them,
+  * which made the screen turn back off immediately after a wake. */
+@@ -1168,23 +1208,25 @@ drawsoftbar(Monitor *m, int force)
+ 		XftDraw *d = XftDrawCreate(dpy, m->softwin,
+ 			DefaultVisual(dpy, screen), DefaultColormap(dpy, screen));
+ 		if (d) {
+-			unsigned int ew = 0, eh = 0;
+-			const char *left_txt = neoui_tr("Menu");
+-			const char *right_txt = neoui_tr("Names");
+-			int sh_bar = 26;
+-
+-			drw_font_getexts(drw->font, left_txt, strlen(left_txt), &ew, &eh, False);
+-			int ty = (sh_bar - (int)eh) / 2;
+-			pango_layout_set_text(drw->font->layout, left_txt, strlen(left_txt));
+-			pango_xft_render_layout(d, &scheme[SchemeSel][ColFg],
+-				drw->font->layout, 6 * PANGO_SCALE, ty * PANGO_SCALE);
+-
+-			drw_font_getexts(drw->font, right_txt, strlen(right_txt), &ew, &eh, False);
+-			ty = (sh_bar - (int)eh) / 2;
+-			int rx = m->ww - (int)ew - 6;
+-			pango_layout_set_text(drw->font->layout, right_txt, strlen(right_txt));
+-			pango_xft_render_layout(d, &scheme[SchemeSel][ColFg],
+-				drw->font->layout, rx * PANGO_SCALE, ty * PANGO_SCALE);
++			for (int slot = 0; slot < 3; ++slot) {
++				const char *label = leo_home_label(slot);
++				int grid = !strcmp(label, neoui_tr("Menu"));
++				unsigned int ew = 0, eh = 0;
++				drw_font_getexts(drw->font, label, strlen(label), &ew, &eh, False);
++				int width = (int)ew + (grid ? 17 : 0);
++				int x = slot == 0 ? 6 : slot == 1 ? (m->ww - width) / 2 : m->ww - width - 6;
++				if (grid) {
++					/* Nine 3 px squares, with 2 px gutters, centered in the 26 px bar. */
++					for (int row = 0; row < 3; ++row)
++						for (int col = 0; col < 3; ++col)
++							XftDrawRect(d, &scheme[SchemeSel][ColFg],
++							            x + 5 * col, 6 + 5 * row, 3, 3);
++					x += 17;
++				}
++				pango_layout_set_text(drw->font->layout, label, -1);
++				pango_xft_render_layout(d, &scheme[SchemeSel][ColFg], drw->font->layout,
++				                        x * PANGO_SCALE, (26 - (int)eh) / 2 * PANGO_SCALE);
++			}
+ 
+ 			XftDrawDestroy(d);
+ 		}
+@@ -1917,6 +1959,14 @@ grabkeys(void)
+ 							 keys[i].mod | modifiers[j],
+ 							 root, True,
+ 							 GrabModeAsync, GrabModeAsync);
++		/* Keep the dedicated physical keys from reaching ordinary X11 clients.
++		 * Native modal menus can still consume Return through their own grab. */
++		KeySym leo_keys[] = { XK_F9, XK_F10, XK_F11 };
++		for (i = 0; i < LENGTH(leo_keys); i++) {
++			KeyCode kc = XKeysymToKeycode(dpy, leo_keys[i]);
++			if (kc) for (j = 0; j < LENGTH(modifiers); j++)
++				XGrabKey(dpy, kc, modifiers[j], root, False, GrabModeAsync, GrabModeAsync);
++		}
+ 		XFree(syms);
+ 	}
+ }
+@@ -2395,6 +2445,18 @@ trigger_softkey_chord(long long now)
+ 	}
+ }
+ 
++static void leo_open_menu(const char *name);
++static void leo_launch_home(int slot)
++{
++  if (is_phone_locked()) return;
++  const char *key=leo_home_key(slot);
++  if (!strcmp(key,"notifications") || !strcmp(key,"config") || !strcmp(key,"sys") || !strcmp(key,"quick"))
++    leo_open_menu(key);
++  else if (access("/tmp/bananarchy_duress_mode", F_OK) == 0)
++    leo_open_menu("sys");
++  else host_spawn_plugin(key, "");
++}
++
+ static void
+ flush_pending_softkey(void)
+ {
+@@ -2406,24 +2468,25 @@ flush_pending_softkey(void)
+ 	XFlush(dpy);
+ 	if (dwm_now_ms() < read_softkey_suppress())
+ 		return;
++	if (pending && selmon && !selmon->sel) {
++		leo_launch_home(pending == SOFTKEY_LEFT ? 0 : 2);
++		return;
++	}
+ 	if (pending == SOFTKEY_LEFT) {
+ 		if (is_plugin_loaded("dmenu")) {
+ 			host_spawn_plugin("dmenu", "sys");
+ 			return;
+ 		}
+-		const Arg syscmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "sys", NULL } };
+-		last_menu_pgid = spawn_pgid(&syscmd);
++		const Arg cfgcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", "sys", NULL } };
++		last_menu_pgid = spawn_pgid(&cfgcmd);
+ 	} else if (pending == SOFTKEY_RIGHT) {
+-		if (host_is_idle_desktop() &&
+-		    dispatch_plugin_idle_key(XF86XK_Back, 166, 0)) {
+-			return;
+-		}
+-		if (is_plugin_loaded("dmenu")) {
+-			host_spawn_plugin("dmenu", "ctx");
++		if (dispatch_plugin_global_key(XF86XK_Back, 166, 0, 1))
+ 			return;
++		if (selmon && selmon->sel) {
++			/* Standard cancel/back for external X11 applications. */
++			const Arg backcmd = { .v = (const char*[]){ "xdotool", "key", "--clearmodifiers", "Escape", NULL } };
++			spawn(&backcmd);
+ 		}
+-		const Arg ctxcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
+-		last_menu_pgid = spawn_pgid(&ctxcmd);
+ 	}
+ }
+ 
+@@ -2876,6 +2939,330 @@ dwm_execute_dpad_shortcut(DpadDir dir)
+ 	}
+ }
+ 
++/* Hardware LEO matrix keys use F9/F10/F11 to avoid X11 softkey aliases.
++ * The evdev path remains active even when an application grabs the X keyboard. */
++static void
++leo_open_menu(const char *name)
++{
++	XUngrabKeyboard(dpy, CurrentTime);
++	XFlush(dpy);
++	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", name);
++	else {
++		Arg a = { .v = (const char*[]){ "sxmo_appmenu.sh", name, NULL } };
++		spawn(&a);
++	}
++}
++
++static int
++leo_hide_native_app(void)
++{
++  static const struct {
++    const char *pid_file;
++    const char *fifo_path;
++  } plugins[] = {
++    { "xdrawer.pid", "/tmp/dwm_plugin_xdrawer.fifo" },
++    { "xdialer.pid", "/tmp/dwm_plugin_dialer.fifo" },
++    { "xcalllog.pid", "/tmp/dwm_plugin_calllog.fifo" },
++    { "xcallscreen.pid", "/tmp/dwm_plugin_callscreen.fifo" },
++    { "xcontacts.pid", "/tmp/dwm_plugin_contacts.fifo" },
++    { "xsms.pid", "/tmp/dwm_plugin_sms.fifo" },
++    { "xfiles.pid", "/tmp/dwm_plugin_files.fifo" },
++    { "xcamera.pid", "/tmp/dwm_plugin_camera.fifo" },
++    { "xthemes.pid", "/tmp/dwm_plugin_themes.fifo" },
++    { "xmodem.pid", "/tmp/dwm_plugin_modem.fifo" },
++    { "xnetworks.pid", "/tmp/dwm_plugin_networks.fifo" },
++    { "xringtones.pid", "/tmp/dwm_plugin_ringtones.fifo" },
++    { "xwallpapers.pid", "/tmp/dwm_plugin_wallpapers.fifo" },
++    { "xmusic.pid", "/tmp/dwm_plugin_music.fifo" },
++    { "xsip.pid", "/tmp/dwm_plugin_sip.fifo" },
++    { "xemail.pid", "/tmp/dwm_plugin_email.fifo" },
++    { "xirc.pid", "/tmp/dwm_plugin_irc.fifo" },
++    { "xtox.pid", "/tmp/dwm_plugin_tox.fifo" },
++    { "xsmallweb.pid", "/tmp/dwm_plugin_smallweb.fifo" },
++    { "xwebarchy.pid", "/tmp/dwm_plugin_webarchy.fifo" },
++    { "xgps.pid", "/tmp/dwm_plugin_gps.fifo" },
++    { "xpasscode.pid", "/tmp/dwm_plugin_passcode.fifo" },
++    { "xengmenu.pid", "/tmp/dwm_plugin_engmenu.fifo" },
++    { "xprivacy.pid", "/tmp/dwm_plugin_privacy.fifo" },
++    { "xquagr.pid", "/tmp/dwm_plugin_quagr.fifo" },
++    { "xqr.pid", "/tmp/dwm_plugin_qr.fifo" },
++    { "xbauth.pid", "/tmp/dwm_plugin_bauth.fifo" },
++    { "xrpn.pid", "/tmp/dwm_plugin_rpn.fifo" },
++    { "xyab.pid", "/tmp/dwm_plugin_yab.fifo" },
++    { "xalarm.pid", "/tmp/dwm_plugin_alarm.fifo" },
++    { "xcalendar.pid", "/tmp/dwm_plugin_calendar.fifo" },
++    { "xlocale.pid", "/tmp/dwm_plugin_locale.fifo" },
++    { "xkbd.pid", "/tmp/dwm_plugin_kbd.fifo" },
++    { "xblackbox.pid", "/tmp/dwm_plugin_blackbox.fifo" },
++  };
++  const char *rdir = getenv("XDG_RUNTIME_DIR");
++  const char *base = (rdir && rdir[0]) ? rdir : "/run/user/10000";
++  int handled = 0;
++  for (size_t i = 0; i < LENGTH(plugins); i++) {
++    char ppath[256];
++    snprintf(ppath, sizeof(ppath), "%s/%s", base, plugins[i].pid_file);
++    FILE *fp = fopen(ppath, "r");
++    if (!fp) {
++      snprintf(ppath, sizeof(ppath), "/tmp/%s", plugins[i].pid_file);
++      fp = fopen(ppath, "r");
++    }
++    if (!fp) continue;
++    int pid = 0;
++    int live = fscanf(fp, "%d", &pid) == 1 && pid > 0 && kill(pid, 0) == 0;
++    fclose(fp);
++    if (!live) continue;
++    int fd = open(plugins[i].fifo_path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
++    if (fd >= 0) {
++      if (write(fd, "CLOSE\n", 6) == 6) handled = 1;
++      close(fd);
++    }
++  }
++  return handled;
++}
++
++static void
++leo_task_monitor(void)
++{
++	if (is_phone_locked()) return;
++	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
++	(void)leo_hide_native_app();
++	const Arg a = SHCMD("/usr/bin/leo-tasks.py");
++	spawn(&a);
++}
++
++static int
++leo_focus_is_menu(void)
++{
++	if (access("/tmp/dwm_plugin_dmenu.active", F_OK) == 0 && is_plugin_daemon_alive("dmenu")) return 1;
++	Window w;
++	int revert;
++	XClassHint hint = { NULL, NULL };
++	int result = 0;
++	XGetInputFocus(dpy, &w, &revert);
++	if (w != None && w != PointerRoot && w != root && XGetClassHint(dpy, w, &hint)) {
++		result = (hint.res_class && !strcasecmp(hint.res_class, "dmenu")) ||
++		         (hint.res_name && !strcasecmp(hint.res_name, "dmenu"));
++		if (hint.res_class) XFree(hint.res_class);
++		if (hint.res_name) XFree(hint.res_name);
++	}
++	return result;
++}
++
++static int
++leo_editing_window(Window *out)
++{
++	int revert, format;
++	Atom type, key = XInternAtom(dpy, "_LEO_EDITING", False);
++	unsigned long count, remaining;
++	unsigned char *data = NULL;
++	Window w;
++	XGetInputFocus(dpy, &w, &revert);
++	if (w == None || w == PointerRoot) return 0;
++	int ok = XGetWindowProperty(dpy, w, key, 0, 1, False, key, &type,
++	                            &format, &count, &remaining, &data);
++	int editing = ok == Success && type == key && format == 8 &&
++	              count == 1 && data && data[0];
++	if (data) XFree(data);
++	if (!editing) return 0;
++	if (out) *out = w;
++	return 1;
++}
++
++static void
++leo_send_key(Window w, KeySym sym, unsigned int state)
++{
++	XEvent ev = {0};
++	ev.xkey.display = dpy;
++	ev.xkey.window = w;
++	ev.xkey.root = DefaultRootWindow(dpy);
++	ev.xkey.same_screen = True;
++	ev.xkey.keycode = XKeysymToKeycode(dpy, sym);
++	ev.xkey.state = state;
++	ev.type = KeyPress;
++	XSendEvent(dpy, w, False, KeyPressMask, &ev);
++	ev.type = KeyRelease;
++	XSendEvent(dpy, w, False, KeyReleaseMask, &ev);
++}
++
++static int
++leo_backspace_target_if_editing(Window w)
++{
++	Window focused;
++	if (!leo_editing_window(&focused) || focused != w) return 0;
++	leo_send_key(w, XK_BackSpace, 0);
++	XFlush(dpy);
++	return 1;
++}
++
++static int
++leo_backspace_if_editing(void)
++{
++	Window w;
++	return leo_editing_window(&w) && leo_backspace_target_if_editing(w);
++}
++
++static void
++leo_clear_text_if_editing(Window w)
++{
++	Window focused;
++	if (w == None || !leo_editing_window(&focused) || focused != w) return;
++	leo_send_key(w, XK_a, ControlMask);
++	leo_send_key(w, XK_BackSpace, 0);
++	XFlush(dpy);
++}
++
++static void
++leo_back(void)
++{
++	if (is_phone_locked()) return;
++	if (leo_focus_is_menu()) {
++		/* Menus receive F10 through their own keyboard grab. */
++		return;
++	}
++	/* Preserve the stock Backspace event in unmodified network and modem editors. */
++	Window focused_window;
++	int revert;
++	XClassHint hint = { NULL, NULL };
++	XGetInputFocus(dpy, &focused_window, &revert);
++	if (focused_window != None && focused_window != PointerRoot && focused_window != root && XGetClassHint(dpy, focused_window, &hint)) {
++		int stock = hint.res_name && (!strcasecmp(hint.res_name, "xnetworks") ||
++		                              !strcasecmp(hint.res_name, "xmodem"));
++		if (hint.res_name) XFree(hint.res_name);
++		if (hint.res_class) XFree(hint.res_class);
++		if (stock) { leo_send_key(focused_window, XK_BackSpace, 0); XFlush(dpy); return; }
++	}
++	if (leo_backspace_if_editing()) return;
++	if (selmon && selmon->sel && !strcmp(selmon->sel->name,"FreeJ2ME")) return;
++	if (leo_hide_native_app()) {
++		int fd = open("/tmp/dwm_plugin_dmenu.fifo", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
++		if (fd >= 0) {
++			const char resume[] = "RESUME_SETTINGS\n";
++			(void)write(fd, resume, sizeof resume - 1);
++			close(fd);
++		}
++		return;
++	}
++	Client *c = selmon ? selmon->sel : NULL;
++	if (!c) return;
++	/* Use a hidden workspace, so the existing Windows menu can restore it.
++	 * Never terminate a client immediately on Return. */
++	unsigned int occupied = 0;
++	for (Client *p = selmon->clients; p; p = p->next) occupied |= p->tags;
++	unsigned int free_tags = TAGMASK & ~occupied & ~selmon->tagset[selmon->seltags];
++	if (free_tags) {
++		c->tags = free_tags & (0u - free_tags);
++		c->leo_idle_close_at = dwm_now_ms() + 120000;
++		focus(NULL);
++		arrange(selmon);
++	} else {
++		/* If all workspaces are occupied, retain the app on its workspace
++		 * and switch to the next workspace instead of killing it. */
++		c->leo_idle_close_at = dwm_now_ms() + 120000;
++		const Arg a = { .i = 1 };
++		shiftview(&a);
++	}
++}
++
++static void
++leo_red(void)
++{
++	/* The callscreen plugin has both FIFO and modem fallback paths. */
++	for (int i = 0; i < num_loaded_plugins; i++) {
++		const DwmPlugin *p = loaded_plugins[i].plugin;
++		if (p && !strcmp(p->name, "callscreen") && p->on_global_key &&
++		    p->on_global_key(&dwm_host_api, XF86XK_PowerOff, 124, 0, 1)) return;
++	}
++	if (leo_focus_is_menu()) {
++		if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
++		return;
++	}
++	if (!is_phone_locked()) {
++		if (selmon && selmon->sel) killclient(NULL);
++		else (void)leo_hide_native_app();
++	}
++}
++
++static void
++leo_lock_screen(void)
++{
++	/* Locking must not hang up an active call (unlike flip-lid close). */
++	if (is_screen_off()) { wake_phone(); return; }
++	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
++	int fd = open("/tmp/bananarchy_screen_locked", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++	if (fd >= 0) { (void)write(fd, "1\n", 2); close(fd); }
++	host_spawn_plugin("locker", "screenoff");
++	set_sxmo_state_str("screenoff");
++	set_hw_backlight(0);
++}
++
++static int
++leo_handle_key(unsigned int code, int value)
++{
++	long long now = dwm_now_ms();
++	if (code != KEY_F9 && code != KEY_F10 && code != KEY_F11 && code != KEY_POWER) return 0;
++	if (value == 2) return 1;
++	if (code == KEY_F11) {
++		if (value == 1) leo_red();
++		return 1;
++	}
++	if (code == KEY_F10) {
++		if (value == 1) {
++			Window w;
++			if (leo_editing_window(&w)) {
++				leo_back_window = w;
++				leo_back_deadline = now + 2000;
++				leo_back_fired = 0;
++			} else {
++				leo_back();
++			}
++		} else if (value == 0 && leo_back_deadline) {
++			if (!leo_back_fired && now < leo_back_deadline)
++				leo_backspace_target_if_editing(leo_back_window);
++			else if (!leo_back_fired)
++				leo_clear_text_if_editing(leo_back_window);
++			leo_back_deadline = 0;
++			leo_back_window = None;
++			leo_back_fired = 0;
++		}
++		return 1;
++	}
++	if (code == KEY_F9) {
++		if (value == 1) {
++			if (!is_phone_locked()) { leo_menu_deadline = now + 2000; leo_menu_fired = 0; }
++		} else if (leo_menu_deadline) {
++			if (!leo_menu_fired && !is_phone_locked()) {
++				if (now >= leo_menu_deadline) leo_task_monitor();
++				else leo_open_menu("config");
++			}
++			leo_menu_deadline = 0; leo_menu_fired = 0;
++		}
++		return 1;
++	}
++	if (value == 1) {
++		if (last_wake_ms && now-last_wake_ms < 800) { leo_power_deadline=0; return 1; }
++		if (is_screen_off() || is_phone_locked()) {
++			wake_phone(); leo_power_deadline = 0;
++		} else {
++			leo_power_deadline = now + 2000; leo_power_fired = 0;
++		}
++	} else if (leo_power_deadline) {
++		if (!leo_power_fired) {
++			if (now >= leo_power_deadline) leo_open_menu("power");
++			else leo_lock_screen();
++		}
++		leo_power_deadline = 0; leo_power_fired = 0;
++	}
++	return 1;
++}
++
++static void
++leo_up_torch(void)
++{
++	if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) return;
++	const Arg torch = SHCMD("sh /usr/bin/leo-torch-toggle.sh");
++	spawn(&torch);
++}
++
+ void
+ keypress(XEvent *e)
+ {
+@@ -2886,6 +3273,9 @@ keypress(XEvent *e)
+ 	ev = &e->xkey;
+ 	last_input_ms = dwm_now_ms();
+ 	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
++	/* Raw hardware actions are handled once by the evdev reader. */
++	if (keysym == XK_F9 || keysym == XK_F10 || keysym == XK_F11 ||
++	    keysym == XF86XK_PowerOff || ev->keycode == 124) return;
+ 	dwm_sync_mouse_cursor();
+ 	if (!dwm_has_external_mouse() && cursor_hidden == 0 && (dwm_now_ms() - last_mouse_ms) > 4000)
+ 		dwm_cursor_set_visible(0);
+@@ -2995,6 +3385,15 @@ keypress(XEvent *e)
+ 		return;
+ 	}
+ 
++	/* Home-screen Up: release before 2s opens quick settings; hold toggles once. */
++	if (!selmon->sel && !is_phone_locked() && !leo_focus_is_menu() && access("/tmp/sxmo_active_call", F_OK) != 0 && access("/tmp/sxmo_call_ringing", F_OK) != 0 && CLEANMASK(ev->state) == 0 && keysym == XK_Up) {
++		if (!leo_up_keycode) {
++			leo_up_keycode = ev->keycode;
++			leo_up_deadline = dwm_now_ms() + 2000;
++			leo_up_fired = 0;
++		}
++		return;
++	}
+ 	if (!selmon->sel && !is_phone_locked()) {
+ 		if (dispatch_plugin_idle_key(keysym, ev->keycode, CLEANMASK(ev->state)))
+ 			return;
+@@ -3004,19 +3403,14 @@ keypress(XEvent *e)
+ 		if (keysym == XK_Return) {
+ 			XUngrabKeyboard(dpy, CurrentTime);
+ 			XFlush(dpy);
+-			if (is_plugin_loaded("dmenu")) {
+-				host_spawn_plugin("dmenu", "sys");
+-				return;
+-			}
+-			const Arg entercmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
+-			spawn(&entercmd);
++			leo_launch_home(1);
+ 			return;
+ 		} else if (!is_phone_locked() &&
+ 		           access("/tmp/sxmo_call_ringing", F_OK) != 0 &&
+ 		           access("/tmp/sxmo_active_call", F_OK) != 0 &&
+ 		           access("/tmp/dwm_plugin_dmenu.active", F_OK) != 0) {
+ 			if (keysym == XK_Up) {
+-				dwm_execute_dpad_shortcut(DPAD_UP);
++				/* Handled on release. */
+ 				return;
+ 			} else if (keysym == XK_Left) {
+ 				dwm_execute_dpad_shortcut(DPAD_LEFT);
+@@ -3057,6 +3451,24 @@ keyrelease(XEvent *e)
+ 		dwm_cursor_set_visible(0);
+ 
+ 	markreleased(keysym);
++	if (leo_up_keycode && ev->keycode == leo_up_keycode) {
++		/* X11 legacy autorepeat emits matching release/press pairs. */
++		if (XEventsQueued(dpy, QueuedAfterReading) > 0) {
++			XEvent next;
++			XPeekEvent(dpy, &next);
++			if (next.type == KeyPress && next.xkey.keycode == ev->keycode &&
++			    next.xkey.time == ev->time) return;
++		}
++		int valid = selmon && !selmon->sel && !is_phone_locked() && !is_screen_off();
++		if (valid && !leo_up_fired) {
++			if (dwm_now_ms() >= leo_up_deadline) leo_up_torch();
++			else if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "quick");
++		}
++		leo_up_keycode = 0;
++		leo_up_deadline = 0;
++		leo_up_fired = 0;
++		return;
++	}
+ 
+ 	if (is_phone_locked() || (dwm_now_ms() - last_wake_ms) < 350)
+ 		return;
+@@ -3580,6 +3992,58 @@ run(void)
+ 			nfds++;
+ 		}
+ 		int timeout_ms = -1;
++		long long leo_now = dwm_now_ms();
++		if (leo_menu_deadline && !leo_menu_fired) {
++			long long rem = leo_menu_deadline - leo_now;
++			if (is_phone_locked()) leo_menu_deadline = 0;
++			else if (rem <= 0) { leo_task_monitor(); leo_menu_fired = 1; }
++			else timeout_ms = (int)rem;
++		}
++		if (leo_power_deadline && !leo_power_fired) {
++			long long rem = leo_power_deadline - leo_now;
++			if (is_screen_off() || is_phone_locked()) leo_power_deadline = 0;
++			else if (rem <= 0) { leo_open_menu("power"); leo_power_fired = 1; }
++			else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
++		}
++		if (leo_back_deadline && !leo_back_fired) {
++			long long rem = leo_back_deadline - leo_now;
++			if (rem <= 0) {
++				leo_clear_text_if_editing(leo_back_window);
++				leo_back_fired = 1;
++			} else if (timeout_ms < 0 || rem < timeout_ms) {
++				timeout_ms = (int)rem;
++			}
++		}
++		for (Monitor *m = mons; m; m = m->next) {
++			for (Client *c = m->clients; c; c = c->next) {
++				if (!c->leo_idle_close_at) continue;
++				if (ISVISIBLE(c)) { c->leo_idle_close_at = 0; continue; }
++				long long rem = c->leo_idle_close_at - leo_now;
++				if (rem <= 0) {
++					c->leo_idle_close_at = 0;
++					/* Graceful close; never kill a hidden client holding unsaved data. */
++					sendevent(c, wmatom[WMDelete]);
++				} else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
++			}
++		}
++		if (leo_up_keycode) {
++			if (!selmon || selmon->sel || is_phone_locked() || is_screen_off()) {
++				leo_up_keycode = 0; leo_up_deadline = 0; leo_up_fired = 0;
++			} else if (!leo_up_fired) {
++				long long rem = leo_up_deadline - dwm_now_ms();
++				if (rem <= 0) {
++					char km[32];
++					if (XQueryKeymap(dpy, km) && leo_up_keycode < 256 &&
++					    (km[leo_up_keycode / 8] & (1 << (leo_up_keycode % 8)))) {
++						leo_up_torch();
++						leo_up_fired = 1;
++					} else {
++						/* Release is queued; let the release handler classify it. */
++						timeout_ms = 20;
++					}
++				} else if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
++			}
++		}
+ 		if (softkey_pending && softkey_deadline_ms > 0) {
+ 			long long now = dwm_now_ms();
+ 			int hw_down = query_softkeys_down();
+@@ -3710,6 +4174,7 @@ run(void)
+ 					} else if (ie.type == EV_REL && ie.value != 0) {
+ 						dwm_cursor_set_visible(1);
+ 					} else if (ie.type == EV_KEY) {
++						if (leo_handle_key(ie.code, ie.value)) { last_input_ms = dwm_now_ms(); continue; }
+ 						if (ie.code == 522 || ie.code == 55)
+ 							star_down = (ie.value != 0);
+ 						else if (ie.code == 523 || ie.code == 98)
