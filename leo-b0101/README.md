@@ -14,12 +14,24 @@ comum e acrescenta Português (Brasil) à lista de idiomas. Não altera
 
 ## Controles
 
+O `dwm` classifica o teclado antes dos aplicativos. Toque curto é soltar
+antes de 500 ms. Se a ação longa disparar, soltar não executa a curta.
+
 - Grade 3 × 4 no menu principal. Redes ocupa o lugar da loja.
 - Ícone de nove quadrados ao lado de Menu.
-- Seta para cima na tela inicial: painel rápido. Segure por 2 segundos
-  para a lanterna, se o hardware oficial a expuser.
-- Três listras: Configurações. Segure por 2 segundos para o gerenciador
-  de tarefas.
+- Na tela inicial, seta para cima abre o painel rápido. Para baixo abre
+  avisos, para a esquerda a barra de atalhos e para a direita a câmera.
+  OK abre os aplicativos. Verde abre o histórico de chamadas.
+- Segurar cima por 2 s alterna a lanterna em qualquer tela.
+- Três listras: Configurações. Segure por 2 s para o gerenciador de tarefas.
+- Voltar curto desempilha o menu ou volta à tela anterior. Em texto, apaga
+  um caractere; segurar a partir de 500 ms continua apagando.
+- Vermelho curto vai para a tela inicial. Segurar por mais de 2 s encerra
+  o processo em primeiro plano.
+- Power curto apaga ou acende a tela. Segurar 2 s abre o menu de energia.
+- `*` e `#` juntos por 500 ms salvam uma captura.
+- Discagem rápida: uma linha por tecla em `~/.config/sxmo/speed-dial`.
+  Segure 1,5 s. A tecla 1 sem número disca `*86`.
 - Os atalhos direcionais oficiais continuam em Configurações.
 - Perfis de CPU são manuais e temporários. O sistema volta à política
   oficial ao despertar ou reiniciar.

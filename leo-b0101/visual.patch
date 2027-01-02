@@ -52,7 +52,7 @@ index 779c769..742f270 100644
        XFlush(dpy);
      }
 diff --git a/src/sxmo-dmenu/dmenu.c b/src/sxmo-dmenu/dmenu.c
-index b1a0bb5..914a9a0 100644
+index b1a0bb5..8b8b4a4 100644
 --- a/src/sxmo-dmenu/dmenu.c
 +++ b/src/sxmo-dmenu/dmenu.c
 @@ -8,6 +8,7 @@
@@ -707,7 +707,7 @@ index b1a0bb5..914a9a0 100644
      add_menu_item(tz_list[i], cmd, 0);
      free(tz_list[i]);
    }
-@@ -3289,8 +3672,181 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3289,8 +3672,190 @@ open_builtin_menu(const char *menu_name, int keep_idx)
    menu_mode = MODE_BUILTIN;
    int duress = (access("/tmp/bananarchy_duress_mode", F_OK) == 0);
  
@@ -718,7 +718,16 @@ index b1a0bb5..914a9a0 100644
 +    add_menu_item(label, (action), (loop)); \
 +  } while (0)
 +#define LEO_LOCAL(pt, en) (strncmp(neoui_i18n_locale(), "pt", 2) == 0 ? (pt) : (en))
-+  if (strcmp(menu_name, "quick") == 0) {
++  if (strcmp(menu_name, "leo_apps_bar") == 0) {
++    reset_session_defaults(1, LEO_LOCAL("Atalhos", "Shortcuts"));
++    LEO_MENU(ICON_PHN, neoui_tr("Dialer"), "@plugin:dialer", 0);
++    LEO_MENU(ICON_MSG, neoui_tr("Texts"), "@plugin:sms", 0);
++    LEO_MENU(ICON_USR, neoui_tr("Contacts"), "@plugin:contacts", 0);
++    LEO_MENU(ICON_CAM, neoui_tr("Camera"), "@plugin:camera", 0);
++    LEO_MENU(ICON_DIR, neoui_tr("Files"), "@plugin:files", 0);
++    LEO_MENU(ICON_KBD, neoui_tr("D-pad Shortcuts"), "@menu:dpad_shortcuts", 1);
++    LEO_MENU(ICON_CLS, neoui_tr("Close Menu"), "@close", 0);
++  } else if (strcmp(menu_name, "quick") == 0) {
 +    reset_session_defaults(1, LEO_LOCAL("Atalhos rápidos", "Quick settings"));
 +    /* The preloaded daemon ignores SIGCHLD. Read stdout instead of relying
 +     * on system() to collect the exit status of an auto-reaped child. */
@@ -890,7 +899,7 @@ index b1a0bb5..914a9a0 100644
      append_active_call_entries();
      char tdesc[64] = "";
      int tstate = timer_menu_state(tdesc, sizeof(tdesc));
-@@ -3335,20 +3891,11 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3335,20 +3900,11 @@ open_builtin_menu(const char *menu_name, int keep_idx)
        add_menu_item_key(label, "Terminal", cmd, 0);
      }
  
@@ -911,7 +920,7 @@ index b1a0bb5..914a9a0 100644
      if (!duress) {
        snprintf(label, sizeof(label), "%s %s %s", ICON_DIR, neoui_tr("SD Card"), sdcard_is_mounted_fast() ? ICON_TON : ICON_TOF);
        add_menu_item_key(label, "SD Card", "@menu:sdcard", 1);
-@@ -3360,12 +3907,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3360,12 +3916,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      snprintf(label, sizeof(label), "%s %s", ICON_PHL, neoui_tr("Call Log"));
      add_menu_item_key(label, "Call Log", "@plugin:calllog", 0);
  
@@ -924,7 +933,7 @@ index b1a0bb5..914a9a0 100644
      snprintf(label, sizeof(label), "%s %s", ICON_BEL, neoui_tr("Alarms"));
      add_menu_item_key(label, "Alarms", "@plugin:alarm", 0);
  
-@@ -3463,9 +4004,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3463,9 +4013,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      snprintf(label, sizeof(label), "%s %s", ICON_WIN, neoui_tr("Windows"));
      add_menu_item_key(label, "Windows", "@menu:wm", 1);
  
@@ -934,7 +943,7 @@ index b1a0bb5..914a9a0 100644
      snprintf(label, sizeof(label), "%s %s", ICON_PWR, neoui_tr("Power"));
      add_menu_item_key(label, "Power", "@menu:power", 1);
  
-@@ -3483,7 +4021,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3483,7 +4030,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
        add_menu_item_key(label, "Bantam", "cd \"$HOME\" && sxmo_terminal.sh bantam", 0);
      }
      if (access("/usr/bin/remedy", X_OK) == 0) {
@@ -943,7 +952,7 @@ index b1a0bb5..914a9a0 100644
        add_menu_item_key(label, "ReMEdy (J2ME)", "remedy", 0);
      }
      if (!duress) {
-@@ -3570,7 +4108,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3570,7 +4117,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
        add_menu_item(label, "gambatte", 0);
      }
      if (access("/usr/bin/remedy", X_OK) == 0) {
@@ -952,7 +961,7 @@ index b1a0bb5..914a9a0 100644
        add_menu_item(label, "remedy", 0);
      }
      const char *rdir = getenv("XDG_RUNTIME_DIR");
-@@ -3739,7 +4277,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3739,7 +4286,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      add_menu_item(label, "@menu:sys", 1);
      snprintf(label, sizeof(label), "%s %s", ICON_CLS, neoui_tr("Close Menu"));
      add_menu_item(label, "@close", 0);
@@ -961,7 +970,7 @@ index b1a0bb5..914a9a0 100644
      reset_session_defaults(1, neoui_tr("Config"));
      append_active_call_entries();
      const char *home = getenv("HOME");
-@@ -3760,8 +4298,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3760,8 +4307,6 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      add_menu_item(label, "@plugin:locale", 0);
      snprintf(label, sizeof(label), "%s %s", ICON_KBD, neoui_tr("Keyboard"));
      add_menu_item(label, "@plugin:kbd", 0);
@@ -970,7 +979,7 @@ index b1a0bb5..914a9a0 100644
  
      snprintf(label, sizeof(label), "%s %s", ICON_THM, neoui_tr("Themes"));
      add_menu_item(label, "@plugin:themes", 0);
-@@ -3858,7 +4394,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3858,7 +4403,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      reset_session_defaults(1, neoui_tr("Screen blank"));
      int cur = read_idle_blank_secs();
      static const struct { int secs; const char *name; } opts[] = {
@@ -979,7 +988,7 @@ index b1a0bb5..914a9a0 100644
        { 300, N_("5 minutes") }, { 600, N_("10 minutes") }, { 1800, N_("30 minutes") }
      };
      for (size_t i = 0; i < sizeof(opts) / sizeof(opts[0]); i++) {
-@@ -3877,6 +4413,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
+@@ -3877,6 +4422,7 @@ open_builtin_menu(const char *menu_name, int keep_idx)
      reset_session_defaults(1, neoui_tr("D-pad Shortcuts"));
      for (int i = 0; i < DPAD_DIR_COUNT; i++) {
        DpadDir dir = (DpadDir)i;
@@ -987,7 +996,7 @@ index b1a0bb5..914a9a0 100644
        char dir_tr[48], act_buf[96], mact[64];
        snprintf(dir_tr, sizeof(dir_tr), "%s", neoui_tr(dpad_dir_label(dir)));
        format_dpad_action_label(cfg.action[dir], act_buf, sizeof(act_buf));
-@@ -4647,7 +5184,7 @@ handle_client_socket(int sock_fd)
+@@ -4647,7 +5193,7 @@ handle_client_socket(int sock_fd)
        free(session_prompt);
        session_prompt = strdup(c_argv[++i]);
        prompt = session_prompt;
@@ -996,10 +1005,18 @@ index b1a0bb5..914a9a0 100644
          t9_mode = T9_NUM;
      } else if ((!strcmp(c_argv[i], "-fn") || !strcmp(c_argv[i], "-nb") ||
                  !strcmp(c_argv[i], "-nf") || !strcmp(c_argv[i], "-sb") ||
-@@ -4729,9 +5266,17 @@ handle_fifo_commands(int fifo_fd)
+@@ -4729,9 +5275,25 @@ handle_fifo_commands(int fifo_fd)
          update_t9_status_indicator();
        if (menu_active)
          drawmenu();
++    } else if (!strcmp(line, "NAV_BACK")) {
++      if (menu_active && menu_mode == MODE_BUILTIN && depth) {
++        --depth;
++        open_builtin_menu(parents[depth], parent_pos[depth]);
++      } else if (menu_active) {
++        hide_menu();
++        menu_mode = MODE_NONE;
++      }
 +    } else if (!strcmp(line, "RESUME_SETTINGS")) {
 +      if (!menu_active && settings_return[0] && active_client_fd < 0 &&
 +          access("/tmp/bananarchy_duress_mode",F_OK) != 0) {
@@ -1014,7 +1031,7 @@ index b1a0bb5..914a9a0 100644
        open_builtin_menu("sys", 0);
      } else if (strncmp(line, "OPEN ", 5) == 0) {
        const char *arg = line + 5;
-@@ -4739,6 +5284,8 @@ handle_fifo_commands(int fifo_fd)
+@@ -4739,6 +5301,8 @@ handle_fifo_commands(int fifo_fd)
          arg++;
        if (active_client_fd >= 0)
          finish_client_session(1, NULL);
@@ -1023,7 +1040,7 @@ index b1a0bb5..914a9a0 100644
        open_builtin_menu(arg[0] ? arg : "sys", 0);
      }
    }
-@@ -4766,7 +5313,8 @@ process_x11_events(void)
+@@ -4766,7 +5330,8 @@ process_x11_events(void)
        int is_enter = (ks == XK_Return || ks == XK_KP_Enter ||
                        ks == XF86XK_Phone || ks == XF86XK_PickupPhone ||
                        ev.xkey.keycode == 36 || ev.xkey.keycode == 104);
@@ -1033,7 +1050,7 @@ index b1a0bb5..914a9a0 100644
        if (is_left || is_right) {
          long long now = dmenu_now_ms();
          int which = (is_left ? 1 : 0) | (is_right ? 2 : 0);
-@@ -4934,6 +5482,10 @@ run_standalone(void)
+@@ -4934,6 +5499,10 @@ run_standalone(void)
        if (timeout_ms < 0 || rem < timeout_ms)
          timeout_ms = rem;
      }
@@ -1044,7 +1061,7 @@ index b1a0bb5..914a9a0 100644
      struct pollfd pfd = { xfd, POLLIN, 0 };
      poll(&pfd, 1, timeout_ms);
    }
-@@ -4964,6 +5516,10 @@ run_daemon_loop(int fifo_fd, int sock_fd)
+@@ -4964,6 +5533,10 @@ run_daemon_loop(int fifo_fd, int sock_fd)
        }
      }
  
@@ -1055,7 +1072,7 @@ index b1a0bb5..914a9a0 100644
      struct pollfd pfds[3];
      pfds[0].fd = xfd;
      pfds[0].events = POLLIN;
-@@ -5198,7 +5754,7 @@ dmenu_run_main(int argc, char *argv[])
+@@ -5198,7 +5771,7 @@ dmenu_run_main(int argc, char *argv[])
                 !strcmp(argv[i], "scripts") || !strcmp(argv[i], "modem") ||
                 !strcmp(argv[i], "audio") || !strcmp(argv[i], "notifications") ||
                 !strcmp(argv[i], "wm") || !strcmp(argv[i], "timezone") ||
@@ -1165,7 +1182,7 @@ index 8014f3a..a537f8c 100644
 +int drw_text_scroll(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int pad, const char *text, int offset);
 +void drw_input_wrapped(Drw *drw, int x, int y, int w, int h, const char *text, int cursor);
 diff --git a/src/sxmo-dwm/dwm.c b/src/sxmo-dwm/dwm.c
-index 695a641..5dd2651 100644
+index 695a641..97e39a3 100644
 --- a/src/sxmo-dwm/dwm.c
 +++ b/src/sxmo-dwm/dwm.c
 @@ -31,6 +31,7 @@
@@ -1333,10 +1350,6 @@ index 695a641..5dd2651 100644
  	} else if (pending == SOFTKEY_RIGHT) {
 -		if (host_is_idle_desktop() &&
 -		    dispatch_plugin_idle_key(XF86XK_Back, 166, 0)) {
--			return;
--		}
--		if (is_plugin_loaded("dmenu")) {
--			host_spawn_plugin("dmenu", "ctx");
 +		if (dispatch_plugin_global_key(XF86XK_Back, 166, 0, 1))
  			return;
 +		if (selmon && selmon->sel) {
@@ -1344,12 +1357,16 @@ index 695a641..5dd2651 100644
 +			const Arg backcmd = { .v = (const char*[]){ "xdotool", "key", "--clearmodifiers", "Escape", NULL } };
 +			spawn(&backcmd);
  		}
+-		if (is_plugin_loaded("dmenu")) {
+-			host_spawn_plugin("dmenu", "ctx");
+-			return;
+-		}
 -		const Arg ctxcmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
 -		last_menu_pgid = spawn_pgid(&ctxcmd);
  	}
  }
  
-@@ -2876,6 +2939,330 @@ dwm_execute_dpad_shortcut(DpadDir dir)
+@@ -2876,6 +2939,620 @@ dwm_execute_dpad_shortcut(DpadDir dir)
  	}
  }
  
@@ -1609,63 +1626,353 @@ index 695a641..5dd2651 100644
 +	set_hw_backlight(0);
 +}
 +
++/* Global keypad controller. evdev is read before an X client can consume the
++ * event. A long action sets fired; the matching release must not also run
++ * the short action. */
++#define LEO_SHORT_MS 500
++#define LEO_TORCH_MS 2000
++#define LEO_TASK_MS 2000
++#define LEO_FORCE_MS 2000
++#define LEO_POWER_MS 2000
++#define LEO_SPEED_MS 1500
++#define LEO_SILENT_MS 1500
++#define LEO_BACK_REPEAT_MS 500
++#define LEO_SHOT_HOLD_MS 500
++
++enum {
++	G_NONE = 0, G_UP, G_DOWN, G_LEFT, G_RIGHT, G_OK, G_MENU, G_BACK, G_END,
++	G_POWER, G_GREEN, G_POUND, G_N1, G_N2, G_N3, G_N4, G_N5, G_N6, G_N7, G_N8, G_N9
++};
++#define G_COUNT 21
++
++static int g_down[G_COUNT];
++static long long g_at[G_COUNT];
++static int g_fired[G_COUNT];
++static int nav_stack[16];
++static int nav_depth;
++static long long g_back_repeat_at;
++static long long shot_both_at;
++static int shot_both_fired;
++
++static void leo_open_menu(const char *name);
++static void leo_dmenu_line(const char *line)
++{
++	int fd = open("/tmp/dwm_plugin_dmenu.fifo", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
++	if (fd < 0) return;
++	(void)write(fd, line, strlen(line));
++	close(fd);
++}
++
++static void nav_clear(void) { nav_depth = 0; }
++
++static void nav_push(int id)
++{
++	if (nav_depth && nav_stack[nav_depth - 1] == id) return;
++	if (nav_depth < 16) nav_stack[nav_depth++] = id;
++}
++
++static int leo_on_home(void)
++{
++	return selmon && !selmon->sel && !is_phone_locked() && !is_screen_off()
++		&& !leo_focus_is_menu()
++		&& access("/tmp/sxmo_active_call", F_OK) != 0
++		&& access("/tmp/sxmo_call_ringing", F_OK) != 0;
++}
++
++static int leo_call_or_media(void)
++{
++	return access("/tmp/sxmo_active_call", F_OK) == 0
++		|| access("/tmp/sxmo_call_ringing", F_OK) == 0
++		|| access("/tmp/bananarchy_music_playing.pid", F_OK) == 0;
++}
++
++static void leo_volume(int up)
++{
++	const Arg a = SHCMD(up ? "sxmo_audio.sh vol up 5" : "sxmo_audio.sh vol down 5");
++	spawn(&a);
++}
++
++static void leo_torch(void)
++{
++	const Arg a = SHCMD("sh /usr/bin/leo-torch-toggle.sh");
++	spawn(&a);
++}
++
++static void leo_silent_toggle(void)
++{
++	const Arg a = SHCMD("d=${HOME:-/home/user}/.config/sxmo; mkdir -p \"$d\"; "
++		"if [ -e \"$d/.noring\" ]; then rm -f \"$d/.noring\"; "
++		"else : > \"$d/.noring\"; rm -f \"$d/.novibrate\"; fi");
++	spawn(&a);
++}
++
++static void leo_speed_dial(int n)
++{
++	static char cmd[320];
++	snprintf(cmd, sizeof cmd,
++		"n=%d; f=${HOME:-/home/user}/.config/sxmo/speed-dial; "
++		"line=$(sed -n \"${n}p\" \"$f\" 2>/dev/null); "
++		"if [ \"$n\" = 1 ] && [ -z \"$line\" ]; then line='*86'; fi; "
++		"[ -n \"$line\" ] && exec sxmo_modemdial.sh \"$line\"", n);
++	const Arg a = SHCMD(cmd);
++	spawn(&a);
++}
++
++static void leo_force_close(void)
++{
++	Client *c = selmon ? selmon->sel : NULL;
++	if (c && c->pid > 1) kill(c->pid, SIGKILL);
++	if (c) XKillClient(dpy, c->win);
++	(void)leo_hide_native_app();
++	XFlush(dpy);
++}
++
++static void leo_go_home(void)
++{
++	nav_clear();
++	if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "close");
++	(void)leo_hide_native_app();
++	if (selmon && selmon->sel) {
++		Client *c = selmon->sel;
++		unsigned int occupied = 0, free_tags;
++		for (Client *p = selmon->clients; p; p = p->next) occupied |= p->tags;
++		free_tags = TAGMASK & ~occupied & ~selmon->tagset[selmon->seltags];
++		if (free_tags) c->tags = free_tags & (0u - free_tags);
++		c->leo_idle_close_at = dwm_now_ms() + 120000;
++		focus(NULL);
++		arrange(selmon);
++	}
++}
++
++static int leo_escape_dialog(void)
++{
++	Window w;
++	int revert;
++	XWindowAttributes wa;
++	XGetInputFocus(dpy, &w, &revert);
++	if (w == None || w == root || w == PointerRoot) return 0;
++	if (leo_focus_is_menu()) return 0;
++	if (!XGetWindowAttributes(dpy, w, &wa) || !wa.override_redirect) return 0;
++	leo_send_key(w, XK_Escape, 0);
++	XFlush(dpy);
++	return 1;
++}
++
++static void leo_nav_back(void)
++{
++	if (is_phone_locked() || leo_escape_dialog()) return;
++	if (leo_focus_is_menu()) {
++		leo_dmenu_line("NAV_BACK\n");
++		return;
++	}
++	if (leo_hide_native_app()) {
++		leo_dmenu_line("RESUME_SETTINGS\n");
++		return;
++	}
++	if (!selmon || !selmon->sel) return;
++	leo_go_home();
++}
++
++static int leo_gesture_id(unsigned int code)
++{
++	switch (code) {
++	case KEY_UP: return G_UP;
++	case KEY_DOWN: return G_DOWN;
++	case KEY_LEFT: return G_LEFT;
++	case KEY_RIGHT: return G_RIGHT;
++	case KEY_ENTER: case KEY_KPENTER: return G_OK;
++	case KEY_F9: return G_MENU;
++	case KEY_F10: return G_BACK;
++	case KEY_F11: return G_END;
++	case KEY_POWER: return G_POWER;
++	case KEY_PHONE: case KEY_SEND: return G_GREEN;
++	case KEY_NUMERIC_POUND: case 98: return G_POUND;
++	case KEY_1: case KEY_NUMERIC_1: return G_N1;
++	case KEY_2: case KEY_NUMERIC_2: return G_N2;
++	case KEY_3: case KEY_NUMERIC_3: return G_N3;
++	case KEY_4: case KEY_NUMERIC_4: return G_N4;
++	case KEY_5: case KEY_NUMERIC_5: return G_N5;
++	case KEY_6: case KEY_NUMERIC_6: return G_N6;
++	case KEY_7: case KEY_NUMERIC_7: return G_N7;
++	case KEY_8: case KEY_NUMERIC_8: return G_N8;
++	case KEY_9: case KEY_NUMERIC_9: return G_N9;
++	default: return G_NONE;
++	}
++}
++
++static int leo_long_ms(int id)
++{
++	switch (id) {
++	case G_UP: return LEO_TORCH_MS;
++	case G_MENU: return LEO_TASK_MS;
++	case G_END: return LEO_FORCE_MS;
++	case G_POWER: return LEO_POWER_MS;
++	case G_POUND: return LEO_SILENT_MS;
++	case G_N1: case G_N2: case G_N3: case G_N4: case G_N5:
++	case G_N6: case G_N7: case G_N8: case G_N9: return LEO_SPEED_MS;
++	default: return 0;
++	}
++}
++
++static void leo_fire_short(int id)
++{
++	if (is_phone_locked() || is_screen_off()) return;
++	if (id == G_UP && leo_call_or_media()) { leo_volume(1); return; }
++	if (id == G_DOWN && leo_call_or_media()) { leo_volume(0); return; }
++	if (id == G_OK && leo_call_or_media()) {
++		const Arg a = SHCMD("sxmo_audio.sh device set Speaker");
++		spawn(&a);
++		return;
++	}
++	if (id == G_GREEN && (access("/tmp/sxmo_call_ringing", F_OK) == 0 ||
++	                      access("/tmp/sxmo_active_call", F_OK) == 0)) {
++		for (int i = 0; i < num_loaded_plugins; i++) {
++			const DwmPlugin *p = loaded_plugins[i].plugin;
++			if (p && !strcmp(p->name, "callscreen") && p->on_global_key)
++				p->on_global_key(&dwm_host_api, XF86XK_Phone, 0, 0, 1);
++		}
++		return;
++	}
++	if (!leo_on_home() && id != G_MENU && id != G_BACK && id != G_END && id != G_POWER)
++		return;
++	switch (id) {
++	case G_UP: host_spawn_plugin("dmenu", "quick"); break;
++	case G_DOWN: nav_push(0); leo_open_menu("notifications"); break;
++	case G_LEFT: nav_push(0); leo_open_menu("leo_apps_bar"); break;
++	case G_RIGHT: nav_push(0); host_spawn_plugin("camera", ""); break;
++	case G_OK: nav_push(0); leo_open_menu("applications"); break;
++	case G_GREEN: nav_push(0); host_spawn_plugin("calllog", ""); break;
++	case G_MENU: nav_clear(); nav_push(0); leo_open_menu("config"); break;
++	case G_BACK:
++		if (leo_editing_window(NULL)) leo_backspace_if_editing();
++		else leo_nav_back();
++		break;
++	case G_END:
++		if (access("/tmp/sxmo_active_call", F_OK) == 0 ||
++		    access("/tmp/sxmo_call_ringing", F_OK) == 0) {
++			for (int i = 0; i < num_loaded_plugins; i++) {
++				const DwmPlugin *p = loaded_plugins[i].plugin;
++				if (p && !strcmp(p->name, "callscreen") && p->on_global_key)
++					p->on_global_key(&dwm_host_api, XF86XK_PowerOff, 124, 0, 1);
++			}
++		}
++		leo_go_home();
++		break;
++	case G_POWER: leo_lock_screen(); break;
++	default: break;
++	}
++}
++
++static void leo_fire_long(int id)
++{
++	if (is_phone_locked()) return;
++	switch (id) {
++	case G_UP: leo_torch(); break;
++	case G_MENU: leo_task_monitor(); break;
++	case G_END: leo_force_close(); break;
++	case G_POWER: leo_open_menu("power"); break;
++	case G_POUND: if (!leo_editing_window(NULL)) leo_silent_toggle(); break;
++	case G_N1: case G_N2: case G_N3: case G_N4: case G_N5:
++	case G_N6: case G_N7: case G_N8: case G_N9:
++		if (leo_on_home()) leo_speed_dial(id - G_N1 + 1);
++		break;
++	default: break;
++	}
++}
++
++static void leo_gesture(int id, int value)
++{
++	long long now, elapsed;
++	if (id <= G_NONE || id >= G_COUNT || value == 2) return;
++	now = dwm_now_ms();
++	if (value == 1) {
++		if (g_down[id]) return;
++		g_down[id] = 1;
++		g_at[id] = now;
++		g_fired[id] = 0;
++		if (id == G_BACK) g_back_repeat_at = 0;
++		if (is_screen_off()) {
++			wake_phone();
++			g_fired[id] = 1;
++		}
++		return;
++	}
++	if (!g_down[id]) return;
++	elapsed = now - g_at[id];
++	g_down[id] = 0;
++	if (g_fired[id]) return;
++	if (id == G_BACK && leo_editing_window(NULL)) {
++		if (elapsed < LEO_BACK_REPEAT_MS) leo_backspace_if_editing();
++		return;
++	}
++	if (elapsed < LEO_SHORT_MS) leo_fire_short(id);
++}
++
++static void leo_gesture_tick(int *timeout_ms)
++{
++	long long now = dwm_now_ms();
++	int id;
++	for (id = 1; id < G_COUNT; id++) {
++		int need;
++		long long rem;
++		if (!g_down[id] || g_fired[id]) continue;
++		need = leo_long_ms(id);
++		if (id == G_BACK && leo_editing_window(NULL)) {
++			rem = g_at[id] + LEO_BACK_REPEAT_MS - now;
++			if (rem <= 0) {
++				if (!g_back_repeat_at || now - g_back_repeat_at >= 80) {
++					leo_backspace_if_editing();
++					g_back_repeat_at = now;
++					g_fired[id] = 1;
++				}
++				rem = 80;
++			}
++			if (*timeout_ms < 0 || rem < *timeout_ms) *timeout_ms = (int)rem;
++			continue;
++		}
++		if (!need) continue;
++		rem = g_at[id] + need - now;
++		if (rem <= 0) {
++			leo_fire_long(id);
++			g_fired[id] = 1;
++		} else if (*timeout_ms < 0 || rem < *timeout_ms) *timeout_ms = (int)rem;
++	}
++	if (star_down && pound_down) {
++		long long rem;
++		if (!shot_both_at) shot_both_at = now;
++		rem = shot_both_at + LEO_SHOT_HOLD_MS - now;
++		if (rem <= 0 && !shot_both_fired) {
++			trigger_screenshot_chord(now);
++			shot_both_fired = 1;
++		} else if (!shot_both_fired && (*timeout_ms < 0 || rem < *timeout_ms))
++			*timeout_ms = (int)rem;
++	} else {
++		shot_both_at = 0;
++		shot_both_fired = 0;
++	}
++}
++
++static int leo_x_gesture(KeySym keysym)
++{
++	if (keysym == XK_Up) return G_UP;
++	if (keysym == XK_Down) return G_DOWN;
++	if (keysym == XK_Left) return G_LEFT;
++	if (keysym == XK_Right) return G_RIGHT;
++	if (keysym == XK_Return || keysym == XK_KP_Enter) return G_OK;
++	if (keysym == XF86XK_Phone || keysym == XF86XK_PickupPhone) return G_GREEN;
++	return G_NONE;
++}
++
 +static int
 +leo_handle_key(unsigned int code, int value)
 +{
-+	long long now = dwm_now_ms();
-+	if (code != KEY_F9 && code != KEY_F10 && code != KEY_F11 && code != KEY_POWER) return 0;
-+	if (value == 2) return 1;
-+	if (code == KEY_F11) {
-+		if (value == 1) leo_red();
-+		return 1;
-+	}
-+	if (code == KEY_F10) {
-+		if (value == 1) {
-+			Window w;
-+			if (leo_editing_window(&w)) {
-+				leo_back_window = w;
-+				leo_back_deadline = now + 2000;
-+				leo_back_fired = 0;
-+			} else {
-+				leo_back();
-+			}
-+		} else if (value == 0 && leo_back_deadline) {
-+			if (!leo_back_fired && now < leo_back_deadline)
-+				leo_backspace_target_if_editing(leo_back_window);
-+			else if (!leo_back_fired)
-+				leo_clear_text_if_editing(leo_back_window);
-+			leo_back_deadline = 0;
-+			leo_back_window = None;
-+			leo_back_fired = 0;
-+		}
-+		return 1;
-+	}
-+	if (code == KEY_F9) {
-+		if (value == 1) {
-+			if (!is_phone_locked()) { leo_menu_deadline = now + 2000; leo_menu_fired = 0; }
-+		} else if (leo_menu_deadline) {
-+			if (!leo_menu_fired && !is_phone_locked()) {
-+				if (now >= leo_menu_deadline) leo_task_monitor();
-+				else leo_open_menu("config");
-+			}
-+			leo_menu_deadline = 0; leo_menu_fired = 0;
-+		}
-+		return 1;
-+	}
-+	if (value == 1) {
-+		if (last_wake_ms && now-last_wake_ms < 800) { leo_power_deadline=0; return 1; }
-+		if (is_screen_off() || is_phone_locked()) {
-+			wake_phone(); leo_power_deadline = 0;
-+		} else {
-+			leo_power_deadline = now + 2000; leo_power_fired = 0;
-+		}
-+	} else if (leo_power_deadline) {
-+		if (!leo_power_fired) {
-+			if (now >= leo_power_deadline) leo_open_menu("power");
-+			else leo_lock_screen();
-+		}
-+		leo_power_deadline = 0; leo_power_fired = 0;
-+	}
++	if (code == 522 || code == 55 || code == KEY_KPASTERISK)
++		star_down = (value != 0);
++	if (code == 523 || code == 98 || code == KEY_NUMERIC_POUND)
++		pound_down = (value != 0);
++	int id = leo_gesture_id(code);
++	if (!id) return 0;
++	leo_gesture(id, value);
 +	return 1;
 +}
 +
@@ -1680,7 +1987,7 @@ index 695a641..5dd2651 100644
  void
  keypress(XEvent *e)
  {
-@@ -2886,6 +3273,9 @@ keypress(XEvent *e)
+@@ -2886,6 +3563,9 @@ keypress(XEvent *e)
  	ev = &e->xkey;
  	last_input_ms = dwm_now_ms();
  	keysym = XKeycodeToKeysym(dpy, (KeyCode)ev->keycode, 0);
@@ -1690,73 +1997,99 @@ index 695a641..5dd2651 100644
  	dwm_sync_mouse_cursor();
  	if (!dwm_has_external_mouse() && cursor_hidden == 0 && (dwm_now_ms() - last_mouse_ms) > 4000)
  		dwm_cursor_set_visible(0);
-@@ -2995,6 +3385,15 @@ keypress(XEvent *e)
+@@ -2928,14 +3608,14 @@ keypress(XEvent *e)
+ 			return;
+ 		}
+ 		if (star_down && pound_down) {
+-			trigger_screenshot_chord(now);
++			shot_both_at = now;
+ 			return;
+ 		}
+ 		if (!selmon->sel && !is_phone_locked()) {
+ 			int which = is_star_key(keysym, ev->keycode) ? 1 : 2;
+ 			starpound_pending |= which;
+ 			if (starpound_pending == 3) {
+-				trigger_screenshot_chord(now);
++				shot_both_at = now;
+ 			} else {
+ 				starpound_keysym = keysym;
+ 				starpound_keycode = ev->keycode;
+@@ -2995,40 +3675,22 @@ keypress(XEvent *e)
  		return;
  	}
  
-+	/* Home-screen Up: release before 2s opens quick settings; hold toggles once. */
-+	if (!selmon->sel && !is_phone_locked() && !leo_focus_is_menu() && access("/tmp/sxmo_active_call", F_OK) != 0 && access("/tmp/sxmo_call_ringing", F_OK) != 0 && CLEANMASK(ev->state) == 0 && keysym == XK_Up) {
-+		if (!leo_up_keycode) {
-+			leo_up_keycode = ev->keycode;
-+			leo_up_deadline = dwm_now_ms() + 2000;
-+			leo_up_fired = 0;
++	/* Home owns the short press. Elsewhere the app keeps it; evdev still
++	 * arms the 2 s torch without swallowing the key. */
++	if (CLEANMASK(ev->state) == 0 && leo_on_home()) {
++		int gid = leo_x_gesture(keysym);
++		if (gid) {
++			leo_gesture(gid, 1);
++			return;
 +		}
-+		return;
 +	}
  	if (!selmon->sel && !is_phone_locked()) {
  		if (dispatch_plugin_idle_key(keysym, ev->keycode, CLEANMASK(ev->state)))
  			return;
-@@ -3004,19 +3403,14 @@ keypress(XEvent *e)
- 		if (keysym == XK_Return) {
- 			XUngrabKeyboard(dpy, CurrentTime);
- 			XFlush(dpy);
+ 	}
+ 
+ 	if (!selmon->sel && CLEANMASK(ev->state) == 0) {
+-		if (keysym == XK_Return) {
+-			XUngrabKeyboard(dpy, CurrentTime);
+-			XFlush(dpy);
 -			if (is_plugin_loaded("dmenu")) {
 -				host_spawn_plugin("dmenu", "sys");
 -				return;
 -			}
 -			const Arg entercmd = { .v = (const char*[]){ "sxmo_appmenu.sh", NULL } };
 -			spawn(&entercmd);
-+			leo_launch_home(1);
- 			return;
- 		} else if (!is_phone_locked() &&
- 		           access("/tmp/sxmo_call_ringing", F_OK) != 0 &&
- 		           access("/tmp/sxmo_active_call", F_OK) != 0 &&
- 		           access("/tmp/dwm_plugin_dmenu.active", F_OK) != 0) {
- 			if (keysym == XK_Up) {
+-			return;
+-		} else if (!is_phone_locked() &&
+-		           access("/tmp/sxmo_call_ringing", F_OK) != 0 &&
+-		           access("/tmp/sxmo_active_call", F_OK) != 0 &&
+-		           access("/tmp/dwm_plugin_dmenu.active", F_OK) != 0) {
+-			if (keysym == XK_Up) {
 -				dwm_execute_dpad_shortcut(DPAD_UP);
-+				/* Handled on release. */
- 				return;
- 			} else if (keysym == XK_Left) {
- 				dwm_execute_dpad_shortcut(DPAD_LEFT);
-@@ -3057,6 +3451,24 @@ keyrelease(XEvent *e)
+-				return;
+-			} else if (keysym == XK_Left) {
+-				dwm_execute_dpad_shortcut(DPAD_LEFT);
+-				return;
+-			} else if (keysym == XK_Right) {
+-				dwm_execute_dpad_shortcut(DPAD_RIGHT);
+-				return;
+-			} else if (keysym == XK_Down) {
+-				dwm_execute_dpad_shortcut(DPAD_DOWN);
+-				return;
+-			}
+-		}
++		/* Directional home actions are classified on release. */
+ 	}
+ 
+ 	for (i = 0; i < LENGTH(keys); i++) {
+@@ -3057,6 +3719,19 @@ keyrelease(XEvent *e)
  		dwm_cursor_set_visible(0);
  
  	markreleased(keysym);
-+	if (leo_up_keycode && ev->keycode == leo_up_keycode) {
-+		/* X11 legacy autorepeat emits matching release/press pairs. */
-+		if (XEventsQueued(dpy, QueuedAfterReading) > 0) {
-+			XEvent next;
-+			XPeekEvent(dpy, &next);
-+			if (next.type == KeyPress && next.xkey.keycode == ev->keycode &&
-+			    next.xkey.time == ev->time) return;
++	if (CLEANMASK(ev->state) == 0) {
++		int gid = leo_x_gesture(keysym);
++		if (gid && g_down[gid]) {
++			if (XEventsQueued(dpy, QueuedAfterReading) > 0) {
++				XEvent next;
++				XPeekEvent(dpy, &next);
++				if (next.type == KeyPress && next.xkey.keycode == ev->keycode &&
++				    next.xkey.time == ev->time) return;
++			}
++			leo_gesture(gid, 0);
++			return;
 +		}
-+		int valid = selmon && !selmon->sel && !is_phone_locked() && !is_screen_off();
-+		if (valid && !leo_up_fired) {
-+			if (dwm_now_ms() >= leo_up_deadline) leo_up_torch();
-+			else if (is_plugin_loaded("dmenu")) host_spawn_plugin("dmenu", "quick");
-+		}
-+		leo_up_keycode = 0;
-+		leo_up_deadline = 0;
-+		leo_up_fired = 0;
-+		return;
 +	}
  
  	if (is_phone_locked() || (dwm_now_ms() - last_wake_ms) < 350)
  		return;
-@@ -3580,6 +3992,58 @@ run(void)
+@@ -3580,6 +4255,59 @@ run(void)
  			nfds++;
  		}
  		int timeout_ms = -1;
++		leo_gesture_tick(&timeout_ms);
 +		long long leo_now = dwm_now_ms();
 +		if (leo_menu_deadline && !leo_menu_fired) {
 +			long long rem = leo_menu_deadline - leo_now;
@@ -1812,7 +2145,7 @@ index 695a641..5dd2651 100644
  		if (softkey_pending && softkey_deadline_ms > 0) {
  			long long now = dwm_now_ms();
  			int hw_down = query_softkeys_down();
-@@ -3710,6 +4174,7 @@ run(void)
+@@ -3710,6 +4438,7 @@ run(void)
  					} else if (ie.type == EV_REL && ie.value != 0) {
  						dwm_cursor_set_visible(1);
  					} else if (ie.type == EV_KEY) {
@@ -1820,3 +2153,12 @@ index 695a641..5dd2651 100644
  						if (ie.code == 522 || ie.code == 55)
  							star_down = (ie.value != 0);
  						else if (ie.code == 523 || ie.code == 98)
+@@ -3726,7 +4455,7 @@ run(void)
+ 							           (ie.code == 522 || ie.code == 55 ||
+ 							            ie.code == 523 || ie.code == 98) &&
+ 							           star_down && pound_down) {
+-								trigger_screenshot_chord(dwm_now_ms());
++								shot_both_at = dwm_now_ms();
+ 							}
+ 						} else if (ie.value == 0 && !star_down && !pound_down && starpound_pending) {
+ 							flush_pending_starpound();
